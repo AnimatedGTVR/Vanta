@@ -16,6 +16,38 @@ Vanta is designed around:
 * a moderate learning curve with a high skill ceiling
 * native-performance-focused development
 
+## Run and build
+
+Install Vanta with a current stable Rust toolchain.
+
+```sh
+cargo install --path . --locked
+vanta run examples/hello.vanta
+vanta build examples/native_kernel.vanta -o native-kernel
+./native-kernel 200000 12345
+```
+
+`vanta build` compiles an optimized executable for the build machine. The first native subset supports single-module programs with functions, typed scalar values, immutable and mutable bindings, `if`, `while`, `loop`, checked integer arithmetic, and command-line arguments. Native numerical operations use unboxed values. The compiler and generated source forbid `unsafe` blocks. See the [native build reference](docs/getting-started.md#native-builds) for the supported subset.
+
+The interpreter also supports systems work such as validating a JSON document on disk.
+
+```sh
+vanta run examples/validate_json.vanta plan.json schema.json
+```
+
+## Performance
+
+Run `python3 benchmarks/native.py` from the repository root. The benchmark checks byte-identical output and alternates process order across seven warm samples. It compares the Vanta interpreter, compiled Vanta, and a checked-arithmetic Rust implementation of the same integer kernel. Both native binaries use the same `rustc` optimization settings.
+
+Measured on Linux x86-64 with `rustc` 1.100.1. Medians include process startup.
+
+| Rounds | Vanta interpreter | Vanta native | Rust native |
+| ---: | ---: | ---: | ---: |
+| 200,000 | 57.116 ms | 1.536 ms | 1.480 ms |
+| 20,000,000 | — | 64.473 ms | 63.305 ms |
+
+Compiled Vanta took 1.8% longer than equivalent Rust at 20 million rounds. Vanta's goal is to beat Blood on matched workloads with the same input, checked behavior, and output. A direct Blood run is still pending. Blood's [published benchmark suite](https://blood-lang.org/#really-fast) covers separate tools and workloads.
+
 ## First executable milestone
 
 ```vanta
@@ -93,6 +125,8 @@ For Linux automation, `Path.Join` combines a `list<string>` using the host separ
 `Process.Result([program, ...arguments])` never treats a nonzero exit as a Vanta failure. It returns a `ProcessResult` pack with `success`, `code`, `stdout`, and `stderr` fields so installers and package tools can make their own decision. Failure to start the process remains recoverable through `ask ... else`.
 
 `Config.Parse(text)` reads line-oriented `key=value` data into a typed `map<string>`. It supports comments, blank lines, dotted ANIX keys, and single- or double-quoted values. Duplicate keys, malformed lines, bad keys, and invalid escapes are recoverable failures with line numbers.
+
+`Json.Parse`, `Json.Stringify`, `Json.Check`, and `Json.Validate` provide structured JSON and a small schema subset for Abora plans and machine-readable command output. Parse errors include line/column; schema errors include JSON paths and source lines.
 
 ```vanta
 let release::map<string> = Config.Parse(File.ReadText("/etc/os-release"));
@@ -291,6 +325,6 @@ String literals support the escapes `\n`, `\t`, `\r`, `\0`, `\"` and `\\`, and i
 
 Vanta is in early development. The Rust reference implementation currently supports modules and `@use` imports, `pub` and private functions, typed parameters and returns, immutable and mutable bindings, primitive values and `list<T>`, expressions with short-circuit `&&`/`||`, qualified function calls, `if`/`else if`, inclusive and stepped ranges, `for`/`while`/`loop`, `break`/`skip`, `ask ... else` failure handling, comments, string interpolation, streaming output, program arguments and exit status, file and directory access, environment access, and process execution.
 
-The next milestones are static type checking, source-span diagnostics, pack methods and privacy, `pick`, explicit error handling, and native code generation.
+The next milestones are expanding native coverage, Vanta-level static type checking and source diagnostics, pack methods and privacy, `pick`, lexical ownership, and typed effects.
 
 **Vanta is not intended to be a beginner-first language.** It assumes some prior programming experience.

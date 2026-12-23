@@ -22,6 +22,8 @@ This manual documents the currently implemented Rust reference interpreter. Vant
 | Example | Purpose |
 | --- | --- |
 | `hello.vanta` | Functions, arithmetic, and interpolation |
+| `native_kernel.vanta` | Build and benchmark a checked integer kernel |
+| `validate_json.vanta` | Validate a JSON file from the command line |
 | `fizzbuzz.vanta` | Conditions, modulo, and ranges |
 | `packs.vanta` | Typed records and nested field access |
 | `system.vanta` | Files, processes, environment, and strings |
@@ -32,4 +34,4 @@ This manual documents the currently implemented Rust reference interpreter. Vant
 
 ## Current versus planned
 
-The interpreter currently executes `.vanta` source directly. Static type checking before execution, native code generation, `pick` sum types, pack methods and privacy, `init`, contracts, effects, generics, ownership/reference rules, VPM packages, and a stable native ABI remain planned. Do not depend on proposed syntax for those features yet.
+The interpreter executes `.vanta` source directly. The [native build command](getting-started.md#native-builds) compiles a subset of the language for the build machine. Broader native support, Vanta-level static type checking, `pick` sum types, pack methods and privacy, `init`, contracts, effects, generics, ownership/reference rules, VPM packages, and a stable native ABI remain planned.

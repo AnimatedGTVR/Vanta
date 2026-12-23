@@ -24,6 +24,7 @@ pub enum TokenKind {
     Integer(i64),
     Float(f64),
     String(String),
+    RawString(String),
     LeftParen,
     RightParen,
     LeftBrace,
