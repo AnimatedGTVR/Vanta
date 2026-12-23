@@ -21,6 +21,61 @@ fn project(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 #[test]
+fn rule_functions_choose_one_result_in_both_execution_modes() {
+    let dir = project(
+        "rules",
+        &[("retry.vanta", include_str!("../examples/retry.vanta"))],
+    );
+    let source = dir.join("retry.vanta");
+    let executable = dir.join(format!("retry{}", std::env::consts::EXE_SUFFIX));
+    let build = vanta()
+        .arg("build")
+        .arg(&source)
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+
+    for (input, expected) in [
+        ("-1", "0\n"),
+        ("3", "750\n"),
+        ("9223372036854775807", "2000\n"),
+    ] {
+        let interpreted = vanta().arg("run").arg(&source).arg(input).output().unwrap();
+        let native = Command::new(&executable).arg(input).output().unwrap();
+        for result in [interpreted, native] {
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            assert_eq!(result.stdout, expected.as_bytes());
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn rule_functions_require_a_final_unconditional_clause() {
+    for (clauses, expected) in [
+        ("| true => emit(1)", "needs a final `| =>` fallback"),
+        (
+            "| => emit(1)\n| true => emit(2)",
+            "fallback clause must be last",
+        ),
+    ] {
+        let source = format!("module Main\nStart [] -> void\n{clauses}");
+        let error = vanta::run(&source).unwrap_err();
+        assert!(error.message.contains(expected), "{error}");
+    }
+}
+
+#[test]
 fn native_build_preserves_output_failures_and_exit_status() {
     let dir = project(
         "native",

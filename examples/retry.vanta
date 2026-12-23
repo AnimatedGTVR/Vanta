@@ -1,0 +1,9 @@
+module Main
+
+RetryDelay [attempt::int] -> int
+    | attempt >= 8 => 2000
+    | attempt > 0  => attempt * 250
+    | => 0
+
+Start [] -> void
+    | => emit(RetryDelay(String.ToInt(Env.Args()[0])))

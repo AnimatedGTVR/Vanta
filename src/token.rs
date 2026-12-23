@@ -36,6 +36,8 @@ pub enum TokenKind {
     Dot,
     DotDot,
     ColonColon,
+    Arrow,
+    FatArrow,
     Plus,
     Minus,
     Star,
@@ -50,6 +52,7 @@ pub enum TokenKind {
     Greater,
     GreaterEqual,
     AmpAmp,
+    Pipe,
     PipePipe,
     Eof,
 }

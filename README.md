@@ -18,16 +18,30 @@ Vanta is designed around:
 
 ## Run and build
 
+An ordered rule function returns the first matching result. This retry policy caps the delay at two seconds. The final `| =>` supplies a result for every other input.
+
+```vanta
+module Main
+
+RetryDelay [attempt::int] -> int
+    | attempt >= 8 => 2000
+    | attempt > 0  => attempt * 250
+    | => 0
+
+Start [] -> void
+    | => emit(RetryDelay(String.ToInt(Env.Args()[0])))
+```
+
 Install Vanta with a current stable Rust toolchain.
 
 ```sh
 cargo install --path . --locked
-vanta run examples/hello.vanta
-vanta build examples/native_kernel.vanta -o native-kernel
-./native-kernel 200000 12345
+vanta run examples/retry.vanta 3
+vanta build examples/retry.vanta -o retry
+./retry 3
 ```
 
-`vanta build` compiles an optimized executable for the build machine. The first native subset supports single-module programs with functions, typed scalar values, immutable and mutable bindings, `if`, `while`, `loop`, checked integer arithmetic, and command-line arguments. Native numerical operations use unboxed values. The compiler and generated source forbid `unsafe` blocks. See the [native build reference](docs/getting-started.md#native-builds) for the supported subset.
+Rule functions and block functions share the same types and calls. Use ordered rules for decisions and block functions for work that needs statements, mutable locals, or loops. `vanta build` compiles both forms into optimized executables for the build machine within the [native subset](docs/getting-started.md#native-builds).
 
 The interpreter also supports systems work such as validating a JSON document on disk.
 
