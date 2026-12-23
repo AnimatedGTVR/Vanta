@@ -37,16 +37,16 @@ vanta run examples/validate_json.vanta plan.json schema.json
 
 ## Performance
 
-Run `python3 benchmarks/native.py` from the repository root. The benchmark checks byte-identical output and alternates process order across seven warm samples. It compares the Vanta interpreter, compiled Vanta, and a checked-arithmetic Rust implementation of the same integer kernel. Both native binaries use the same `rustc` optimization settings.
+Run `python3 benchmarks/native.py --blood` from the repository root with Blood on `PATH`. Omit `--blood` for a Vanta and Rust comparison. The benchmark uses the same checked integer kernel in all three languages. It checks byte-identical output and verifies that all native binaries reject an overflowing multiplication before alternating process order across seven warm samples.
 
-Measured on Linux x86-64 with `rustc` 1.100.1. Medians include process startup.
+Measured on one GitHub Actions runner with an AMD EPYC 9V45, Ubuntu 24.04 x86-64, `rustc` 1.100.1, Clang 18.1.3, and Blood 0.0.19. Each native build targets the runner CPU. Medians include process startup. [Benchmark run](https://github.com/AnimatedGTVR/Vanta/actions/runs/51457787033)
 
-| Rounds | Vanta interpreter | Vanta native | Rust native |
-| ---: | ---: | ---: | ---: |
-| 200,000 | 57.116 ms | 1.536 ms | 1.480 ms |
-| 20,000,000 | — | 64.473 ms | 63.305 ms |
+| Rounds | Vanta interpreter | Vanta native | Rust native | Blood native |
+| ---: | ---: | ---: | ---: | ---: |
+| 200,000 | 65.180 ms | 1.319 ms | 1.248 ms | 1.096 ms |
+| 20,000,000 | — | 59.341 ms | 59.210 ms | 59.089 ms |
 
-Compiled Vanta took 1.8% longer than equivalent Rust at 20 million rounds. Vanta's goal is to beat Blood on matched workloads with the same input, checked behavior, and output. A direct Blood run is still pending. Blood's [published benchmark suite](https://blood-lang.org/#really-fast) covers separate tools and workloads.
+Vanta took 20.3% longer than Blood in the short run and 0.43% longer in the 20-million-round run. This benchmark covers one integer kernel and its process startup cost. Text search, JSON querying, and compression are separate workloads in Blood's [published benchmark suite](https://blood-lang.org/#really-fast).
 
 ## First executable milestone
 
