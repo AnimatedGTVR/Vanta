@@ -61,6 +61,7 @@ impl Lexer {
             '/' => TokenKind::Slash,
             '%' => TokenKind::Percent,
             ':' if self.take(':') => TokenKind::ColonColon,
+            ':' => TokenKind::Colon,
             '=' if self.take('=') => TokenKind::EqualEqual,
             '=' if self.take('>') => TokenKind::FatArrow,
             '=' => TokenKind::Equal,

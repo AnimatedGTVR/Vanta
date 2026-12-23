@@ -62,17 +62,40 @@ fn rule_functions_choose_one_result_in_both_execution_modes() {
 
 #[test]
 fn rule_functions_require_a_final_unconditional_clause() {
-    for (clauses, expected) in [
-        ("| true => emit(1)", "needs a final `| =>` fallback"),
+    for (function, expected) in [
         (
-            "| => emit(1)\n| true => emit(2)",
+            "Start() -> void\nwhen true: emit(1)",
+            "needs a final `else` fallback",
+        ),
+        (
+            "Start() -> void\nwhen true: emit(1)\nelse: emit(2)\nelse: emit(3)",
+            "fallback clause must be last",
+        ),
+        (
+            "Start [] -> void\n| true => emit(1)",
+            "needs a final `| =>` fallback",
+        ),
+        (
+            "Start [] -> void\n| => emit(1)\n| true => emit(2)",
             "fallback clause must be last",
         ),
     ] {
-        let source = format!("module Main\nStart [] -> void\n{clauses}");
+        let source = format!("module Main\n{function}");
         let error = vanta::run(&source).unwrap_err();
         assert!(error.message.contains(expected), "{error}");
     }
+}
+
+#[test]
+fn when_is_contextual_and_rule_forms_can_call_each_other() {
+    let source = "module Main
+Pick(value: int) -> int
+    when value > 0: when(value)
+    else: 0
+when(value: int) -> int = value + 1
+Start [] -> void
+    | => emit(Pick(6))";
+    assert_eq!(vanta::run(source).unwrap(), "7\n");
 }
 
 #[test]

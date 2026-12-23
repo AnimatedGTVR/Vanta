@@ -90,18 +90,20 @@ let text = `{"name": "Vanta"}`;
 
 ## Functions
 
-### Ordered rules
+### Expression functions
 
-A rule function declares its immutable parameters in brackets and its result type after `->`. Each `|` introduces a clause. Vanta evaluates boolean guards in source order and returns the expression after `=>` for the first true guard. The unconditional `| =>` goes last and is required. Later guards and results are skipped.
+An expression function uses `name: type` for each immutable parameter and `->` for the result type. Use `=` for a single result expression. For ordered rules, Vanta checks each `when` guard in source order and returns the result of the first true guard. A final `else` is required and supplies the result when every guard is false.
 
 ```vanta
-pub RetryDelay [attempt::int] -> int
-    | attempt >= 8 => 2000
-    | attempt > 0  => attempt * 250
-    | => 0
+pub RetryDelay(attempt: int) -> int
+    when attempt >= 8: 2000
+    when attempt > 0: attempt * 250
+    else: 0
+
+Start() -> void = emit(RetryDelay(3))
 ```
 
-Call a rule function with `RetryDelay(3)`. Rules can call block functions and vice versa. Both forms can be public or serve as the `Start` entry point. Rule functions use the same branch and return operations as block functions in native builds.
+Expression functions and block functions call each other with the same syntax. Both forms can be public or serve as the `Start` entry point. Ordered rules use the same branch and return operations as block functions in native builds.
 
 A newline can terminate `module` and `@use` declarations. Use `;` to put a second declaration on the same line.
 

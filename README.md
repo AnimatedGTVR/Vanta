@@ -18,18 +18,18 @@ Vanta is designed around:
 
 ## Run and build
 
-An ordered rule function returns the first matching result. This retry policy caps the delay at two seconds. The final `| =>` supplies a result for every other input.
+Vanta checks `when` clauses from top to bottom. This retry policy caps the delay at two seconds. The final `else` supplies a result for every other input.
 
 ```vanta
 module Main
 
-RetryDelay [attempt::int] -> int
-    | attempt >= 8 => 2000
-    | attempt > 0  => attempt * 250
-    | => 0
+RetryDelay(attempt: int) -> int
+    when attempt >= 8: 2000
+    when attempt > 0: attempt * 250
+    else: 0
 
-Start [] -> void
-    | => emit(RetryDelay(String.ToInt(Env.Args()[0])))
+Attempt() -> int = String.ToInt(Env.Args()[0])
+Start() -> void = emit(RetryDelay(Attempt()))
 ```
 
 Install Vanta with a current stable Rust toolchain.

@@ -121,11 +121,11 @@ impl Parser {
     fn function(&mut self) -> Result<Function, Diagnostic> {
         let public = self.take_simple(TokenKind::Pub);
         if matches!(self.peek().kind, TokenKind::Identifier(_))
-            && self
-                .peek_n(1)
-                .is_some_and(|token| token.kind == TokenKind::LeftBracket)
+            && self.peek_n(1).is_some_and(|token| {
+                matches!(token.kind, TokenKind::LeftBracket | TokenKind::LeftParen)
+            })
         {
-            return self.rule_function(public);
+            return self.expression_function(public);
         }
         self.expect_simple(TokenKind::Func, "expected `func`")?;
         let name = self.identifier("expected function name")?;
@@ -139,7 +139,7 @@ impl Parser {
                     self.expect_simple(TokenKind::Let, "parameters begin with `let` or `mut`")?;
                     false
                 };
-                parameters.push(self.parameter(mutable)?);
+                parameters.push(self.parameter(mutable, TokenKind::ColonColon)?);
                 if !self.take_simple(TokenKind::Comma) {
                     break;
                 }
@@ -158,20 +158,38 @@ impl Parser {
         })
     }
 
-    fn parameter(&mut self, mutable: bool) -> Result<Parameter, Diagnostic> {
+    fn parameter(&mut self, mutable: bool, separator: TokenKind) -> Result<Parameter, Diagnostic> {
         let name = self.identifier("expected parameter name")?;
-        self.expect_simple(TokenKind::ColonColon, "expected `::` before parameter type")?;
+        let message = if separator == TokenKind::Colon {
+            "expected `:` before parameter type"
+        } else {
+            "expected `::` before parameter type"
+        };
+        self.expect_simple(separator, message)?;
         let ty = self.ty()?;
         Ok(Parameter { name, mutable, ty })
     }
 
-    /// A rule function returns the value of its first matching clause.
-    fn rule_function(&mut self, public: bool) -> Result<Function, Diagnostic> {
-        let name = self.identifier("expected rule function name")?;
-        self.expect_simple(TokenKind::LeftBracket, "expected `[` after the name")?;
+    fn expression_function(&mut self, public: bool) -> Result<Function, Diagnostic> {
+        let name = self.identifier("expected function name")?;
+        let bracketed = self.take_simple(TokenKind::LeftBracket);
+        let (close, separator, close_message) = if bracketed {
+            (
+                TokenKind::RightBracket,
+                TokenKind::ColonColon,
+                "expected `]` after the parameters",
+            )
+        } else {
+            self.expect_simple(TokenKind::LeftParen, "expected `(` after the name")?;
+            (
+                TokenKind::RightParen,
+                TokenKind::Colon,
+                "expected `)` after the parameters",
+            )
+        };
         let mut parameters = Vec::new();
-        while !self.check(&TokenKind::RightBracket) {
-            let parameter = self.parameter(false)?;
+        while !self.check(&close) {
+            let parameter = self.parameter(false, separator.clone())?;
             if parameters
                 .iter()
                 .any(|existing: &Parameter| existing.name == parameter.name)
@@ -183,10 +201,52 @@ impl Parser {
                 break;
             }
         }
-        self.expect_simple(TokenKind::RightBracket, "expected `]` after the parameters")?;
+        self.expect_simple(close, close_message)?;
         self.expect_simple(TokenKind::Arrow, "expected `->` before the result type")?;
         let return_type = self.ty()?;
+        let body = if bracketed {
+            self.pipe_clauses(&name)?
+        } else if self.take_simple(TokenKind::Equal) {
+            vec![Statement::Return(Some(self.expression()?))]
+        } else {
+            self.when_clauses(&name)?
+        };
+        Ok(Function {
+            name,
+            public,
+            parameters,
+            return_type,
+            body,
+        })
+    }
 
+    fn when_clauses(&mut self, name: &str) -> Result<Vec<Statement>, Diagnostic> {
+        if !self.at_when() {
+            return Err(self.error("expected `=` or `when` after the result type"));
+        }
+        let mut body = Vec::new();
+        while self.at_when() {
+            self.advance();
+            body.push(self.guarded_clause(TokenKind::Colon, "expected `:` after the guard")?);
+        }
+        if !self.take_simple(TokenKind::Else) {
+            return Err(self.error(format!(
+                "rule function `{name}` needs a final `else` fallback"
+            )));
+        }
+        self.expect_simple(TokenKind::Colon, "expected `:` after `else`")?;
+        body.push(Statement::Return(Some(self.expression()?)));
+        if self.check(&TokenKind::Else) {
+            return Err(self.error("the fallback clause must be last"));
+        }
+        Ok(body)
+    }
+
+    fn at_when(&self) -> bool {
+        matches!(&self.peek().kind, TokenKind::Identifier(word) if word == "when")
+    }
+
+    fn pipe_clauses(&mut self, name: &str) -> Result<Vec<Statement>, Diagnostic> {
         let mut body = Vec::new();
         while self.take_simple(TokenKind::Pipe) {
             if self.take_simple(TokenKind::FatArrow) {
@@ -194,27 +254,30 @@ impl Parser {
                 if self.check(&TokenKind::Pipe) {
                     return Err(self.error("the fallback clause must be last"));
                 }
-                return Ok(Function {
-                    name,
-                    public,
-                    parameters,
-                    return_type,
-                    body,
-                });
+                return Ok(body);
             }
-
-            let condition = self.expression()?;
-            self.expect_simple(TokenKind::FatArrow, "expected `=>` after the clause guard")?;
-            let result = self.expression()?;
-            body.push(Statement::If {
-                condition,
-                then_body: vec![Statement::Return(Some(result))],
-                else_body: Vec::new(),
-            });
+            body.push(
+                self.guarded_clause(TokenKind::FatArrow, "expected `=>` after the clause guard")?,
+            );
         }
         Err(self.error(format!(
             "rule function `{name}` needs a final `| =>` fallback"
         )))
+    }
+
+    fn guarded_clause(
+        &mut self,
+        separator: TokenKind,
+        message: &str,
+    ) -> Result<Statement, Diagnostic> {
+        let condition = self.expression()?;
+        self.expect_simple(separator, message)?;
+        let result = self.expression()?;
+        Ok(Statement::If {
+            condition,
+            then_body: vec![Statement::Return(Some(result))],
+            else_body: Vec::new(),
+        })
     }
 
     fn block(&mut self) -> Result<Vec<Statement>, Diagnostic> {
