@@ -1,8 +1,11 @@
+#![forbid(unsafe_code)]
+
 pub mod ast;
 pub mod builtins;
 pub mod diagnostic;
 pub mod interpreter;
 pub mod lexer;
+mod native;
 pub mod parser;
 pub mod token;
 
@@ -57,6 +60,15 @@ pub fn run_file(path: &Path, args: Vec<String>) -> Result<i32, Diagnostic> {
     let modules = load(path)?;
     interpreter::interpret(&modules, args, Sink::Stdout)
         .map(|Execution { exit_code, .. }| exit_code)
+}
+
+/// Compiles the native subset into a standalone executable for the build machine.
+pub fn build_file(path: &Path, output: &Path) -> Result<(), Diagnostic> {
+    let program = parse_file(path)?;
+    native::build(&program, path, output).map_err(|diagnostic| Diagnostic {
+        message: format!("{}: {}", path.display(), diagnostic.message),
+        ..diagnostic
+    })
 }
 
 /// Loads `path` and every module it reaches through `@use`. `@use Updater.Guard;`
@@ -806,11 +818,11 @@ mod tests {
         let source = r##"
             module Main;
             func Start()::void {
-                let plan::json = Json.Parse("{\"name\":\"upgrade\",\"steps\":[1,2.5,null],\"enabled\":true}");
+                let plan::json = Json.Parse(`{"name":"upgrade","steps":[1,2.5,null],"enabled":true}`);
                 emit(Map.Get(plan, "name"));
                 emit(Json.Stringify(plan));
                 let schema::json = Json.Parse(
-                    "{\"type\":\"object\",\"required\":[\"name\",\"steps\"],\"properties\":{\"name\":{\"type\":\"string\"},\"steps\":{\"type\":\"array\",\"items\":{\"type\":\"number\"}}}}"
+                    `{"type":"object","required":["name","steps"],"properties":{"name":{"type":"string"},"steps":{"type":"array","items":{"type":"number"}}}}`
                 );
                 emit(Json.Check(plan, schema));
             }
@@ -826,12 +838,16 @@ mod tests {
         let source = r##"
             module Main;
             func Start()::void {
-                ask Json.Parse("{\n  \"name\": true,\n}") else {
+                ask Json.Parse(`{
+  "name": true,
+}`) else {
                     emit(String.Contains(error, "line 3"));
                 };
                 let checked::json = ask Json.Validate(
-                    "{\n  \"name\": 42\n}",
-                    "{\"type\":\"object\",\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}}}"
+                    `{
+  "name": 42
+}`,
+                    `{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}}`
                 ) else {
                     emit(String.Contains(error, "$.name, line 2"));
                     return;

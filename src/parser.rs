@@ -466,6 +466,7 @@ impl Parser {
             TokenKind::Integer(value) => Ok(Expression::Integer(value)),
             TokenKind::Float(value) => Ok(Expression::Float(value)),
             TokenKind::String(value) => Ok(Expression::String(value)),
+            TokenKind::RawString(value) => Ok(Expression::RawString(value)),
             TokenKind::True => Ok(Expression::Bool(true)),
             TokenKind::False => Ok(Expression::Bool(false)),
             TokenKind::Identifier(mut name) => {
@@ -607,6 +608,7 @@ fn constant_expression(expression: &Expression) -> bool {
         | Expression::Float(_)
         | Expression::Bool(_)
         | Expression::String(_)
+        | Expression::RawString(_)
         | Expression::Variable(_) => true,
         Expression::List(items) => items.iter().all(constant_expression),
         Expression::Pack { fields, .. } => {

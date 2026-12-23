@@ -127,6 +127,7 @@ pub enum Expression {
     Float(f64),
     Bool(bool),
     String(String),
+    RawString(String),
     List(Vec<Expression>),
     Variable(String),
     Pack {

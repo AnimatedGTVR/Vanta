@@ -21,6 +21,80 @@ fn project(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 #[test]
+fn native_build_preserves_output_failures_and_exit_status() {
+    let dir = project(
+        "native",
+        &[(
+            "main.vanta",
+            r#"module Main;
+            func Count(let rounds::int)::int {
+                mut x = 0;
+                while x < rounds { x = x + 1; }
+                return x;
+            }
+            func Start()::void {
+                let args = Env.Args();
+                let rounds = String.ToInt(args[0]);
+                if rounds == 5 || 1 / 0 == 0 {
+                    let total = Count(rounds);
+                    emit("count: {total}");
+                    emit(`raw: {total}\n`);
+                    emitError("finished");
+                    Process.Exit(7);
+                }
+            }"#,
+        )],
+    );
+    let source = dir.join("main.vanta");
+    let executable = dir.join(format!("native{}", std::env::consts::EXE_SUFFIX));
+    let build = vanta()
+        .arg("build")
+        .arg(&source)
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    for arguments in [&["5"][..], &["2"][..], &["bad"][..], &[]] {
+        let interpreted = vanta()
+            .arg("run")
+            .arg(&source)
+            .args(arguments)
+            .output()
+            .unwrap();
+        let native = Command::new(&executable).args(arguments).output().unwrap();
+        assert_eq!(native.status.code(), interpreted.status.code());
+        assert_eq!(native.stdout, interpreted.stdout);
+        assert_eq!(native.stderr, interpreted.stderr);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn native_build_rejects_its_source_as_output() {
+    let program = "module Main; func Start()::void { emit(42); }";
+    let dir = project("native-source", &[("main.vanta", program)]);
+    let source = dir.join("main.vanta");
+    let build = vanta()
+        .arg("build")
+        .arg(&source)
+        .arg("-o")
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(build.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&build.stderr).contains("output path names the Vanta source file")
+    );
+    assert_eq!(fs::read_to_string(source).unwrap(), program);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn passes_arguments_and_exit_status() {
     let dir = project(
         "args",

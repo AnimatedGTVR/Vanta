@@ -68,7 +68,7 @@ The initial schema subset supports `type`, `required`, `properties`, and `items`
 
 ```vanta
 let schema::json = Json.Parse(
-    "{\"type\":\"object\",\"required\":[\"version\"],\"properties\":{\"version\":{\"type\":\"integer\"}}}"
+    `{"type":"object","required":["version"],"properties":{"version":{"type":"integer"}}}`
 );
 let plan::json = ask Json.Validate(File.ReadText("plan.json"), Json.Stringify(schema)) else {
     emit(error);

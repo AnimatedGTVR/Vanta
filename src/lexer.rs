@@ -72,6 +72,7 @@ impl Lexer {
             '|' if self.take('|') => TokenKind::PipePipe,
             '@' => return self.directive(line, column),
             '"' => return self.string(line, column),
+            '`' => return self.raw_string(line, column),
             c if c.is_ascii_digit() => return self.number(c, line, column),
             c if is_ident_start(c) => return Ok(self.identifier(c, line, column)),
             _ => {
@@ -216,6 +217,22 @@ impl Lexer {
             }
         }
         Err(Diagnostic::new("unterminated string", line, column))
+    }
+
+    fn raw_string(&mut self, line: usize, column: usize) -> Result<Token, Diagnostic> {
+        let mut value = String::new();
+        while !self.at_end() {
+            let character = self.advance();
+            if character == '`' {
+                return Ok(Token {
+                    kind: TokenKind::RawString(value),
+                    line,
+                    column,
+                });
+            }
+            value.push(character);
+        }
+        Err(Diagnostic::new("unterminated raw string", line, column))
     }
 
     fn skip_whitespace_and_comments(&mut self) -> Result<(), Diagnostic> {

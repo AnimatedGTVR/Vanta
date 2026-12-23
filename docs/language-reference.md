@@ -82,6 +82,12 @@ emit("player={player.name} x={player.position.x}");
 
 Interpolation is variable/field based; it does not evaluate arbitrary expressions.
 
+Backticks delimit raw strings. Everything inside is literal, including quotes, braces, backslashes, and line breaks.
+
+```vanta
+let text = `{"name": "Vanta"}`;
+```
+
 ## Functions
 
 Functions declare parameters and an explicit return type:

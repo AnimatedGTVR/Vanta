@@ -10,7 +10,8 @@ const MAX_CALL_DEPTH: usize = 256;
 
 /// Namespaces reserved for the standard library; modules may not use them as names.
 pub const BUILTIN_NAMESPACES: &[&str] = &[
-    "String", "List", "Map", "Config", "Json", "Math", "Path", "File", "Dir", "Process", "Env", "System",
+    "String", "List", "Map", "Config", "Json", "Math", "Path", "File", "Dir", "Process", "Env",
+    "System",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -637,6 +638,7 @@ impl<'a> Interpreter<'a> {
             Expression::Float(v) => Ok(Value::Float(*v)),
             Expression::Bool(v) => Ok(Value::Bool(*v)),
             Expression::String(v) => Ok(Value::String(interpolate(v, scopes)?)),
+            Expression::RawString(v) => Ok(Value::String(v.clone())),
             Expression::List(items) => Ok(Value::List(
                 items
                     .iter()

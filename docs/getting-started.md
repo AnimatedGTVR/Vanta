@@ -26,9 +26,23 @@ cargo run -- run examples/hello.vanta
 Vanta 0.1.0
 
 Usage: vanta run <file.vanta> [arguments...]
+       vanta build <file.vanta> -o <executable>
 ```
 
 The command exits with status `2` for invalid CLI usage, `1` for a Vanta diagnostic, or the status supplied to `Process.Exit`. Otherwise it exits successfully.
+
+## Native builds
+
+`vanta build` uses the `rustc` executable on `PATH` to compile for the build machine's CPU. The resulting program takes its own arguments directly.
+
+```sh
+vanta build examples/native_kernel.vanta -o native-kernel
+./native-kernel 200000 12345
+```
+
+Native builds support `int`, `bool`, `string`, and `void`, single-module functions, local bindings, control flow with `if`, `while`, `loop`, `break`, and `skip`, and interpolation of local values. Available built-ins are `emit`, `emitError`, `Process.Exit`, `String.ToInt`, and `Env.Args`. Argument lists are `list<string>` and support indexing. Native equality compares values of the same type. Arithmetic retains overflow and zero-divisor checks. Some type errors currently come from `rustc` and refer to generated source.
+
+Use `vanta run` for imports, packs, floats, JSON, `for`, `ask`, and the rest of the interpreter's standard library.
 
 ## First program
 
