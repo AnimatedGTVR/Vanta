@@ -1,0 +1,21 @@
+namespace kernel
+
+priv fn compute(rounds: i64, seed: i64) -> i64 {
+    let index: i64 = 0
+    let state = seed
+    let total: i64 = 0
+    while index < rounds {
+        state = (state * 48271) % 2147483647
+        total = total + state % 97
+        index = index + 1
+    }
+    total
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.Malformed, std.Overflow, std.sys.IoError } {
+    let args = std.os.args()
+    let rounds = std.num.parse_i64(args[0].trim())?
+    let seed = std.num.parse_i64(args[1].trim())?
+    let total = compute(rounds, seed)
+    std.sys.Stdio.write_out("$total\n")?
+}

@@ -1,6 +1,9 @@
-"""Compare checked integer code through Vanta and an equivalent Rust binary."""
+"""Compare a checked integer kernel across Vanta, Rust, and optionally Blood."""
 
+from argparse import ArgumentParser
+from os import environ
 from pathlib import Path
+from shutil import which
 from statistics import median
 from subprocess import check_output, run, DEVNULL
 from tempfile import TemporaryDirectory
@@ -9,6 +12,7 @@ from time import perf_counter_ns
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "examples" / "native_kernel.vanta"
+BLOOD_SOURCE = ROOT / "benchmarks" / "blood_kernel.blood"
 BASELINE = """
 fn kernel(rounds: i64, seed: i64) -> i64 {
     let mut index = 0_i64;
@@ -61,6 +65,13 @@ def expected_output(rounds):
 
 
 def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--blood", nargs="?", const="blood", metavar="COMPILER")
+    arguments = parser.parse_args()
+    compiler = which(arguments.blood) if arguments.blood else None
+    if arguments.blood and compiler is None:
+        parser.error(f"Blood compiler executable not found: {arguments.blood}")
+
     with TemporaryDirectory(prefix="vanta-benchmark-") as temporary:
         directory = Path(temporary)
         target = directory / "target"
@@ -76,9 +87,30 @@ def main():
             "-C", "target-cpu=native", "-C", "panic=abort", rust_source, "-o", rust,
         ], check=True)
 
+        native_commands = {"Vanta native": [native], "Rust native": [rust]}
+        if compiler:
+            compiler = Path(compiler).resolve()
+            project = directory / "kernel"
+            blood = directory / "blood-kernel"
+            run([compiler, "--version"], check=True)
+            run([compiler, "new", "kernel"], cwd=directory, check=True)
+            (project / "main.blood").write_bytes(BLOOD_SOURCE.read_bytes())
+            run(
+                [compiler, "build", "--release", "kernel.main", "-o", blood],
+                cwd=project,
+                env={**environ, "BLOOD_CPU": "native"},
+                check=True,
+            )
+            native_commands["Blood native"] = [blood]
+
+        for label, command in native_commands.items():
+            overflow = run([*command, "1", "9223372036854775807"], stdout=DEVNULL, stderr=DEVNULL)
+            if overflow.returncode == 0:
+                raise RuntimeError(f"{label} accepted an overflowing multiplication")
+
         # The interpreter supplies an additional independent parity check at the smaller size.
-        compare({"Vanta interpreter": [vanta, "run", SOURCE], "Vanta native": [native], "Rust native": [rust]}, 200_000, expected_output(200_000))
-        compare({"Vanta native": [native], "Rust native": [rust]}, 20_000_000, expected_output(20_000_000))
+        compare({"Vanta interpreter": [vanta, "run", SOURCE], **native_commands}, 200_000, expected_output(200_000))
+        compare(native_commands, 20_000_000, expected_output(20_000_000))
 
 
 if __name__ == "__main__":

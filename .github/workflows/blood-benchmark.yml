@@ -1,0 +1,36 @@
+name: Blood comparison
+
+on:
+  push:
+    branches: [blood-benchmark]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Blood 0.0.19
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/blood-0.0.19.tar.gz"
+          mkdir -p "$RUNNER_TEMP/blood-toolchain"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/anomalyco/blood/releases/download/v0.0.19/blood-0.0.19-linux-x86_64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8 "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP/blood-toolchain" --no-same-owner --no-same-permissions
+      - name: Measure identical kernels
+        shell: bash
+        run: |
+          rustc --version --verbose
+          clang --version
+          lscpu | sed -n '/^Model name:/p'
+          python3 benchmarks/native.py --blood "$RUNNER_TEMP/blood-toolchain/blood"
