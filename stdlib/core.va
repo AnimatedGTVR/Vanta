@@ -1,0 +1,375 @@
+/// The Vanta prelude. Every module can use these names without `use`.
+///
+/// Freestanding builds can use everything here except `String`, `Formatter`
+/// and `concat`, which allocate through the runtime allocator.
+module std.core
+
+// ----- Marker interfaces ---------------------------------------------------
+// The compiler decides which types satisfy these; they cannot be implemented
+// by hand.
+
+/// Values that are copied bit for bit and need no cleanup.
+public interface Copy []
+/// Types compared with `==` and `!=`.
+public interface Eq []
+/// Types ordered with `<`, `<=`, `>` and `>=`.
+public interface Ord []
+/// Integer and floating-point types.
+public interface Numeric []
+/// Integer types.
+public interface Integer []
+/// Floating-point types.
+public interface Float []
+/// Values that may be moved to another thread.
+public interface Send []
+
+// ----- Language interfaces -------------------------------------------------
+
+/// Types that can be written as text, used by `io.print` and string building.
+public interface Display [
+    func fmt(self, mut f: Formatter)
+]
+
+/// Types that can be viewed as a `str`.
+public interface AsStr [
+    func as_str(self) -> str
+]
+
+/// Types that can be viewed as a contiguous span; `each` loops over them.
+public interface AsSpan[T] [
+    func as_span(self) -> span[T]
+]
+
+/// Types that support `value[i]`.
+public interface Index[T] [
+    func index(self, i: usize) -> ref[T]
+]
+
+/// Types that produce a sequence of values for `each` loops.
+public interface Iterator[T] [
+    func next(mut self) -> T?
+]
+
+// ----- Runtime entry points ------------------------------------------------
+
+extern "vt_alloc" func rt_alloc(size: usize, align: usize) -> ptr[u8]
+extern "vt_realloc" func rt_realloc(old: ptr[u8], old_size: usize, new_size: usize, align: usize) -> ptr[u8]
+extern "vt_free" func rt_free(p: ptr[u8], size: usize, align: usize)
+extern "vt_copy" func rt_copy(dst: ptr[u8], src: ptr[u8], n: usize)
+extern "vt_format_f64" func rt_format_f64(value: f64, out: ptr[u8], cap: usize) -> usize
+extern "vt_format_f32" func rt_format_f32(value: f32, out: ptr[u8], cap: usize) -> usize
+
+// ----- String --------------------------------------------------------------
+
+/// A growable, heap-allocated UTF-8 string. It owns its memory and frees it
+/// when it goes out of scope.
+public type String [
+    data: ptr[u8] = null
+    length: usize = 0
+    capacity: usize = 0
+
+    init() []
+
+    /// A new string holding a copy of `text`.
+    public static func from(text: str) -> String [
+        s = String()
+        s.push(text)
+        return s
+    ]
+
+    /// A new empty string with room for `n` bytes.
+    public static func with_capacity(n: usize) -> String [
+        s = String()
+        s.reserve(n)
+        return s
+    ]
+
+    deinit [
+        when (self.capacity > 0) [
+            unsafe [
+                rt_free(self.data, self.capacity, 1)
+            ]
+        ]
+    ]
+
+    /// Number of bytes.
+    public func len() -> usize = self.length
+
+    public func is_empty() -> bool = self.length == 0
+
+    /// Makes room for at least `extra` more bytes.
+    public func reserve(mut self, extra: usize) [
+        need = self.length + extra
+        when (need <= self.capacity) [
+            return
+        ]
+        new_capacity = self.capacity * 2
+        when (new_capacity < need) [
+            new_capacity = need
+        ]
+        when (new_capacity < 16) [
+            new_capacity = 16
+        ]
+        unsafe [
+            when (self.capacity == 0) [
+                self.data = rt_alloc(new_capacity, 1)
+            ] else [
+                self.data = rt_realloc(self.data, self.capacity, new_capacity, 1)
+            ]
+        ]
+        self.capacity = new_capacity
+    ]
+
+    /// Appends `text`.
+    public func push(mut self, text: str) [
+        n = text.len()
+        when (n == 0) [
+            return
+        ]
+        self.reserve(n)
+        unsafe [
+            rt_copy(self.data.offset(self.length as isize), text.as_ptr(), n)
+        ]
+        self.length += n
+    ]
+
+    /// Appends one byte. The caller keeps the contents valid UTF-8.
+    public func push_byte(mut self, b: u8) [
+        self.reserve(1)
+        unsafe [
+            self.data[self.length] = b
+        ]
+        self.length += 1
+    ]
+
+    /// Appends a character, encoded as UTF-8.
+    public func push_char(mut self, c: char) [
+        v = c as u32
+        when (v < 0x80) [
+            self.push_byte(v as u8)
+        ] else when (v < 0x800) [
+            self.push_byte((0xC0 | (v >> 6)) as u8)
+            self.push_byte((0x80 | (v & 0x3F)) as u8)
+        ] else when (v < 0x10000) [
+            self.push_byte((0xE0 | (v >> 12)) as u8)
+            self.push_byte((0x80 | ((v >> 6) & 0x3F)) as u8)
+            self.push_byte((0x80 | (v & 0x3F)) as u8)
+        ] else [
+            self.push_byte((0xF0 | (v >> 18)) as u8)
+            self.push_byte((0x80 | ((v >> 12) & 0x3F)) as u8)
+            self.push_byte((0x80 | ((v >> 6) & 0x3F)) as u8)
+            self.push_byte((0x80 | (v & 0x3F)) as u8)
+        ]
+    ]
+
+    /// Removes the contents and keeps the memory.
+    public func clear(mut self) [
+        self.length = 0
+    ]
+
+    /// A copy of this string.
+    public func clone() -> String = String.from(self.as_str())
+]
+
+impl AsStr for String [
+    func as_str(self) -> str [
+        text: str = ""
+        when (self.length > 0) [
+            unsafe [
+                text = raw_str(self.data, self.length)
+            ]
+        ]
+        return text
+    ]
+]
+
+impl Display for String [
+    func fmt(self, mut f: Formatter) [
+        f.write(self.as_str())
+    ]
+]
+
+/// Joins two strings into a new `String`; used by `a + b` on strings.
+public func concat(a: str, b: str) -> String [
+    s = String.with_capacity(a.len() + b.len())
+    s.push(a)
+    s.push(b)
+    return s
+]
+
+// ----- Formatting ----------------------------------------------------------
+
+/// Collects text written by `Display` implementations.
+public type Formatter [
+    buffer: String = String()
+
+    init() []
+
+    public func write(mut self, text: str) [
+        self.buffer.push(text)
+    ]
+
+    public func write_char(mut self, c: char) [
+        self.buffer.push_char(c)
+    ]
+
+    public func write_byte(mut self, b: u8) [
+        self.buffer.push_byte(b)
+    ]
+
+    public func write_int(mut self, value: i64) [
+        when (value < 0) [
+            self.buffer.push_byte(45)
+            // -(value + 1) cannot overflow, even for the smallest i64.
+            self.write_uint((-(value + 1)) as u64 + 1)
+        ] else [
+            self.write_uint(value as u64)
+        ]
+    ]
+
+    public func write_uint(mut self, value: u64) [
+        digits: u8[20]
+        n: usize = 0
+        v = value
+        while (true) [
+            digits[n] = (v % 10) as u8 + 48
+            n += 1
+            v = v / 10
+            when (v == 0) [
+                break
+            ]
+        ]
+        while (n > 0) [
+            n -= 1
+            self.buffer.push_byte(digits[n])
+        ]
+    ]
+
+    public func write_hex(mut self, value: u64) [
+        digits: u8[16]
+        n: usize = 0
+        v = value
+        while (true) [
+            d = (v & 15) as u8
+            when (d < 10) [
+                digits[n] = d + 48
+            ] else [
+                digits[n] = d + 87
+            ]
+            n += 1
+            v = v >> 4
+            when (v == 0) [
+                break
+            ]
+        ]
+        while (n > 0) [
+            n -= 1
+            self.buffer.push_byte(digits[n])
+        ]
+    ]
+
+    public func write_f64(mut self, value: f64) [
+        tmp: u8[40]
+        n: usize = 0
+        unsafe [
+            n = rt_format_f64(value, tmp.as_ptr(), 40)
+        ]
+        self.buffer.push(utf8_str(tmp[0..n]) ?? "?")
+    ]
+
+    public func write_f32(mut self, value: f32) [
+        tmp: u8[40]
+        n: usize = 0
+        unsafe [
+            n = rt_format_f32(value, tmp.as_ptr(), 40)
+        ]
+        self.buffer.push(utf8_str(tmp[0..n]) ?? "?")
+    ]
+
+    /// The text written so far.
+    public func text() -> str = self.buffer.as_str()
+
+    /// Takes the collected text out of the formatter.
+    public func finish(own self) -> String [
+        out = String()
+        out.push(self.buffer.as_str())
+        return out
+    ]
+]
+
+impl Display for str [
+    func fmt(self, mut f: Formatter) [
+        f.write(self)
+    ]
+]
+
+impl Display for bool [
+    func fmt(self, mut f: Formatter) [
+        when (self) [
+            f.write("true")
+        ] else [
+            f.write("false")
+        ]
+    ]
+]
+
+impl Display for char [
+    func fmt(self, mut f: Formatter) [
+        f.write_char(self)
+    ]
+]
+
+impl Display for i8 [
+    func fmt(self, mut f: Formatter) [ f.write_int(self) ]
+]
+
+impl Display for i16 [
+    func fmt(self, mut f: Formatter) [ f.write_int(self) ]
+]
+
+impl Display for i32 [
+    func fmt(self, mut f: Formatter) [ f.write_int(self) ]
+]
+
+impl Display for i64 [
+    func fmt(self, mut f: Formatter) [ f.write_int(self) ]
+]
+
+impl Display for isize [
+    func fmt(self, mut f: Formatter) [ f.write_int(self) ]
+]
+
+impl Display for u8 [
+    func fmt(self, mut f: Formatter) [ f.write_uint(self) ]
+]
+
+impl Display for u16 [
+    func fmt(self, mut f: Formatter) [ f.write_uint(self) ]
+]
+
+impl Display for u32 [
+    func fmt(self, mut f: Formatter) [ f.write_uint(self) ]
+]
+
+impl Display for u64 [
+    func fmt(self, mut f: Formatter) [ f.write_uint(self) ]
+]
+
+impl Display for usize [
+    func fmt(self, mut f: Formatter) [ f.write_uint(self) ]
+]
+
+impl Display for f64 [
+    func fmt(self, mut f: Formatter) [ f.write_f64(self) ]
+]
+
+impl Display for f32 [
+    func fmt(self, mut f: Formatter) [ f.write_f32(self) ]
+]
+
+/// Formats any displayable value into a new `String`.
+public func to_string[T: Display](value: T) -> String [
+    f = Formatter()
+    value.fmt(f)
+    return f.finish()
+]

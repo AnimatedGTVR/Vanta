@@ -3,7 +3,7 @@
 
 use super::expr::{PathRes, is_place};
 use super::*;
-use crate::sema::collect::{find_impl, implements, match_type};
+use crate::sema::collect::{implements, match_type};
 use crate::syntax::ast::ExprKind as E;
 
 pub(crate) enum MethodRes {
@@ -119,6 +119,17 @@ impl<'p> Checker<'p> {
         let tn = self.ty_name(f.ty);
         self.err("V0228", callee.span, format!("`{tn}` is not callable"), "not a function");
         self.error_expr(span)
+    }
+
+    /// A view type may instantiate a function's generic parameter when the
+    /// parameter only occurs in read-only parameters: the view cannot be
+    /// returned, stored through a `mut` parameter, or consumed.
+    fn view_arg_allowed(&self, def: &FuncDef, g: ParamId) -> bool {
+        let mentions = |t: TyId| self.p.types.mentions_param(t, g);
+        if mentions(def.ret) || def.error.is_some_and(mentions) {
+            return false;
+        }
+        def.params.iter().all(|p| p.mode == ParamMode::Borrow || !mentions(p.ty))
     }
 
     fn callee_is_generic(&mut self, base: &ast::Expr) -> bool {
@@ -535,10 +546,11 @@ impl<'p> Checker<'p> {
                 candidates.extend(self.p.adts[a.0 as usize].methods.keys().cloned());
             }
             let hint = crate::diag::suggest(&name.name, candidates.iter().map(|s| s.as_str())).map(|s| s.to_string());
+            let is_param = matches!(self.p.types.kind(recv.ty), TyKind::Param(_));
             let d = self.err("V0236", name.span, format!("`{tn}` has no method `{}`", name.name), "unknown method");
             if let Some(h) = hint {
                 d.help.push(format!("did you mean `{h}`?"));
-            } else if matches!(self.p.types.kind(recv.ty), TyKind::Param(_)) {
+            } else if is_param {
                 d.help.push("add an interface bound to the generic parameter that declares this method".into());
             }
             for a in args {
@@ -855,9 +867,11 @@ impl<'p> Checker<'p> {
                 }
                 continue;
             };
-            if self.p.is_view(t) {
+            if self.p.is_view(t) && !self.view_arg_allowed(&def, *g) {
                 let tn = self.ty_name(t);
-                self.err("V0301", span, format!("`{tn}` borrows memory and cannot be a generic argument"), "view type");
+                let gn = self.p.params[g.0 as usize].name.clone();
+                self.err("V0301", span, format!("`{tn}` borrows memory and cannot be used for `{gn}` here"), "view type")
+                    .help(format!("a view can only be a generic argument when `{gn}` appears just in read-only parameters, so the view cannot escape the call"));
             }
             for b in self.p.params[g.0 as usize].bounds.clone() {
                 if !implements(self.p, t, b) {
@@ -1014,8 +1028,9 @@ impl<'p> Checker<'p> {
             for (j, other) in roots.iter().enumerate() {
                 if i != j && *other == Some(r) && !(self.p.types.is_numeric(all[j].ty) || all[j].ty == BOOL) {
                     let name = self.local(r).name.clone();
+                    let file = self.file();
                     self.err("V0307", all[j].span, format!("`{name}` is passed as `mut` and also used in another argument"), "overlapping access")
-                        .also(self.file(), all[i].span, "mutable borrow here")
+                        .also(file, all[i].span, "mutable borrow here")
                         .help("a value borrowed mutably must not be accessed any other way during the call");
                     let _ = span;
                     return;

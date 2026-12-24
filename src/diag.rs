@@ -103,6 +103,31 @@ pub struct Diagnostic {
     pub help: Vec<String>,
 }
 
+/// Builder methods for a diagnostic already stored in a list (returned by
+/// helpers such as `Checker::err`).
+pub trait DiagExt {
+    fn also(self, file: FileId, span: Span, text: impl Into<String>) -> Self;
+    fn note(self, text: impl Into<String>) -> Self;
+    fn help(self, text: impl Into<String>) -> Self;
+}
+
+impl DiagExt for &mut Diagnostic {
+    fn also(self, file: FileId, span: Span, text: impl Into<String>) -> Self {
+        self.secondary.push(Label { file, span, text: text.into() });
+        self
+    }
+
+    fn note(self, text: impl Into<String>) -> Self {
+        self.notes.push(text.into());
+        self
+    }
+
+    fn help(self, text: impl Into<String>) -> Self {
+        self.help.push(text.into());
+        self
+    }
+}
+
 impl Diagnostic {
     pub fn error(code: &'static str, message: impl Into<String>) -> Diagnostic {
         Diagnostic {
@@ -202,46 +227,52 @@ impl Diagnostic {
             .unwrap_or(1);
         let pad = " ".repeat(gutter);
         let bar = term.paint(Tone::Accent, true, "|");
-        let mut last_file: Option<FileId> = None;
-        for (label, primary) in &labels {
-            let file = sources.get(label.file);
-            let (line, col) = file.line_col(label.span.start);
-            if last_file != Some(label.file) || *primary {
-                out.push('\n');
-                out.push_str(&format!(
-                    "{pad}{} {}:{line}:{col}\n",
-                    term.paint(Tone::Accent, true, "-->"),
-                    file.display
-                ));
-                last_file = Some(label.file);
+        // Labels are grouped by file (the primary label's file first) and shown
+        // in source order, like rustc.
+        let mut files: Vec<FileId> = Vec::new();
+        for (l, _) in &labels {
+            if !files.contains(&l.file) {
+                files.push(l.file);
             }
+        }
+        for fid in files {
+            let file = sources.get(fid);
+            let mut group: Vec<&(&Label, bool)> = labels.iter().filter(|(l, _)| l.file == fid).collect();
+            let anchor = group.iter().find(|(_, p)| *p).unwrap_or(&group[0]).0;
+            let (aline, acol) = file.line_col(anchor.span.start);
+            out.push_str(&format!("{pad}{} {}:{aline}:{acol}\n", term.paint(Tone::Accent, true, "-->"), file.display));
             out.push_str(&format!("{pad} {bar}\n"));
-            let text = file.line_text(line);
-            out.push_str(&format!(
-                "{} {bar} {}\n",
-                term.paint(Tone::Accent, true, &format!("{line:>gutter$}")),
-                text.replace('\t', "    ")
-            ));
-            let (end_line, end_col) = file.line_col(label.span.end);
-            let width = if end_line == line && end_col > col {
-                end_col - col
-            } else if end_line == line {
-                1
-            } else {
-                text.chars().count().saturating_sub(col - 1).max(1)
-            };
-            let prefix: String = text
-                .chars()
-                .take(col - 1)
-                .map(|c| if c == '\t' { "    " } else { " " })
-                .collect();
-            let marker = if *primary { "^" } else { "-" };
-            let carets = term.paint(
-                if *primary { tone } else { Tone::Accent },
-                true,
-                &format!("{}{}", marker.repeat(width), if label.text.is_empty() { String::new() } else { format!(" {}", label.text) }),
-            );
-            out.push_str(&format!("{pad} {bar} {prefix}{carets}\n"));
+            group.sort_by_key(|(l, p)| (l.span.start, !*p));
+            let mut last_line: Option<usize> = None;
+            for (label, primary) in group {
+                let (line, col) = file.line_col(label.span.start);
+                let text = file.line_text(line);
+                if last_line != Some(line) {
+                    if let Some(prev) = last_line {
+                        if line > prev + 1 {
+                            out.push_str(&format!("{}\n", term.paint(Tone::Accent, true, "...")));
+                        }
+                    }
+                    out.push_str(&format!("{} {bar} {}\n", term.paint(Tone::Accent, true, &format!("{line:>gutter$}")), text.replace('\t', "    ")));
+                    last_line = Some(line);
+                }
+                let (end_line, end_col) = file.line_col(label.span.end);
+                let width = if end_line == line && end_col > col {
+                    end_col - col
+                } else if end_line == line {
+                    1
+                } else {
+                    text.chars().count().saturating_sub(col - 1).max(1)
+                };
+                let prefix: String = text.chars().take(col - 1).map(|c| if c == '\t' { "    " } else { " " }).collect();
+                let marker = if *primary { "^" } else { "-" };
+                let carets = term.paint(
+                    if *primary { tone } else { Tone::Accent },
+                    true,
+                    &format!("{}{}", marker.repeat(width), if label.text.is_empty() { String::new() } else { format!(" {}", label.text) }),
+                );
+                out.push_str(&format!("{pad} {bar} {prefix}{carets}\n"));
+            }
         }
         if !labels.is_empty() && (!self.notes.is_empty() || !self.help.is_empty()) {
             out.push_str(&format!("{pad} {bar}\n"));
@@ -252,6 +283,7 @@ impl Diagnostic {
         for help in &self.help {
             out.push_str(&format!("{pad} = {}: {help}\n", term.bold("help")));
         }
+        out.push('\n');
         out
     }
 

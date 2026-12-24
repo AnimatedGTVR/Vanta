@@ -393,6 +393,8 @@ pub struct FuncDef {
     /// Index of the AST node for deferred body checking.
     pub ast: Option<AstRef>,
     pub test_name: Option<String>,
+    /// Locals moved on some path (set by the move checker; need drop flags).
+    pub moved_locals: Vec<LocalId>,
 }
 
 #[derive(Clone, Copy, Debug)]

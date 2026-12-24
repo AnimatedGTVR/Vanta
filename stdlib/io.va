@@ -1,0 +1,35 @@
+/// Console input and output.
+module std.io
+
+extern "vt_write" func rt_write(fd: i32, data: ptr[u8], len: usize) -> isize
+
+func write_fd(fd: i32, text: str) [
+    when (text.len() > 0) [
+        unsafe [
+            rt_write(fd, text.as_ptr(), text.len())
+        ]
+    ]
+]
+
+/// Writes a value and a newline to standard output.
+public func print[T: Display](value: T) [
+    f = Formatter()
+    value.fmt(f)
+    f.write_byte(10)
+    write_fd(1, f.text())
+]
+
+/// Writes a value to standard output without a newline.
+public func write[T: Display](value: T) [
+    f = Formatter()
+    value.fmt(f)
+    write_fd(1, f.text())
+]
+
+/// Writes a value and a newline to standard error.
+public func eprint[T: Display](value: T) [
+    f = Formatter()
+    value.fmt(f)
+    f.write_byte(10)
+    write_fd(2, f.text())
+]

@@ -4,7 +4,7 @@
 use super::tir::*;
 use super::types::*;
 use super::*;
-use crate::diag::{Diagnostic, Diagnostics, FileId, suggest};
+use crate::diag::{DiagExt, Diagnostic, Diagnostics, FileId, suggest};
 use crate::syntax::ast::{self, GenericKind, ItemKind, MemberKind, ParamMode, TypeArg, TypeExprKind, Vis};
 use crate::syntax::token::Span;
 use std::collections::{HashMap, HashSet};
@@ -229,6 +229,7 @@ impl<'p> Collector<'p> {
             checked: false,
             ast: None,
             test_name: None,
+            moved_locals: Vec::new(),
         }
     }
 
@@ -650,8 +651,8 @@ impl<'p> Collector<'p> {
                     if scope.self_ty.is_some_and(|s| matches!(self.p.types.kind(s), TyKind::Adt(sa, _) if *sa == a)) {
                         return scope.self_ty.unwrap();
                     }
-                    self.error("V0202", file, span, format!("`{}` needs {} generic argument(s)", self.p.adts[a.0 as usize].name, generics.len()), "missing generic arguments")
-                        .help(format!("write `{}[...]`", self.p.adts[a.0 as usize].name));
+                    let an = self.p.adts[a.0 as usize].name.clone();
+                    self.error("V0202", file, span, format!("`{an}` needs {} generic argument(s)", generics.len()), "missing generic arguments").help(format!("write `{an}[...]`"));
                     return ERROR;
                 };
                 match self.generic_args(&generics, args, scope, span) {
@@ -682,8 +683,8 @@ impl<'p> Collector<'p> {
                 }
             }
             Some(Symbol::Iface(i)) => {
-                self.error("V0509", file, span, format!("`{}` is an interface, not a type", self.p.ifaces[i.0 as usize].name), "expected a type")
-                    .help(format!("use a generic parameter `T: {}` for static dispatch, or `dyn[{}]` for dynamic dispatch", self.p.ifaces[i.0 as usize].name, self.p.ifaces[i.0 as usize].name));
+                let n = self.p.ifaces[i.0 as usize].name.clone();
+                self.error("V0509", file, span, format!("`{n}` is an interface, not a type"), "expected a type").help(format!("use a generic parameter `T: {n}` for static dispatch, or `dyn[{n}]` for dynamic dispatch"));
                 ERROR
             }
             Some(_) => {
@@ -1312,7 +1313,7 @@ impl<'p> Collector<'p> {
                             def.self_ty = Some(self_ty);
                             def.receiver = Some(ParamMode::Mut);
                             if let MemberKind::Property { set: Some((pname, _)), .. } = &member.kind {
-                                def.params = vec![ParamDef { name: pname.name.clone(), ty: pty, mode: ParamMode::Borrow, span: pname.span }];
+                                def.params = vec![ParamDef { name: pname.name.clone(), ty: pty, mode: ParamMode::Own, span: pname.span }];
                             }
                         }
                     }

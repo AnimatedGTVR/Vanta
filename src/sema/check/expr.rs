@@ -18,7 +18,8 @@ impl<'p> Checker<'p> {
             E::Int(v) => {
                 let v = *v as i128;
                 match expected.map(|t| self.p.types.kind(t).clone()) {
-                    Some(TyKind::Int(it)) => {
+                    // Out-of-range literals stay untyped so `coerce` reports them.
+                    Some(TyKind::Int(it)) if v >= it.min() && v <= it.max() => {
                         let ty = self.p.types.int(it);
                         self.mk(ExprKind::Int(v), ty, span)
                     }
@@ -1175,11 +1176,12 @@ impl<'p> Checker<'p> {
                 if let Some(mode) = local.param {
                     if mode != ParamMode::Own && Some(l) != self.fsr().self_local.filter(|_| self.fsr().kind == FuncKind::Init) {
                         let name = if local.name == "self" { "self".to_string() } else { local.name.clone() };
+                        let tn = self.p.ty_name(local.ty);
                         let d = self.err("V0305", e.span, format!("cannot move out of borrowed parameter `{name}`"), "parameter is borrowed");
                         if name == "self" {
                             d.help.push("declare a consuming method: `func name(own self)`".into());
                         } else {
-                            d.help.push(format!("take ownership: `own {name}: {}`", self.p.ty_name(local.ty)));
+                            d.help.push(format!("take ownership: `own {name}: {tn}`"));
                         }
                         return e;
                     }
@@ -1220,6 +1222,7 @@ impl<'p> Checker<'p> {
         let to = self.p.types.kind(target).clone();
         match (&from, &to) {
             (TyKind::IntLit, TyKind::Int(it)) => {
+                let it = *it;
                 if let Some(v) = literal_value(&e) {
                     if v < it.min() || v > it.max() {
                         self.err("V0227", e.span, format!("literal {v} does not fit in `{}`", it.name()), format!("range is {}..={}", it.min(), it.max()));
@@ -1259,8 +1262,8 @@ impl<'p> Checker<'p> {
         }
         // References: a place converts to `ref[T]` implicitly (borrowing).
         if let TyKind::Ref(inner) = to {
-            if is_place(&e) {
-                let v = self.coerce(e, inner, span);
+            if is_place(&e) && self.p.strip_ref(e.ty) == inner {
+                let v = self.coerce(e.clone(), inner, span);
                 if v.ty == inner {
                     let s = v.span;
                     return self.mk(ExprKind::RefOf(Box::new(v)), target, s);
@@ -1312,10 +1315,12 @@ impl<'p> Checker<'p> {
             }
         }
         let (fname, tname) = (self.ty_name(e.ty), self.ty_name(target));
+        let both_numeric = self.p.types.is_numeric(e.ty) && self.p.types.is_numeric(target);
+        let str_to_int = e.ty == STR && self.p.types.is_int(target);
         let d = self.err("V0204", e.span, "incompatible types", format!("expected {tname}, found {fname}"));
-        if self.p.types.is_numeric(e.ty) && self.p.types.is_numeric(target) {
+        if both_numeric {
             d.help.push(format!("convert explicitly: `value as {tname}`"));
-        } else if e.ty == STR && self.p.types.is_int(target) {
+        } else if str_to_int {
             d.help.push("use an integer value or change the declared type".into());
         } else if matches!(from, TyKind::Optional(_)) {
             d.help.push("unwrap the optional with `match`, `??` or `.unwrap()`".into());

@@ -24,6 +24,16 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("check") if args.len() > 1 => {
+            let entry = std::path::PathBuf::from(&args[1]);
+            let roots = vec![vanta::sema::load::Root { prefix: "std".into(), dir: vanta::paths::stdlib_dir(), package: "std".into(), entry: None }, vanta::sema::load::Root { prefix: String::new(), dir: entry.parent().unwrap_or(std::path::Path::new(".")).to_path_buf(), package: "main".into(), entry: None }];
+            let options = vanta::sema::Options { roots, entry, package: "main".into(), target: Default::default(), display_base: None, extra_entries: Vec::new(), require_main: true };
+            let (_program, diags, sources) = vanta::sema::analyze(&options);
+            for d in &diags.list {
+                eprint!("{}", d.render(&sources, &term));
+            }
+            ExitCode::from(if diags.has_errors() { 1 } else { 0 })
+        }
         _ => {
             println!("vanta {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS

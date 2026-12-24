@@ -333,6 +333,18 @@ impl Types {
         }
     }
 
+    /// Whether the type mentions generic parameter `g`.
+    pub fn mentions_param(&self, id: TyId, g: ParamId) -> bool {
+        match self.kind(id) {
+            TyKind::Param(p) => *p == g,
+            TyKind::Array(e, _) | TyKind::Span(e) | TyKind::Ptr(e) | TyKind::Ref(e) | TyKind::Optional(e) | TyKind::Task(e) => self.mentions_param(*e, g),
+            TyKind::Result(a, b) => self.mentions_param(*a, g) || self.mentions_param(*b, g),
+            TyKind::Adt(_, args) => args.iter().any(|a| matches!(a, GArg::Ty(t) if self.mentions_param(*t, g))),
+            TyKind::Func(ps, r) => ps.iter().any(|p| self.mentions_param(*p, g)) || self.mentions_param(*r, g),
+            _ => false,
+        }
+    }
+
     /// Replaces generic parameters according to `subst`.
     pub fn subst(&mut self, id: TyId, subst: &HashMap<ParamId, GArg>) -> TyId {
         if subst.is_empty() || !self.has_params(id) {

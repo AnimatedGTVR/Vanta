@@ -9,7 +9,7 @@ use super::collect::{Collector, TypeScope};
 use super::tir::*;
 use super::types::*;
 use super::*;
-use crate::diag::{Diagnostic, Diagnostics, FileId};
+use crate::diag::{DiagExt, Diagnostic, Diagnostics, FileId};
 use crate::syntax::ast::{self, ItemKind, MemberKind, ParamMode};
 use crate::syntax::token::Span;
 use std::collections::{HashMap, HashSet};
@@ -300,7 +300,7 @@ impl<'p> Checker<'p> {
             FuncAst::Test(b) => (Some(ast::Body::Block(b.clone())), Vec::new(), Vec::new()),
             FuncAst::Deinit(b) => (Some(ast::Body::Block(b.clone())), Vec::new(), Vec::new()),
             FuncAst::Getter(b) => (Some(b.clone()), Vec::new(), Vec::new()),
-            FuncAst::Setter(_, b) => (Some(ast::Body::Block(b.clone())), Vec::new(), Vec::new()),
+            FuncAst::Setter(b) => (Some(ast::Body::Block(b.clone())), Vec::new(), Vec::new()),
         };
         let _ = func_tactics_ast;
         let Some(body) = body else {
@@ -757,7 +757,7 @@ enum FuncAst {
     Test(ast::Block),
     Deinit(ast::Block),
     Getter(ast::Body),
-    Setter(ast::Ident, ast::Block),
+    Setter(ast::Block),
 }
 
 fn member_ast(m: &ast::Member, sub: Option<u32>) -> Option<FuncAst> {
@@ -767,8 +767,8 @@ fn member_ast(m: &ast::Member, sub: Option<u32>) -> Option<FuncAst> {
         MemberKind::Property { get, set, .. } => match sub {
             Some(0) => FuncAst::Getter(get.clone()?),
             Some(1) => {
-                let (n, b) = set.clone()?;
-                FuncAst::Setter(n, b)
+                let (_, b) = set.clone()?;
+                FuncAst::Setter(b)
             }
             _ => return None,
         },
