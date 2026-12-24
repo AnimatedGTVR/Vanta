@@ -69,13 +69,7 @@ pub struct Version {
 
 impl Version {
     pub fn new(major: u64, minor: u64, patch: u64) -> Version {
-        Version {
-            major,
-            minor,
-            patch,
-            pre: Vec::new(),
-            build: String::new(),
-        }
+        Version { major, minor, patch, pre: Vec::new(), build: String::new() }
     }
 
     pub fn parse(text: &str) -> Result<Version, String> {
@@ -96,18 +90,10 @@ impl Version {
         };
         let parts: Vec<&str> = core.split('.').collect();
         if parts.len() != 3 {
-            return Err(format!(
-                "`{text}` is not a semantic version (expected major.minor.patch, like 1.0.0)"
-            ));
+            return Err(format!("`{text}` is not a semantic version (expected major.minor.patch, like 1.0.0)"));
         }
         let number = |s: &str| parse_number(s, text);
-        Ok(Version {
-            major: number(parts[0])?,
-            minor: number(parts[1])?,
-            patch: number(parts[2])?,
-            pre,
-            build,
-        })
+        Ok(Version { major: number(parts[0])?, minor: number(parts[1])?, patch: number(parts[2])?, pre, build })
     }
 
     pub fn is_prerelease(&self) -> bool {
@@ -121,34 +107,21 @@ impl Version {
 
 fn parse_number(s: &str, whole: &str) -> Result<u64, String> {
     if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(format!(
-            "`{whole}` is not a valid version: `{s}` is not a number"
-        ));
+        return Err(format!("`{whole}` is not a valid version: `{s}` is not a number"));
     }
     if s.len() > 1 && s.starts_with('0') {
-        return Err(format!(
-            "`{whole}` is not a valid version: leading zeros are not allowed in `{s}`"
-        ));
+        return Err(format!("`{whole}` is not a valid version: leading zeros are not allowed in `{s}`"));
     }
-    s.parse()
-        .map_err(|_| format!("`{whole}` is not a valid version: `{s}` is too large"))
+    s.parse().map_err(|_| format!("`{whole}` is not a valid version: `{s}` is too large"))
 }
 
 fn validate_identifiers(s: &str, what: &str, numeric_rule: bool) -> Result<(), String> {
     for id in s.split('.') {
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
-            return Err(format!(
-                "invalid {what} `{s}`: identifiers use 0-9, A-Z, a-z and `-`, separated by `.`"
-            ));
+            return Err(format!("invalid {what} `{s}`: identifiers use 0-9, A-Z, a-z and `-`, separated by `.`"));
         }
-        if numeric_rule
-            && id.len() > 1
-            && id.starts_with('0')
-            && id.bytes().all(|b| b.is_ascii_digit())
-        {
-            return Err(format!(
-                "invalid {what} `{s}`: numeric identifiers cannot have leading zeros"
-            ));
+        if numeric_rule && id.len() > 1 && id.starts_with('0') && id.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!("invalid {what} `{s}`: numeric identifiers cannot have leading zeros"));
         }
     }
     Ok(())
@@ -228,9 +201,7 @@ pub struct VersionReq {
 
 impl VersionReq {
     /// `*`: any non-pre-release version.
-    pub const STAR: VersionReq = VersionReq {
-        comparators: Vec::new(),
-    };
+    pub const STAR: VersionReq = VersionReq { comparators: Vec::new() };
 
     pub fn parse(text: &str) -> Result<VersionReq, String> {
         let text = text.trim();
@@ -285,12 +256,7 @@ impl VersionReq {
             return true;
         }
         // Pre-releases only match when a comparator opts into this exact release line.
-        self.comparators.iter().any(|c| {
-            !c.pre.is_empty()
-                && c.major == version.major
-                && c.minor == Some(version.minor)
-                && c.patch == Some(version.patch)
-        })
+        self.comparators.iter().any(|c| !c.pre.is_empty() && c.major == version.major && c.minor == Some(version.minor) && c.patch == Some(version.patch))
     }
 }
 
@@ -332,42 +298,28 @@ fn parse_comparator(part: &str, whole: &str) -> Result<Comparator, String> {
             saw_wildcard = true;
             numbers.push(None);
         } else if saw_wildcard {
-            return Err(format!(
-                "`{whole}`: a number cannot follow a wildcard in `{rest}`"
-            ));
+            return Err(format!("`{whole}`: a number cannot follow a wildcard in `{rest}`"));
         } else {
             numbers.push(Some(parse_number(p, rest)?));
         }
     }
     let Some(major) = numbers[0] else {
-        return Err(format!(
-            "`{whole}`: use `*` on its own to accept any version"
-        ));
+        return Err(format!("`{whole}`: use `*` on its own to accept any version"));
     };
     let minor = numbers.get(1).copied().flatten();
     let patch = numbers.get(2).copied().flatten();
     if !pre.is_empty() && patch.is_none() {
-        return Err(format!(
-            "`{whole}`: a pre-release requirement needs a full version, like 1.0.0-beta"
-        ));
+        return Err(format!("`{whole}`: a pre-release requirement needs a full version, like 1.0.0-beta"));
     }
     let op = if saw_wildcard {
         if !matches!(op, Op::Caret) || part.starts_with('^') {
-            return Err(format!(
-                "`{whole}`: wildcards cannot be combined with operators"
-            ));
+            return Err(format!("`{whole}`: wildcards cannot be combined with operators"));
         }
         Op::Wildcard
     } else {
         op
     };
-    Ok(Comparator {
-        op,
-        major,
-        minor,
-        patch,
-        pre,
-    })
+    Ok(Comparator { op, major, minor, patch, pre })
 }
 
 impl Comparator {
@@ -375,18 +327,8 @@ impl Comparator {
         let (major, minor, patch) = (self.major, self.minor, self.patch);
         let lower = |v: &Version| -> Ordering {
             // Compares v with the comparator's version, filling missing parts with 0.
-            let me = Version {
-                major,
-                minor: minor.unwrap_or(0),
-                patch: patch.unwrap_or(0),
-                pre: self.pre.clone(),
-                build: String::new(),
-            };
-            Version {
-                build: String::new(),
-                ..v.clone()
-            }
-            .cmp(&me)
+            let me = Version { major, minor: minor.unwrap_or(0), patch: patch.unwrap_or(0), pre: self.pre.clone(), build: String::new() };
+            Version { build: String::new(), ..v.clone() }.cmp(&me)
         };
         match self.op {
             Op::Exact | Op::Wildcard => match (minor, patch) {
@@ -492,13 +434,8 @@ mod tests {
     #[test]
     fn parsing() {
         assert_eq!(v("1.2.3"), Version::new(1, 2, 3));
-        assert_eq!(
-            v("1.0.0-alpha.1+build.5").to_string(),
-            "1.0.0-alpha.1+build.5"
-        );
-        for bad in [
-            "1.2", "1.2.3.4", "01.2.3", "1.2.x", "", "1.2.3-", "1.2.3-01", "a.b.c", "1.2.3+",
-        ] {
+        assert_eq!(v("1.0.0-alpha.1+build.5").to_string(), "1.0.0-alpha.1+build.5");
+        for bad in ["1.2", "1.2.3.4", "01.2.3", "1.2.x", "", "1.2.3-", "1.2.3-01", "a.b.c", "1.2.3+"] {
             assert!(Version::parse(bad).is_err(), "{bad}");
         }
     }
@@ -586,10 +523,7 @@ mod tests {
     #[test]
     fn display_and_errors() {
         assert_eq!(VersionReq::parse("0.1.0").unwrap().to_string(), "^0.1.0");
-        assert_eq!(
-            VersionReq::parse(">= 1.2 , < 2").unwrap().to_string(),
-            ">=1.2, <2"
-        );
+        assert_eq!(VersionReq::parse(">= 1.2 , < 2").unwrap().to_string(), ">=1.2, <2");
         assert_eq!(VersionReq::parse("1.*").unwrap().to_string(), "1.*");
         assert_eq!(VersionReq::parse("*").unwrap().to_string(), "*");
         for bad in ["", ">=", "1.2.3.4", "^1.*", "x", "1.*.3", "abc", "1.0-beta"] {

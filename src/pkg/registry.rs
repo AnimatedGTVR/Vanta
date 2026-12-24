@@ -106,23 +106,12 @@ impl Registry {
     /// The bundled source library.
     pub fn srclib() -> Registry {
         let root = crate::paths::srclib_dir();
-        Registry {
-            name: SRCLIB.into(),
-            location: root.display().to_string(),
-            root,
-            srclib: true,
-            srclib_index: None,
-            warnings: Vec::new(),
-        }
+        Registry { name: SRCLIB.into(), location: root.display().to_string(), root, srclib: true, srclib_index: None, warnings: Vec::new() }
     }
 
     /// Opens a configured registry, fetching its index when it is a git
     /// repository (from the cache only when offline).
-    pub fn open(
-        config: &RegistryConfig,
-        git: &mut GitCache,
-        term: &Term,
-    ) -> Result<Registry, PkgError> {
+    pub fn open(config: &RegistryConfig, git: &mut GitCache, term: &Term) -> Result<Registry, PkgError> {
         let root = if git::is_remote(&config.index) {
             let label = format!("registry {}", config.name);
             let commit = git.resolve(&config.index, &GitRef::DefaultBranch, None, &label, term)?;
@@ -131,16 +120,8 @@ impl Registry {
             PathBuf::from(&config.index)
         };
         let manifest = root.join("registry.toml");
-        let text = fs::read_to_string(&manifest).map_err(|e| {
-            PkgError::io(
-                format!(
-                    "registry `{}` has no readable registry.toml at {}",
-                    config.name,
-                    super::redact_url(&config.index)
-                ),
-                e,
-            )
-        })?;
+        let text = fs::read_to_string(&manifest)
+            .map_err(|e| PkgError::io(format!("registry `{}` has no readable registry.toml at {}", config.name, super::redact_url(&config.index)), e))?;
         let doc = toml::parse(&text).map_err(|e| diag(&manifest, e.pos, e.message))?;
         let name = doc.root.get("name").and_then(|i| i.as_str());
         let protocol = doc.root.get("protocol").and_then(|i| i.as_integer());
@@ -152,21 +133,10 @@ impl Registry {
             )));
         }
         if name != Some(config.name.as_str()) {
-            return Err(PkgError::msg(format!(
-                "the registry configured as `{}` calls itself `{}`",
-                config.name,
-                name.unwrap_or("(no name)")
-            ))
-            .with_help("fix the name in config.toml or the registry's registry.toml"));
+            return Err(PkgError::msg(format!("the registry configured as `{}` calls itself `{}`", config.name, name.unwrap_or("(no name)")))
+                .with_help("fix the name in config.toml or the registry's registry.toml"));
         }
-        Ok(Registry {
-            name: config.name.clone(),
-            location: super::redact_url(&config.index),
-            root,
-            srclib: false,
-            srclib_index: None,
-            warnings: Vec::new(),
-        })
+        Ok(Registry { name: config.name.clone(), location: super::redact_url(&config.index), root, srclib: false, srclib_index: None, warnings: Vec::new() })
     }
 
     /// All versions of `name`, oldest first. An unknown package has none.
@@ -205,11 +175,7 @@ impl Registry {
         let mut out = Vec::new();
         for name in names {
             let versions = self.versions(&name)?;
-            let best = versions
-                .iter()
-                .rev()
-                .find(|v| !v.yanked && !v.version.is_prerelease())
-                .or_else(|| versions.iter().rev().find(|v| !v.yanked));
+            let best = versions.iter().rev().find(|v| !v.yanked && !v.version.is_prerelease()).or_else(|| versions.iter().rev().find(|v| !v.yanked));
             if let Some(v) = best {
                 out.push(v.clone());
             }
@@ -220,9 +186,7 @@ impl Registry {
     fn srclib_index(&mut self) -> &BTreeMap<String, Vec<RegistryVersion>> {
         if self.srclib_index.is_none() {
             let mut index: BTreeMap<String, Vec<RegistryVersion>> = BTreeMap::new();
-            let mut dirs: Vec<PathBuf> = fs::read_dir(&self.root)
-                .map(|entries| entries.flatten().map(|e| e.path()).collect())
-                .unwrap_or_default();
+            let mut dirs: Vec<PathBuf> = fs::read_dir(&self.root).map(|entries| entries.flatten().map(|e| e.path()).collect()).unwrap_or_default();
             dirs.sort();
             for dir in dirs {
                 let manifest_path = dir.join(MANIFEST_FILE);
@@ -230,23 +194,16 @@ impl Registry {
                     continue;
                 }
                 match Manifest::load(&manifest_path) {
-                    Ok(m) => {
-                        index
-                            .entry(m.package.name.clone())
-                            .or_default()
-                            .push(RegistryVersion {
-                                name: m.package.name.clone(),
-                                version: m.package.version.clone(),
-                                checksum: None,
-                                origin: VersionOrigin::Dir(m.dir.clone()),
-                                dependencies: Vec::new(),
-                                yanked: false,
-                                description: m.package.description.clone(),
-                            })
-                    }
-                    Err(e) => self
-                        .warnings
-                        .push(format!("skipped `{}` in srclib: {e}", dir.display())),
+                    Ok(m) => index.entry(m.package.name.clone()).or_default().push(RegistryVersion {
+                        name: m.package.name.clone(),
+                        version: m.package.version.clone(),
+                        checksum: None,
+                        origin: VersionOrigin::Dir(m.dir.clone()),
+                        dependencies: Vec::new(),
+                        yanked: false,
+                        description: m.package.description.clone(),
+                    }),
+                    Err(e) => self.warnings.push(format!("skipped `{}` in srclib: {e}", dir.display())),
                 }
             }
             for versions in index.values_mut() {
@@ -254,10 +211,7 @@ impl Registry {
                 versions.dedup_by(|a, b| {
                     let dup = a.version == b.version;
                     if dup {
-                        self.warnings.push(format!(
-                            "srclib contains `{} v{}` twice; using the first copy",
-                            a.name, a.version
-                        ));
+                        self.warnings.push(format!("srclib contains `{} v{}` twice; using the first copy", a.name, a.version));
                     }
                     dup
                 });
@@ -267,57 +221,26 @@ impl Registry {
         self.srclib_index.as_ref().expect("just built")
     }
 
-    fn parse_index(
-        &self,
-        name: &str,
-        text: &str,
-        path: &Path,
-    ) -> Result<Vec<RegistryVersion>, PkgError> {
+    fn parse_index(&self, name: &str, text: &str, path: &Path) -> Result<Vec<RegistryVersion>, PkgError> {
         let doc = toml::parse(text).map_err(|e| diag(path, e.pos, e.message))?;
         if let Some(item) = doc.root.get("name")
             && item.as_str() != Some(name)
         {
-            return Err(diag(
-                path,
-                item.pos,
-                format!("index file for `{name}` names another package"),
-            ));
+            return Err(diag(path, item.pos, format!("index file for `{name}` names another package")));
         }
-        let description = doc
-            .root
-            .get("description")
-            .and_then(|i| i.as_str())
-            .map(String::from);
+        let description = doc.root.get("description").and_then(|i| i.as_str()).map(String::from);
         let mut out = Vec::new();
         let Some(versions) = doc.root.get("version") else {
             return Ok(out);
         };
         let Some(array) = versions.as_array().filter(|a| a.of_tables) else {
-            return Err(diag(
-                path,
-                versions.pos,
-                "`version` must be written as [[version]] tables",
-            ));
+            return Err(diag(path, versions.pos, "`version` must be written as [[version]] tables"));
         };
         for item in &array.items {
             let Some(t) = item.as_table() else { continue };
             for e in &t.entries {
-                if ![
-                    "version",
-                    "checksum",
-                    "git",
-                    "rev",
-                    "path",
-                    "dependencies",
-                    "yanked",
-                ]
-                .contains(&e.key.as_str())
-                {
-                    return Err(diag(
-                        path,
-                        e.key_pos,
-                        format!("unknown key `{}` in [[version]]", e.key),
-                    ));
+                if !["version", "checksum", "git", "rev", "path", "dependencies", "yanked"].contains(&e.key.as_str()) {
+                    return Err(diag(path, e.key_pos, format!("unknown key `{}` in [[version]]", e.key)));
                 }
             }
             let str_field = |key: &str| t.get(key).map(|i| (i.as_str(), i.pos));
@@ -328,61 +251,34 @@ impl Registry {
             let checksum = match str_field("checksum") {
                 Some((Some(c), pos)) => {
                     let hex = c.strip_prefix("sha256:").unwrap_or("");
-                    if hex.len() != 64
-                        || !hex
-                            .bytes()
-                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-                    {
-                        return Err(diag(
-                            path,
-                            pos,
-                            "`checksum` must be `sha256:` followed by 64 lowercase hex digits",
-                        ));
+                    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+                        return Err(diag(path, pos, "`checksum` must be `sha256:` followed by 64 lowercase hex digits"));
                     }
                     c.to_string()
                 }
                 _ => {
-                    return Err(diag(
-                        path,
-                        item.pos,
-                        format!("version {version} needs a `checksum`"),
-                    ));
+                    return Err(diag(path, item.pos, format!("version {version} needs a `checksum`")));
                 }
             };
             let origin = match (str_field("git"), str_field("rev"), str_field("path")) {
                 (Some((Some(url), upos)), rev, None) => {
-                    git::validate_url(url)
-                        .map_err(|e| diag(path, upos, format!("unsupported git URL: {e}")))?;
+                    git::validate_url(url).map_err(|e| diag(path, upos, format!("unsupported git URL: {e}")))?;
                     match rev {
                         Some((Some(r), rpos)) => {
-                            let full = (r.len() == 40 || r.len() == 64)
-                                && r.bytes().all(|b| b.is_ascii_hexdigit());
+                            let full = (r.len() == 40 || r.len() == 64) && r.bytes().all(|b| b.is_ascii_hexdigit());
                             if !full {
                                 return Err(diag(path, rpos, "`rev` must be a full commit id"));
                             }
-                            VersionOrigin::Git {
-                                url: url.to_string(),
-                                rev: r.to_ascii_lowercase(),
-                            }
+                            VersionOrigin::Git { url: url.to_string(), rev: r.to_ascii_lowercase() }
                         }
                         _ => {
-                            return Err(diag(
-                                path,
-                                upos,
-                                format!("version {version} has `git` but no `rev`"),
-                            ));
+                            return Err(diag(path, upos, format!("version {version} has `git` but no `rev`")));
                         }
                     }
                 }
-                (None, None, Some((Some(p), ppos))) => {
-                    VersionOrigin::Dir(self.safe_path(p).map_err(|e| diag(path, ppos, e))?)
-                }
+                (None, None, Some((Some(p), ppos))) => VersionOrigin::Dir(self.safe_path(p).map_err(|e| diag(path, ppos, e))?),
                 _ => {
-                    return Err(diag(
-                        path,
-                        item.pos,
-                        format!("version {version} needs either `git` and `rev`, or `path`"),
-                    ));
+                    return Err(diag(path, item.pos, format!("version {version} needs either `git` and `rev`, or `path`")));
                 }
             };
             let mut dependencies = Vec::new();
@@ -392,24 +288,16 @@ impl Registry {
                 };
                 for e in &table.entries {
                     let req = match &e.item.value {
-                        Value::String(s) => {
-                            VersionReq::parse(s).map_err(|err| diag(path, e.item.pos, err))?
-                        }
+                        Value::String(s) => VersionReq::parse(s).map_err(|err| diag(path, e.item.pos, err))?,
                         _ => {
-                            return Err(diag(
-                                path,
-                                e.item.pos,
-                                "dependency requirements must be strings",
-                            ));
+                            return Err(diag(path, e.item.pos, "dependency requirements must be strings"));
                         }
                     };
                     dependencies.push((e.key.clone(), req));
                 }
             }
             let yanked = match t.get("yanked") {
-                Some(i) => i
-                    .as_bool()
-                    .ok_or_else(|| diag(path, i.pos, "`yanked` must be a boolean"))?,
+                Some(i) => i.as_bool().ok_or_else(|| diag(path, i.pos, "`yanked` must be a boolean"))?,
                 None => false,
             };
             out.push(RegistryVersion {
@@ -430,20 +318,12 @@ impl Registry {
     /// leave the registry directory.
     fn safe_path(&self, p: &str) -> Result<PathBuf, String> {
         let rel = Path::new(p);
-        if p.is_empty()
-            || rel.is_absolute()
-            || p.starts_with('/')
-            || p.starts_with('\\')
-            || rel.components().any(|c| !matches!(c, Component::Normal(_)))
-        {
-            return Err(format!(
-                "`path = \"{p}\"` must be a plain relative path inside the registry"
-            ));
+        if p.is_empty() || rel.is_absolute() || p.starts_with('/') || p.starts_with('\\') || rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+            return Err(format!("`path = \"{p}\"` must be a plain relative path inside the registry"));
         }
         let joined = self.root.join(rel);
         let root = super::canonical(&self.root).map_err(|e| e.to_string())?;
-        let real = super::canonical(&joined)
-            .map_err(|_| format!("`{p}` does not exist in the registry"))?;
+        let real = super::canonical(&joined).map_err(|_| format!("`{p}` does not exist in the registry"))?;
         if !real.starts_with(&root) {
             return Err(format!("`{p}` leads outside the registry"));
         }
@@ -469,10 +349,7 @@ mod tests {
     }
 
     fn open(dir: &Path) -> Registry {
-        let config = RegistryConfig {
-            name: "corp".into(),
-            index: dir.to_string_lossy().into_owned(),
-        };
+        let config = RegistryConfig { name: "corp".into(), index: dir.to_string_lossy().into_owned() };
         let mut git = GitCache::new(&dir.join("cache"), true);
         Registry::open(&config, &mut git, &Term::plain()).unwrap()
     }
@@ -508,55 +385,26 @@ mod tests {
         let dir = temp_registry("escape");
         let sum = format!("sha256:{}", "a".repeat(64));
         for bad in ["../outside", "/etc", "packages/../../x"] {
-            fs::write(
-                dir.join("index/evil.toml"),
-                format!(
-                    "[[version]]\nversion = \"0.1.0\"\nchecksum = \"{sum}\"\npath = \"{bad}\"\n"
-                ),
-            )
-            .unwrap();
+            fs::write(dir.join("index/evil.toml"), format!("[[version]]\nversion = \"0.1.0\"\nchecksum = \"{sum}\"\npath = \"{bad}\"\n")).unwrap();
             let err = open(&dir).versions("evil").unwrap_err();
-            assert!(
-                err.to_string().contains("plain relative path"),
-                "{bad}: {err}"
-            );
+            assert!(err.to_string().contains("plain relative path"), "{bad}: {err}");
         }
-        fs::write(
-            dir.join("index/evil.toml"),
-            format!("[[version]]\nversion = \"0.1.0\"\nchecksum = \"{sum}\"\ngit = \"https://x/y\"\nrev = \"main\"\n"),
-        )
-        .unwrap();
-        assert!(
-            open(&dir)
-                .versions("evil")
-                .unwrap_err()
-                .to_string()
-                .contains("full commit")
-        );
+        fs::write(dir.join("index/evil.toml"), format!("[[version]]\nversion = \"0.1.0\"\nchecksum = \"{sum}\"\ngit = \"https://x/y\"\nrev = \"main\"\n"))
+            .unwrap();
+        assert!(open(&dir).versions("evil").unwrap_err().to_string().contains("full commit"));
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn checks_identity() {
         let dir = temp_registry("identity");
-        fs::write(
-            dir.join("registry.toml"),
-            "name = \"other\"\nprotocol = 1\n",
-        )
-        .unwrap();
-        let config = RegistryConfig {
-            name: "corp".into(),
-            index: dir.to_string_lossy().into_owned(),
-        };
+        fs::write(dir.join("registry.toml"), "name = \"other\"\nprotocol = 1\n").unwrap();
+        let config = RegistryConfig { name: "corp".into(), index: dir.to_string_lossy().into_owned() };
         let mut git = GitCache::new(&dir.join("cache"), true);
-        let err = Registry::open(&config, &mut git, &Term::plain())
-            .err()
-            .unwrap();
+        let err = Registry::open(&config, &mut git, &Term::plain()).err().unwrap();
         assert!(err.to_string().contains("calls itself `other`"));
         fs::write(dir.join("registry.toml"), "name = \"corp\"\nprotocol = 2\n").unwrap();
-        let err = Registry::open(&config, &mut git, &Term::plain())
-            .err()
-            .unwrap();
+        let err = Registry::open(&config, &mut git, &Term::plain()).err().unwrap();
         assert!(err.to_string().contains("protocol 2"));
         let _ = fs::remove_dir_all(&dir);
     }

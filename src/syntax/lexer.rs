@@ -18,27 +18,11 @@ pub struct Lexed {
 
 pub fn lex(source: &str, file: FileId) -> Result<Lexed, Diagnostic> {
     if source.len() > MAX_SOURCE_BYTES {
-        return Err(Diagnostic::error(
-            "V0100",
-            format!(
-                "source file is too large ({} bytes, limit {MAX_SOURCE_BYTES})",
-                source.len()
-            ),
-        ));
+        return Err(Diagnostic::error("V0100", format!("source file is too large ({} bytes, limit {MAX_SOURCE_BYTES})", source.len())));
     }
-    let mut lexer = Lexer {
-        src: source.as_bytes(),
-        text: source,
-        pos: 0,
-        file,
-        tokens: Vec::with_capacity(source.len() / 4 + 16),
-        comments: Vec::new(),
-    };
+    let mut lexer = Lexer { src: source.as_bytes(), text: source, pos: 0, file, tokens: Vec::with_capacity(source.len() / 4 + 16), comments: Vec::new() };
     lexer.run()?;
-    Ok(Lexed {
-        tokens: lexer.tokens,
-        comments: lexer.comments,
-    })
+    Ok(Lexed { tokens: lexer.tokens, comments: lexer.comments })
 }
 
 struct Lexer<'a> {
@@ -95,12 +79,7 @@ impl Lexer<'_> {
                         let mut depth = 1;
                         while depth > 0 {
                             if self.pos >= self.src.len() {
-                                return Err(self.error(
-                                    start,
-                                    start + 2,
-                                    "unterminated block comment",
-                                    "comment starts here",
-                                ));
+                                return Err(self.error(start, start + 2, "unterminated block comment", "comment starts here"));
                             }
                             if self.peek(0) == b'/' && self.peek(1) == b'*' {
                                 depth += 1;
@@ -123,19 +102,11 @@ impl Lexer<'_> {
             }
             let start = self.pos;
             if start >= self.src.len() {
-                self.tokens.push(Token {
-                    kind: Tk::Eof,
-                    flags: flags | NL_BEFORE,
-                    span: Span::new(start, start),
-                });
+                self.tokens.push(Token { kind: Tk::Eof, flags: flags | NL_BEFORE, span: Span::new(start, start) });
                 return Ok(());
             }
             let kind = self.token()?;
-            self.tokens.push(Token {
-                kind,
-                flags,
-                span: Span::new(start, self.pos),
-            });
+            self.tokens.push(Token { kind, flags, span: Span::new(start, self.pos) });
             flags = 0;
         }
     }
@@ -305,17 +276,8 @@ impl Lexer<'_> {
                 Tk::Char
             }
             other => {
-                let shown = if other.is_ascii_graphic() {
-                    format!("`{}`", other as char)
-                } else {
-                    format!("byte 0x{other:02X}")
-                };
-                return Err(self.error(
-                    start,
-                    start + 1,
-                    format!("unexpected character {shown}"),
-                    "not valid here",
-                ));
+                let shown = if other.is_ascii_graphic() { format!("`{}`", other as char) } else { format!("byte 0x{other:02X}") };
+                return Err(self.error(start, start + 1, format!("unexpected character {shown}"), "not valid here"));
             }
         })
     }
@@ -334,12 +296,7 @@ impl Lexer<'_> {
                     _ => matches!(d, b'0'..=b'7' | b'_'),
                 };
                 if !ok {
-                    return Err(self.error(
-                        self.pos,
-                        self.pos + 1,
-                        format!("invalid digit `{}` in number literal", d as char),
-                        "not a digit of this base",
-                    ));
+                    return Err(self.error(self.pos, self.pos + 1, format!("invalid digit `{}` in number literal", d as char), "not a digit of this base"));
                 }
                 self.pos += 1;
             }
@@ -359,10 +316,7 @@ impl Lexer<'_> {
                 self.pos += 1;
             }
         }
-        if matches!(self.peek(0), b'e' | b'E')
-            && (self.peek(1).is_ascii_digit()
-                || (matches!(self.peek(1), b'+' | b'-') && self.peek(2).is_ascii_digit()))
-        {
+        if matches!(self.peek(0), b'e' | b'E') && (self.peek(1).is_ascii_digit() || (matches!(self.peek(1), b'+' | b'-') && self.peek(2).is_ascii_digit())) {
             float = true;
             self.pos += 2;
             while self.peek(0).is_ascii_digit() {
@@ -408,16 +362,18 @@ impl Lexer<'_> {
                 let value = u32::from_str_radix(&self.text[digits..self.pos], 16).unwrap_or(u32::MAX);
                 self.pos += 1;
                 if char::from_u32(value).is_none() {
-                    return Err(self.error(at - 1, self.pos, "escape is not a Unicode scalar value", "surrogates and values above U+10FFFF are not characters"));
+                    return Err(self.error(
+                        at - 1,
+                        self.pos,
+                        "escape is not a Unicode scalar value",
+                        "surrogates and values above U+10FFFF are not characters",
+                    ));
                 }
                 Ok(())
             }
-            _ => Err(self.error(
-                at - 1,
-                (at + 1).min(self.src.len()),
-                "unknown escape sequence",
-                "valid escapes: \\n \\t \\r \\0 \\\\ \\\" \\' \\xHH \\u{H..}",
-            )),
+            _ => {
+                Err(self.error(at - 1, (at + 1).min(self.src.len()), "unknown escape sequence", "valid escapes: \\n \\t \\r \\0 \\\\ \\\" \\' \\xHH \\u{H..}"))
+            }
         }
     }
 
@@ -542,9 +498,22 @@ mod tests {
         assert_eq!(
             kinds("func add(a, b: i32) -> i32 = a + b"),
             vec![
-                Tk::Func, Tk::Ident, Tk::LParen, Tk::Ident, Tk::Comma, Tk::Ident, Tk::Colon,
-                Tk::Ident, Tk::RParen, Tk::Arrow, Tk::Ident, Tk::Eq, Tk::Ident, Tk::Plus,
-                Tk::Ident, Tk::Eof
+                Tk::Func,
+                Tk::Ident,
+                Tk::LParen,
+                Tk::Ident,
+                Tk::Comma,
+                Tk::Ident,
+                Tk::Colon,
+                Tk::Ident,
+                Tk::RParen,
+                Tk::Arrow,
+                Tk::Ident,
+                Tk::Eq,
+                Tk::Ident,
+                Tk::Plus,
+                Tk::Ident,
+                Tk::Eof
             ]
         );
         assert_eq!(kinds("a +% b ?? c ..= d"), vec![Tk::Ident, Tk::PlusWrap, Tk::Ident, Tk::QuestionQuestion, Tk::Ident, Tk::DotDotEq, Tk::Ident, Tk::Eof]);

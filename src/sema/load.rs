@@ -40,14 +40,7 @@ pub struct Loader<'a> {
 
 impl<'a> Loader<'a> {
     pub fn new(roots: &'a [Root], sources: &'a mut SourceMap, display_base: Option<PathBuf>) -> Loader<'a> {
-        Loader {
-            roots,
-            sources,
-            display_base,
-            diagnostics: Vec::new(),
-            cache: HashMap::new(),
-            modules: Vec::new(),
-        }
+        Loader { roots, sources, display_base, diagnostics: Vec::new(), cache: HashMap::new(), modules: Vec::new() }
     }
 
     fn display(&self, path: &Path) -> String {
@@ -97,11 +90,7 @@ impl<'a> Loader<'a> {
     /// Loads the entry file as module `name`.
     pub fn load_entry(&mut self, path: &Path, package: &str) -> Option<usize> {
         let (id, file) = self.parse_file(path)?;
-        let name = file
-            .module
-            .as_ref()
-            .map(|(p, _)| p.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join("."))
-            .unwrap_or_else(|| "main".to_string());
+        let name = file.module.as_ref().map(|(p, _)| p.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".")).unwrap_or_else(|| "main".to_string());
         let index = self.modules.len();
         self.modules.push(LoadedModule { name: name.clone(), package: package.to_string(), files: vec![(id, file)] });
         self.cache.insert(format!("@entry:{name}"), Some(index));
@@ -170,11 +159,7 @@ impl<'a> Loader<'a> {
 }
 
 fn canonical_name(prefix: &str, path: &str, package: &str, _from: &str) -> String {
-    if prefix.is_empty() {
-        format!("{package}::{path}")
-    } else {
-        path.to_string()
-    }
+    if prefix.is_empty() { format!("{package}::{path}") } else { path.to_string() }
 }
 
 fn module_files(dir: &Path, segments: &[&str]) -> Option<Vec<PathBuf>> {

@@ -28,3 +28,9 @@ strip = true
 
 [profile.dev]
 debug = 1
+
+[lints.clippy]
+# Errors carry a full diagnostic (message, labels, help); they are the rare path.
+result_large_err = "allow"
+large_enum_variant = "allow"
+type_complexity = "allow"

@@ -175,7 +175,8 @@ impl<'p> Checker<'p> {
             }
             Some(Err(_)) => {
                 let mname = self.p.modules[m.0 as usize].name.clone();
-                self.err("V0506", name.span, format!("`{}` is not public in module `{mname}`", name.name), "not visible here").help("mark it `public` to use it from another package");
+                self.err("V0506", name.span, format!("`{}` is not public in module `{mname}`", name.name), "not visible here")
+                    .help("mark it `public` to use it from another package");
                 self.error_expr(span)
             }
             None => {
@@ -250,7 +251,12 @@ impl<'p> Checker<'p> {
                 TyKind::Adt(a, existing) if existing.is_empty() => {
                     let generics = self.p.adts[a.0 as usize].generics.clone();
                     if generics.len() != gargs.len() {
-                        self.err("V0202", span, format!("expected {} generic argument(s), found {}", generics.len(), gargs.len()), "wrong number of generic arguments");
+                        self.err(
+                            "V0202",
+                            span,
+                            format!("expected {} generic argument(s), found {}", generics.len(), gargs.len()),
+                            "wrong number of generic arguments",
+                        );
                         return self.error_expr(span);
                     }
                     self.p.types.intern(TyKind::Adt(a, gargs))
@@ -318,7 +324,8 @@ impl<'p> Checker<'p> {
             if generics.iter().all(|g| subst.contains_key(g)) {
                 gargs = generics.iter().map(|g| subst[g]).collect();
             } else {
-                self.err("V0232", span, format!("cannot infer the generic arguments of `{}`", def.name), "add them explicitly").help(format!("write `{}[...](...)`", def.name));
+                self.err("V0232", span, format!("cannot infer the generic arguments of `{}`", def.name), "add them explicitly")
+                    .help(format!("write `{}[...](...)`", def.name));
                 return self.error_expr(span);
             }
         }
@@ -333,7 +340,8 @@ impl<'p> Checker<'p> {
                 return self.error_expr(span);
             }
             if args.len() != def.fields.len() {
-                self.err("V0229", span, format!("`{}` has {} fields, found {} values", def.name, def.fields.len(), args.len()), "wrong number of values").help("name the fields to set only some of them: `Point(x: 1)`");
+                self.err("V0229", span, format!("`{}` has {} fields, found {} values", def.name, def.fields.len(), args.len()), "wrong number of values")
+                    .help("name the fields to set only some of them: `Point(x: 1)`");
                 return self.error_expr(span);
             }
         }
@@ -342,7 +350,9 @@ impl<'p> Checker<'p> {
                 Some(n) => {
                     if let Some(fi) = def.fields.iter().position(|f| f.name == n.name) {
                         (fi, false)
-                    } else if let Some(ci) = def.components.iter().position(|c| matches!(self.p.types.kind(*c), TyKind::Adt(ca, _) if self.p.adts[ca.0 as usize].name == n.name)) {
+                    } else if let Some(ci) =
+                        def.components.iter().position(|c| matches!(self.p.types.kind(*c), TyKind::Adt(ca, _) if self.p.adts[ca.0 as usize].name == n.name))
+                    {
                         (ci, true)
                     } else {
                         let candidates: Vec<String> = def.fields.iter().map(|f| f.name.clone()).collect();
@@ -365,7 +375,8 @@ impl<'p> Checker<'p> {
             }
             let fd = def.fields[index].clone();
             if !self.member_visible(adt, fd.public, fd.private) {
-                self.err("V0506", a.value.span, format!("field `{}` of `{}` is private", fd.name, def.name), "cannot be set here").help("use the type's `init` or a constructor function");
+                self.err("V0506", a.value.span, format!("field `{}` of `{}` is private", fd.name, def.name), "cannot be set here")
+                    .help("use the type's `init` or a constructor function");
             }
             if fields[index].is_some() {
                 self.err("V0234", a.value.span, format!("field `{}` is set twice", fd.name), "duplicate");
@@ -386,7 +397,8 @@ impl<'p> Checker<'p> {
                     None => {
                         if !self.has_zero(fty) {
                             let (fname, tn) = (fd.name.clone(), self.ty_name(fty));
-                            self.err("V0235", span, format!("field `{fname}` of type `{tn}` must be given a value"), "missing field").help("this type has no zero value");
+                            self.err("V0235", span, format!("field `{fname}` of type `{tn}` must be given a value"), "missing field")
+                                .help("this type has no zero value");
                         }
                         self.mk(ExprKind::Builtin(Builtin::Zeroed(fty), Vec::new()), fty, span)
                     }
@@ -707,7 +719,8 @@ impl<'p> Checker<'p> {
             }
             "raw_span" | "raw_str" => {
                 if self.fsr().unsafe_depth == 0 {
-                    self.err("V0803", span, format!("`{name}` requires `unsafe`"), "unchecked construction").help("the caller guarantees the pointer is valid for `len` elements");
+                    self.err("V0803", span, format!("`{name}` requires `unsafe`"), "unchecked construction")
+                        .help("the caller guarantees the pointer is valid for `len` elements");
                 }
                 if !argc(self, 2) {
                     return self.error_expr(span);
@@ -802,7 +815,16 @@ impl<'p> Checker<'p> {
     /// Checks a call of `func` with an optional receiver. `owner_args` are the
     /// generic arguments of the receiver's type.
     #[allow(clippy::too_many_arguments)]
-    pub fn call_func(&mut self, func: FuncId, recv: Option<Expr>, explicit: Option<Vec<GArg>>, owner_args: Vec<GArg>, args: &[ast::Arg], span: Span, expected: Option<TyId>) -> Expr {
+    pub fn call_func(
+        &mut self,
+        func: FuncId,
+        recv: Option<Expr>,
+        explicit: Option<Vec<GArg>>,
+        owner_args: Vec<GArg>,
+        args: &[ast::Arg],
+        span: Span,
+        expected: Option<TyId>,
+    ) -> Expr {
         let def = self.p.funcs[func.0 as usize].clone();
         if def.is_unsafe && self.fsr().unsafe_depth == 0 {
             let what = if def.is_extern { "an `extern` function" } else { "an `unsafe` function" };
@@ -828,7 +850,12 @@ impl<'p> Checker<'p> {
         }
         if let Some(gargs) = &explicit {
             if gargs.len() != def.generics.len() {
-                self.err("V0202", span, format!("`{}` takes {} generic argument(s), found {}", def.name, def.generics.len(), gargs.len()), "wrong number of generic arguments");
+                self.err(
+                    "V0202",
+                    span,
+                    format!("`{}` takes {} generic argument(s), found {}", def.name, def.generics.len(), gargs.len()),
+                    "wrong number of generic arguments",
+                );
                 return self.error_expr(span);
             }
             for (g, a) in def.generics.iter().zip(gargs) {
@@ -852,7 +879,8 @@ impl<'p> Checker<'p> {
             let Some(GArg::Ty(t)) = subst.get(g).copied() else {
                 if self.p.params[g.0 as usize].const_ty.is_none() || !subst.contains_key(g) {
                     let gn = self.p.params[g.0 as usize].name.clone();
-                    self.err("V0232", span, format!("cannot infer generic parameter `{gn}` of `{}`", def.name), "add explicit type arguments").help(format!("write `{}[...](...)`", def.name));
+                    self.err("V0232", span, format!("cannot infer generic parameter `{gn}` of `{}`", def.name), "add explicit type arguments")
+                        .help(format!("write `{}[...](...)`", def.name));
                     return self.error_expr(span);
                 }
                 continue;
@@ -860,8 +888,9 @@ impl<'p> Checker<'p> {
             if self.p.is_view(t) && !self.view_arg_allowed(&def, *g) {
                 let tn = self.ty_name(t);
                 let gn = self.p.params[g.0 as usize].name.clone();
-                self.err("V0301", span, format!("`{tn}` borrows memory and cannot be used for `{gn}` here"), "view type")
-                    .help(format!("a view can only be a generic argument when `{gn}` appears just in read-only parameters, so the view cannot escape the call"));
+                self.err("V0301", span, format!("`{tn}` borrows memory and cannot be used for `{gn}` here"), "view type").help(format!(
+                    "a view can only be a generic argument when `{gn}` appears just in read-only parameters, so the view cannot escape the call"
+                ));
             }
             for b in self.p.params[g.0 as usize].bounds.clone() {
                 if !implements(self.p, t, b) {
@@ -970,7 +999,13 @@ impl<'p> Checker<'p> {
         for &i in &deferred {
             let v = checked[i].as_ref().unwrap();
             if self.p.types.is_literal(v.ty) {
-                let lit = if v.ty == FLOAT_LIT { F64 } else if v.ty == INT_LIT { I32 } else { continue };
+                let lit = if v.ty == FLOAT_LIT {
+                    F64
+                } else if v.ty == INT_LIT {
+                    I32
+                } else {
+                    continue;
+                };
                 let pty = self.p.types.subst(def.params[i].ty, subst);
                 match_type(&self.p.types, pty, lit, vars, subst);
             }
@@ -991,7 +1026,8 @@ impl<'p> Checker<'p> {
             ParamMode::Mut => {
                 if v.ty != ERROR {
                     if !is_place(&v) && !self.p.is_view(v.ty) {
-                        self.err("V0306", span, "a `mut` parameter needs a variable, field or element", "temporary value").help("store the value in a variable first");
+                        self.err("V0306", span, "a `mut` parameter needs a variable, field or element", "temporary value")
+                            .help("store the value in a variable first");
                     } else {
                         self.require_mutable(&v, span, "pass as `mut`");
                     }
@@ -1034,15 +1070,18 @@ impl<'p> Checker<'p> {
 pub fn place_root(e: &Expr) -> Option<LocalId> {
     match &e.kind {
         ExprKind::Local(l) | ExprKind::Move(l) => Some(*l),
-        ExprKind::Field(b, _) | ExprKind::Component(b, _) | ExprKind::Index(b, _) | ExprKind::StrIndex(b, _) | ExprKind::Deref(b) | ExprKind::RefOf(b) | ExprKind::ArrayToSpan(b) | ExprKind::VariantField(b, _, _) => place_root(b),
+        ExprKind::Field(b, _)
+        | ExprKind::Component(b, _)
+        | ExprKind::Index(b, _)
+        | ExprKind::StrIndex(b, _)
+        | ExprKind::Deref(b)
+        | ExprKind::RefOf(b)
+        | ExprKind::ArrayToSpan(b)
+        | ExprKind::VariantField(b, _, _) => place_root(b),
         ExprKind::Slice { base, .. } => place_root(base),
         ExprKind::Call { args, .. } if !args.is_empty() => {
             // A projection through a method (`list.as_span()`) is rooted at its receiver.
-            if matches!(e.ty, _) {
-                place_root(&args[0])
-            } else {
-                None
-            }
+            if matches!(e.ty, _) { place_root(&args[0]) } else { None }
         }
         _ => None,
     }

@@ -5,9 +5,9 @@
 //! Default structures keep components first, then order fields by decreasing
 //! alignment to avoid padding. `extern type` keeps declared order (C layout).
 
+use super::Program;
 use super::tir::AdtKind;
 use super::types::*;
-use super::Program;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +32,13 @@ pub fn field_order(p: &Program, adt: AdtId, field_tys: &[TyId]) -> Vec<usize> {
 
 /// The tag type width for a tagged union with `n` variants.
 pub fn tag_bytes(n: usize) -> u64 {
-    if n <= 256 { 1 } else if n <= 65536 { 2 } else { 4 }
+    if n <= 256 {
+        1
+    } else if n <= 65536 {
+        2
+    } else {
+        4
+    }
 }
 
 pub fn layout_of(p: &Program, ty: TyId) -> Option<Layout> {

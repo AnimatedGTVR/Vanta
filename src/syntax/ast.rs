@@ -203,20 +203,11 @@ pub struct Member {
 
 #[derive(Clone, Debug)]
 pub enum MemberKind {
-    Field {
-        name: Ident,
-        ty: TypeExpr,
-        default: Option<Expr>,
-    },
+    Field { name: Ident, ty: TypeExpr, default: Option<Expr> },
     Method(Func),
     Init(Func),
     Deinit(Block),
-    Property {
-        name: Ident,
-        ty: TypeExpr,
-        get: Option<Body>,
-        set: Option<(Ident, Block)>,
-    },
+    Property { name: Ident, ty: TypeExpr, get: Option<Body>, set: Option<(Ident, Block)> },
 }
 
 #[derive(Clone, Debug)]

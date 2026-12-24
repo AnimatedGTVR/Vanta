@@ -20,10 +20,7 @@ use super::registry::{Registry, SRCLIB};
 use super::resolve::{Resolution, ResolveOptions, resolve, short_source};
 use super::semver::VersionReq;
 use super::toml;
-use super::{
-    PkgError, canonical, did_you_mean, display_path, module_name, plural, redact_url,
-    relative_path, slash_path, validate_name,
-};
+use super::{PkgError, canonical, did_you_mean, display_path, module_name, plural, redact_url, relative_path, slash_path, validate_name};
 use crate::term::{JsonValue, Term, Tone, format_size, json_line};
 
 /// The package-management subcommands and their one-line summaries.
@@ -32,28 +29,13 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("init", "Create a project in the current directory"),
     ("add", "Add dependencies to vanta.toml"),
     ("remove", "Remove dependencies from vanta.toml"),
-    (
-        "install",
-        "Resolve, fetch and verify dependencies; write vanta.lock",
-    ),
-    (
-        "update",
-        "Update locked dependencies to the newest compatible versions",
-    ),
+    ("install", "Resolve, fetch and verify dependencies; write vanta.lock"),
+    ("update", "Update locked dependencies to the newest compatible versions"),
     ("lock", "Resolve dependencies and write vanta.lock"),
     ("list", "Show the dependency tree"),
-    (
-        "search",
-        "Search the bundled source library and configured registries",
-    ),
-    (
-        "vendor",
-        "Copy dependencies into vendor/ for offline builds",
-    ),
-    (
-        "clean",
-        "Remove build output (and with --cache, the package cache)",
-    ),
+    ("search", "Search the bundled source library and configured registries"),
+    ("vendor", "Copy dependencies into vendor/ for offline builds"),
+    ("clean", "Remove build output (and with --cache, the package cache)"),
 ];
 
 /// Whether `name` is a package-management subcommand.
@@ -265,25 +247,12 @@ impl Parsed {
     }
 
     fn value(&self, flag: &str) -> Option<&str> {
-        self.values
-            .iter()
-            .rev()
-            .find(|(f, _)| f == flag)
-            .map(|(_, v)| v.as_str())
+        self.values.iter().rev().find(|(f, _)| f == flag).map(|(_, v)| v.as_str())
     }
 }
 
-fn parse_args(
-    command: &str,
-    args: &[String],
-    switches: &[&str],
-    valued: &[&str],
-) -> Result<Parsed, PkgError> {
-    let mut parsed = Parsed {
-        positionals: Vec::new(),
-        flags: Vec::new(),
-        values: Vec::new(),
-    };
+fn parse_args(command: &str, args: &[String], switches: &[&str], valued: &[&str]) -> Result<Parsed, PkgError> {
+    let mut parsed = Parsed { positionals: Vec::new(), flags: Vec::new(), values: Vec::new() };
     let mut i = 0;
     let mut only_positionals = false;
     while i < args.len() {
@@ -313,10 +282,7 @@ fn parse_args(
                     let v = args
                         .get(i)
                         .filter(|v| !v.starts_with("--"))
-                        .ok_or_else(|| {
-                            PkgError::usage(format!("`{flag}` needs a value"))
-                                .with_help(format!("see `vanta {command} --help`"))
-                        })?;
+                        .ok_or_else(|| PkgError::usage(format!("`{flag}` needs a value")).with_help(format!("see `vanta {command} --help`")))?;
                     i += 1;
                     v.clone()
                 }
@@ -339,10 +305,7 @@ fn parse_args(
 
 fn no_positionals(command: &str, parsed: &Parsed) -> Result<(), PkgError> {
     match parsed.positionals.first() {
-        Some(p) => Err(
-            PkgError::usage(format!("unexpected argument `{p}` for `vanta {command}`"))
-                .with_help(format!("see `vanta {command} --help`")),
-        ),
+        Some(p) => Err(PkgError::usage(format!("unexpected argument `{p}` for `vanta {command}`")).with_help(format!("see `vanta {command} --help`"))),
         None => Ok(()),
     }
 }
@@ -353,11 +316,9 @@ fn current_dir() -> Result<PathBuf, PkgError> {
 
 fn write_file(path: &Path, contents: &str) -> Result<(), PkgError> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
+        fs::create_dir_all(parent).map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
     }
-    fs::write(path, contents)
-        .map_err(|e| PkgError::io(format!("cannot write `{}`", path.display()), e))
+    fs::write(path, contents).map_err(|e| PkgError::io(format!("cannot write `{}`", path.display()), e))
 }
 
 fn finished(term: &Term, message: &str) {
@@ -374,34 +335,24 @@ fn cmd_new(args: &[String], term: &Term) -> Result<i32, PkgError> {
     let path = match parsed.positionals.as_slice() {
         [p] => PathBuf::from(p),
         [] => {
-            return Err(PkgError::usage("`vanta new` needs a project name")
-                .with_help("for example `vanta new hello`"));
+            return Err(PkgError::usage("`vanta new` needs a project name").with_help("for example `vanta new hello`"));
         }
         [_, extra, ..] => return Err(PkgError::usage(format!("unexpected argument `{extra}`"))),
     };
     let dir = current_dir()?.join(&path);
     let name = match parsed.value("--name") {
         Some(n) => n.to_string(),
-        None => path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        None => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
     };
     validate_name(&name).map_err(|e| {
         PkgError::usage(format!("invalid package name: {e}"))
             .with_help("package names use a-z, 0-9, `_` and `-`, and start with a letter; pass `--name <name>` to choose one")
     })?;
     if dir.exists() {
-        let empty = fs::read_dir(&dir)
-            .map(|mut d| d.next().is_none())
-            .unwrap_or(false);
+        let empty = fs::read_dir(&dir).map(|mut d| d.next().is_none()).unwrap_or(false);
         if !empty {
-            return Err(
-                PkgError::msg(format!("`{}` already exists", path.display())).with_help(format!(
-                    "choose another name, or run `vanta init` inside `{}`",
-                    path.display()
-                )),
-            );
+            return Err(PkgError::msg(format!("`{}` already exists", path.display()))
+                .with_help(format!("choose another name, or run `vanta init` inside `{}`", path.display())));
         }
     }
     let lib = parsed.has("--lib");
@@ -416,22 +367,15 @@ fn cmd_init(args: &[String], term: &Term) -> Result<i32, PkgError> {
     no_positionals("init", &parsed)?;
     let dir = current_dir()?;
     if dir.join(MANIFEST_FILE).exists() {
-        return Err(PkgError::msg("vanta.toml already exists in this directory")
-            .with_help("this is already a Vanta project; use `vanta add` to add dependencies"));
+        return Err(
+            PkgError::msg("vanta.toml already exists in this directory").with_help("this is already a Vanta project; use `vanta add` to add dependencies")
+        );
     }
     let name = match parsed.value("--name") {
         Some(n) => n.to_string(),
-        None => dir
-            .file_name()
-            .map(|n| n.to_string_lossy().to_lowercase().replace([' ', '.'], "-"))
-            .unwrap_or_default(),
+        None => dir.file_name().map(|n| n.to_string_lossy().to_lowercase().replace([' ', '.'], "-")).unwrap_or_default(),
     };
-    validate_name(&name).map_err(|e| {
-        PkgError::usage(format!(
-            "cannot use the directory name as the package name: {e}"
-        ))
-        .with_help("pass `--name <name>`")
-    })?;
+    validate_name(&name).map_err(|e| PkgError::usage(format!("cannot use the directory name as the package name: {e}")).with_help("pass `--name <name>`"))?;
     let lib = parsed.has("--lib");
     term.header("New project");
     let created = create_project(&dir, &name, lib)?;
@@ -439,20 +383,10 @@ fn cmd_init(args: &[String], term: &Term) -> Result<i32, PkgError> {
     Ok(0)
 }
 
-fn report_created(
-    term: &Term,
-    dir: &Path,
-    name: &str,
-    lib: bool,
-    created: &[String],
-    path: Option<&Path>,
-) {
+fn report_created(term: &Term, dir: &Path, name: &str, lib: bool, created: &[String], path: Option<&Path>) {
     let kind = if lib { "library" } else { "application" };
     if term.json {
-        let files: Vec<String> = created
-            .iter()
-            .map(|f| crate::term::json_escape(f))
-            .collect();
+        let files: Vec<String> = created.iter().map(|f| crate::term::json_escape(f)).collect();
         let files = format!("[{}]", files.join(","));
         let dir_text = dir.display().to_string();
         json_line(&[
@@ -464,15 +398,8 @@ fn report_created(
         ]);
         return;
     }
-    let location = path.map_or_else(
-        || "the current directory".to_string(),
-        |p| format!("{}/", p.display()),
-    );
-    term.status(
-        Tone::Good,
-        "Created",
-        &format!("{kind} `{name}` in {location}"),
-    );
+    let location = path.map_or_else(|| "the current directory".to_string(), |p| format!("{}/", p.display()));
+    term.status(Tone::Good, "Created", &format!("{kind} `{name}` in {location}"));
     if !created.is_empty() {
         term.detail(&created.join(", "));
     }
@@ -489,49 +416,21 @@ fn create_project(dir: &Path, name: &str, lib: bool) -> Result<Vec<String>, PkgE
     let module = module_name(name);
     let mut files: Vec<(&str, String)> = vec![(MANIFEST_FILE, manifest::template(name, lib))];
     files.push((LOCK_FILE, Lockfile::default().to_toml()));
-    let description = if lib {
-        "A Vanta library."
-    } else {
-        "A Vanta application."
-    };
-    let usage = if lib {
-        "```sh\nvanta build\nvanta test\n```\n".to_string()
-    } else {
-        "```sh\nvanta run\nvanta test\n```\n".to_string()
-    };
-    files.push((
-        "README.md",
-        format!("# {name}\n\n{description}\n\n## Usage\n\n{usage}"),
-    ));
+    let description = if lib { "A Vanta library." } else { "A Vanta application." };
+    let usage = if lib { "```sh\nvanta build\nvanta test\n```\n".to_string() } else { "```sh\nvanta run\nvanta test\n```\n".to_string() };
+    files.push(("README.md", format!("# {name}\n\n{description}\n\n## Usage\n\n{usage}")));
     if lib {
-        files.push((
-            "src/lib.va",
-            format!("module {module}\n\n/// Adds two numbers.\npublic func add(a, b: i32) -> i32 = a + b\n"),
-        ));
-        files.push((
-            "tests/main_test.va",
-            format!("module {module}_test\n\nuse {module}\n\ntest \"add\" [\n    assert {module}.add(2, 3) == 5\n]\n"),
-        ));
+        files.push(("src/lib.va", format!("module {module}\n\n/// Adds two numbers.\npublic func add(a, b: i32) -> i32 = a + b\n")));
+        files.push(("tests/main_test.va", format!("module {module}_test\n\nuse {module}\n\ntest \"add\" [\n    assert {module}.add(2, 3) == 5\n]\n")));
     } else {
-        files.push((
-            "src/main.va",
-            format!(
-                "module {module}\n\nuse std.io\n\nfunc main() -> i32 [\n    io.print(\"Hello from {name}!\")\n    return 0\n]\n"
-            ),
-        ));
-        files.push((
-            "tests/main_test.va",
-            format!(
-                "module {module}_test\n\ntest \"arithmetic works\" [\n    assert 1 + 1 == 2\n]\n"
-            ),
-        ));
+        files.push(("src/main.va", format!("module {module}\n\nuse std.io\n\nfunc main() -> i32 [\n    io.print(\"Hello from {name}!\")\n    return 0\n]\n")));
+        files.push(("tests/main_test.va", format!("module {module}_test\n\ntest \"arithmetic works\" [\n    assert 1 + 1 == 2\n]\n")));
     }
     files.push(("examples/.gitkeep", String::new()));
     files.push(("assets/.gitkeep", String::new()));
 
     let mut created = Vec::new();
-    fs::create_dir_all(dir)
-        .map_err(|e| PkgError::io(format!("cannot create `{}`", dir.display()), e))?;
+    fs::create_dir_all(dir).map_err(|e| PkgError::io(format!("cannot create `{}`", dir.display()), e))?;
     for (rel, contents) in &files {
         let path = dir.join(rel);
         if path.exists() {
@@ -550,21 +449,10 @@ fn create_project(dir: &Path, name: &str, lib: bool) -> Result<Vec<String>, PkgE
     let gitignore = dir.join(".gitignore");
     match fs::read_to_string(&gitignore) {
         Ok(text) => {
-            if !text
-                .lines()
-                .any(|l| matches!(l.trim(), "/build/" | "/build" | "build/" | "build"))
-            {
-                let mut f = fs::OpenOptions::new()
-                    .append(true)
-                    .open(&gitignore)
-                    .map_err(|e| PkgError::io("cannot update .gitignore", e))?;
-                let sep = if text.is_empty() || text.ends_with('\n') {
-                    ""
-                } else {
-                    "\n"
-                };
-                writeln!(f, "{sep}/build/")
-                    .map_err(|e| PkgError::io("cannot update .gitignore", e))?;
+            if !text.lines().any(|l| matches!(l.trim(), "/build/" | "/build" | "build/" | "build")) {
+                let mut f = fs::OpenOptions::new().append(true).open(&gitignore).map_err(|e| PkgError::io("cannot update .gitignore", e))?;
+                let sep = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
+                writeln!(f, "{sep}/build/").map_err(|e| PkgError::io("cannot update .gitignore", e))?;
             }
         }
         Err(_) => {
@@ -579,21 +467,11 @@ fn create_project(dir: &Path, name: &str, lib: bool) -> Result<Vec<String>, PkgE
 /// `git init` the project unless it is already inside a repository or git is
 /// not installed. Failures are ignored: a repository is a convenience.
 fn git_init(dir: &Path) {
-    let inside = git::git()
-        .args(["rev-parse", "--is-inside-work-tree"])
-        .current_dir(dir)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output();
+    let inside = git::git().args(["rev-parse", "--is-inside-work-tree"]).current_dir(dir).stdout(Stdio::piped()).stderr(Stdio::null()).output();
     match inside {
         Ok(out) if out.status.success() => {}
         Ok(_) => {
-            let _ = git::git()
-                .args(["init", "--quiet"])
-                .current_dir(dir)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            let _ = git::git().args(["init", "--quiet"]).current_dir(dir).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         Err(_) => {}
     }
@@ -615,10 +493,7 @@ fn dependency_table(parsed: &Parsed) -> Result<(Vec<String>, String), PkgError> 
                     None => err.with_help(format!("supported: {}", TARGET_OSES.join(", "))),
                 });
             }
-            Ok((
-                vec!["target".into(), os.into(), "dependencies".into()],
-                format!("[target.{os}.dependencies]"),
-            ))
+            Ok((vec!["target".into(), os.into(), "dependencies".into()], format!("[target.{os}.dependencies]")))
         }
         None if dev => Ok((vec!["dev-dependencies".into()], "[dev-dependencies]".into())),
         None => Ok((vec!["dependencies".into()], "[dependencies]".into())),
@@ -630,105 +505,60 @@ fn load_project() -> Result<Manifest, PkgError> {
 }
 
 fn offline_setting(parsed: &Parsed, manifest: Option<&Manifest>) -> Result<bool, PkgError> {
-    let overrides = Overrides {
-        offline: Some(parsed.has("--offline")),
-        ..Overrides::default()
-    };
+    let overrides = Overrides { offline: Some(parsed.has("--offline")), ..Overrides::default() };
     Ok(Settings::resolve(&overrides, manifest)?.offline.value)
 }
 
 fn cmd_add(args: &[String], term: &Term) -> Result<i32, PkgError> {
-    let parsed = parse_args(
-        "add",
-        args,
-        &["--dev", "--offline"],
-        &[
-            "--path",
-            "--git",
-            "--tag",
-            "--branch",
-            "--rev",
-            "--registry",
-            "--target",
-        ],
-    )?;
+    let parsed = parse_args("add", args, &["--dev", "--offline"], &["--path", "--git", "--tag", "--branch", "--rev", "--registry", "--target"])?;
     let manifest = load_project()?;
     let offline = offline_setting(&parsed, Some(&manifest))?;
     let (table, table_label) = dependency_table(&parsed)?;
     let path = parsed.value("--path");
     let git_url = parsed.value("--git");
     let registry = parsed.value("--registry");
-    let refs: Vec<(&str, &str)> = ["--tag", "--branch", "--rev"]
-        .into_iter()
-        .filter_map(|f| parsed.value(f).map(|v| (f, v)))
-        .collect();
-    if [path.is_some(), git_url.is_some(), registry.is_some()]
-        .iter()
-        .filter(|b| **b)
-        .count()
-        > 1
-    {
-        return Err(PkgError::usage(
-            "use only one of `--path`, `--git` and `--registry`",
-        ));
+    let refs: Vec<(&str, &str)> = ["--tag", "--branch", "--rev"].into_iter().filter_map(|f| parsed.value(f).map(|v| (f, v))).collect();
+    if [path.is_some(), git_url.is_some(), registry.is_some()].iter().filter(|b| **b).count() > 1 {
+        return Err(PkgError::usage("use only one of `--path`, `--git` and `--registry`"));
     }
     if git_url.is_none() && !refs.is_empty() {
-        return Err(PkgError::usage(format!(
-            "`{}` needs `--git <url>`",
-            refs[0].0
-        )));
+        return Err(PkgError::usage(format!("`{}` needs `--git <url>`", refs[0].0)));
     }
     if refs.len() > 1 {
-        return Err(PkgError::usage(
-            "use only one of `--tag`, `--branch` and `--rev`",
-        ));
+        return Err(PkgError::usage("use only one of `--tag`, `--branch` and `--rev`"));
     }
     let mut specs: Vec<(String, Option<(String, VersionReq)>)> = Vec::new();
     for spec in &parsed.positionals {
         let (name, req) = match spec.split_once('@') {
             Some((n, r)) => {
-                let req = VersionReq::parse(r).map_err(|e| {
-                    PkgError::usage(format!("invalid version requirement in `{spec}`: {e}"))
-                })?;
+                let req = VersionReq::parse(r).map_err(|e| PkgError::usage(format!("invalid version requirement in `{spec}`: {e}")))?;
                 (n, Some((r.trim().to_string(), req)))
             }
             None => (spec.as_str(), None),
         };
         validate_name(name).map_err(|e| PkgError::usage(format!("invalid package name: {e}")))?;
         if name == manifest.package.name {
-            return Err(PkgError::usage(format!(
-                "`{name}` is this package; it cannot depend on itself"
-            )));
+            return Err(PkgError::usage(format!("`{name}` is this package; it cannot depend on itself")));
         }
         specs.push((name.to_string(), req));
     }
     if (path.is_some() || git_url.is_some()) && specs.len() > 1 {
-        return Err(PkgError::usage(
-            "`--path` and `--git` add one dependency at a time",
-        ));
+        return Err(PkgError::usage("`--path` and `--git` add one dependency at a time"));
     }
     if specs.is_empty() && path.is_none() {
-        return Err(
-            PkgError::usage("`vanta add` needs at least one package name")
-                .with_help("for example `vanta add vector` or `vanta add --path ../mylib`"),
-        );
+        return Err(PkgError::usage("`vanta add` needs at least one package name").with_help("for example `vanta add vector` or `vanta add --path ../mylib`"));
     }
     if git_url.is_some() && specs.is_empty() {
-        return Err(PkgError::usage(
-            "`--git` needs the package name: `vanta add <name> --git <url>`",
-        ));
+        return Err(PkgError::usage("`--git` needs the package name: `vanta add <name> --git <url>`"));
     }
 
     term.header("Packages");
     let cwd = current_dir()?;
     let mut entries: Vec<(String, String, String)> = Vec::new(); // name, inline value, description
     if let Some(p) = path {
-        let abs =
-            canonical(&cwd.join(p)).map_err(|_| PkgError::msg(format!("`{p}` does not exist")))?;
+        let abs = canonical(&cwd.join(p)).map_err(|_| PkgError::msg(format!("`{p}` does not exist")))?;
         let dep = Manifest::load(&abs.join(MANIFEST_FILE)).map_err(|e| match e {
-            PkgError::Failed { .. } => {
-                PkgError::msg(format!("`{p}` is not a Vanta project (no vanta.toml)"))
-            }
+            PkgError::Failed { .. } => PkgError::msg(format!("`{p}` is not a Vanta project (no vanta.toml)")),
             other => other,
         })?;
         let (name, req) = match specs.pop() {
@@ -736,11 +566,8 @@ fn cmd_add(args: &[String], term: &Term) -> Result<i32, PkgError> {
             None => (dep.package.name.clone(), None),
         };
         if dep.package.name != name {
-            return Err(PkgError::msg(format!(
-                "the project at `{p}` is `{}`, not `{name}`",
-                dep.package.name
-            ))
-            .with_help(format!("run `vanta add --path {p}` to use its own name")));
+            return Err(PkgError::msg(format!("the project at `{p}` is `{}`, not `{name}`", dep.package.name))
+                .with_help(format!("run `vanta add --path {p}` to use its own name")));
         }
         if name == manifest.package.name {
             return Err(PkgError::usage("a package cannot depend on itself"));
@@ -749,23 +576,14 @@ fn cmd_add(args: &[String], term: &Term) -> Result<i32, PkgError> {
         let mut value = format!("{{ path = {}", toml::format_string(&rel));
         if let Some((text, req)) = &req {
             if !req.matches(&dep.package.version) {
-                return Err(PkgError::msg(format!(
-                    "`{name}` at `{p}` is version {}, which does not match `{text}`",
-                    dep.package.version
-                )));
+                return Err(PkgError::msg(format!("`{name}` at `{p}` is version {}, which does not match `{text}`", dep.package.version)));
             }
             value.push_str(&format!(", version = {}", toml::format_string(text)));
         }
         value.push_str(" }");
-        entries.push((
-            name.clone(),
-            value,
-            format!("{name} v{} (path {rel})", dep.package.version),
-        ));
+        entries.push((name.clone(), value, format!("{name} v{} (path {rel})", dep.package.version)));
     } else if let Some(url) = git_url {
-        git::validate_url(url).map_err(|e| {
-            PkgError::usage(format!("unsupported git URL: {e}")).with_help(git::URL_HELP)
-        })?;
+        git::validate_url(url).map_err(|e| PkgError::usage(format!("unsupported git URL: {e}")).with_help(git::URL_HELP))?;
         let (name, req) = specs.pop().expect("checked above");
         let mut value = format!("{{ git = {}", toml::format_string(url));
         if let Some((flag, r)) = refs.first() {
@@ -776,27 +594,18 @@ fn cmd_add(args: &[String], term: &Term) -> Result<i32, PkgError> {
             value.push_str(&format!(", version = {}", toml::format_string(text)));
         }
         value.push_str(" }");
-        entries.push((
-            name.clone(),
-            value,
-            format!("{name} (git {})", redact_url(url)),
-        ));
+        entries.push((name.clone(), value, format!("{name} (git {})", redact_url(url))));
     } else {
         let registry_name = registry.unwrap_or(SRCLIB);
         let user = UserConfig::load()?;
-        let cache = user
-            .cache_dir
-            .clone()
-            .unwrap_or_else(|| crate::paths::vanta_home().join("cache"));
+        let cache = user.cache_dir.clone().unwrap_or_else(|| crate::paths::vanta_home().join("cache"));
         let mut git_cache = GitCache::new(&cache, offline);
         let mut reg = if registry_name == SRCLIB {
             Registry::srclib()
         } else {
             let config = user.registries.get(registry_name).ok_or_else(|| {
-                PkgError::msg(format!("unknown registry `{registry_name}`")).with_help(format!(
-                    "configure it in {} under [registries.{registry_name}]",
-                    user.path.display()
-                ))
+                PkgError::msg(format!("unknown registry `{registry_name}`"))
+                    .with_help(format!("configure it in {} under [registries.{registry_name}]", user.path.display()))
             })?;
             Registry::open(config, &mut git_cache, term)?
         };
@@ -804,11 +613,10 @@ fn cmd_add(args: &[String], term: &Term) -> Result<i32, PkgError> {
             let versions = reg.versions(name)?;
             let usable: Vec<_> = versions.iter().filter(|v| !v.yanked).collect();
             if usable.is_empty() {
-                let mut err = PkgError::msg(format!(
-                    "package `{name}` was not found in registry `{registry_name}`"
-                ));
+                let mut err = PkgError::msg(format!("package `{name}` was not found in registry `{registry_name}`"));
                 err = err.with_help(if registry_name == SRCLIB {
-                    "srclib is the source library bundled with the toolchain; `vanta search <query>` lists it. Use --path or --git for other packages".to_string()
+                    "srclib is the source library bundled with the toolchain; `vanta search <query>` lists it. Use --path or --git for other packages"
+                        .to_string()
                 } else {
                     "`vanta search <query>` lists the packages of configured registries".to_string()
                 });
@@ -817,76 +625,45 @@ fn cmd_add(args: &[String], term: &Term) -> Result<i32, PkgError> {
             let (text, chosen) = match req {
                 Some((text, req)) => {
                     let Some(v) = usable.iter().rev().find(|v| req.matches(&v.version)) else {
-                        let list: Vec<String> =
-                            usable.iter().map(|v| v.version.to_string()).collect();
-                        return Err(PkgError::msg(format!(
-                            "no version of `{name}` in `{registry_name}` matches `{text}`"
-                        ))
-                        .with_help(format!("available versions: {}", list.join(", "))));
+                        let list: Vec<String> = usable.iter().map(|v| v.version.to_string()).collect();
+                        return Err(PkgError::msg(format!("no version of `{name}` in `{registry_name}` matches `{text}`"))
+                            .with_help(format!("available versions: {}", list.join(", "))));
                     };
                     (text.clone(), v.version.clone())
                 }
                 None => {
-                    let v = usable
-                        .iter()
-                        .rev()
-                        .find(|v| !v.version.is_prerelease())
-                        .unwrap_or(usable.last().expect("not empty"));
+                    let v = usable.iter().rev().find(|v| !v.version.is_prerelease()).unwrap_or(usable.last().expect("not empty"));
                     (v.version.to_string(), v.version.clone())
                 }
             };
             let mut value = format!("{{ version = {}", toml::format_string(&text));
             if registry_name != SRCLIB {
-                value.push_str(&format!(
-                    ", registry = {}",
-                    toml::format_string(registry_name)
-                ));
+                value.push_str(&format!(", registry = {}", toml::format_string(registry_name)));
             }
             value.push_str(" }");
-            entries.push((
-                name.clone(),
-                value,
-                format!("{name} v{chosen} ({registry_name})"),
-            ));
+            entries.push((name.clone(), value, format!("{name} v{chosen} ({registry_name})")));
         }
     }
 
-    let original = fs::read_to_string(&manifest.path)
-        .map_err(|e| PkgError::io(format!("cannot read `{}`", manifest.path.display()), e))?;
+    let original = fs::read_to_string(&manifest.path).map_err(|e| PkgError::io(format!("cannot read `{}`", manifest.path.display()), e))?;
     let table_refs: Vec<&str> = table.iter().map(String::as_str).collect();
     let mut text = original.clone();
     for (name, value, _) in &entries {
-        text = toml::upsert_entry(&text, &table_refs, name, value)
-            .map_err(|e| PkgError::msg(format!("cannot edit vanta.toml: {}", e.message)))?;
+        text = toml::upsert_entry(&text, &table_refs, name, value).map_err(|e| PkgError::msg(format!("cannot edit vanta.toml: {}", e.message)))?;
     }
     let edited = Manifest::parse(&text, &manifest.path)?;
     for (name, _, description) in &entries {
-        term.status(
-            Tone::Accent,
-            "Adding",
-            &format!("{description} to {table_label}"),
-        );
+        term.status(Tone::Accent, "Adding", &format!("{description} to {table_label}"));
         if term.json {
-            json_line(&[
-                ("event", JsonValue::Str("added")),
-                ("name", JsonValue::Str(name)),
-                ("table", JsonValue::Str(&table_label)),
-            ]);
+            json_line(&[("event", JsonValue::Str("added")), ("name", JsonValue::Str(name)), ("table", JsonValue::Str(&table_label))]);
         }
     }
     write_file(&manifest.path, &text)?;
-    let options = ResolveOptions {
-        offline,
-        include_dev: true,
-        ..ResolveOptions::default()
-    };
+    let options = ResolveOptions { offline, include_dev: true, ..ResolveOptions::default() };
     match resolve(&edited, &options, term) {
         Ok(resolution) => {
             report_packages(term, &resolution);
-            finished(
-                term,
-                &format!("added {}", plural(entries.len(), "dependency")),
-            );
+            finished(term, &format!("added {}", plural(entries.len(), "dependency")));
             json_finished(term, "add", &resolution);
             Ok(0)
         }
@@ -901,21 +678,16 @@ fn cmd_add(args: &[String], term: &Term) -> Result<i32, PkgError> {
 fn cmd_remove(args: &[String], term: &Term) -> Result<i32, PkgError> {
     let parsed = parse_args("remove", args, &["--dev", "--offline"], &["--target"])?;
     if parsed.positionals.is_empty() {
-        return Err(PkgError::usage(
-            "`vanta remove` needs at least one package name",
-        ));
+        return Err(PkgError::usage("`vanta remove` needs at least one package name"));
     }
     let manifest = load_project()?;
     let offline = offline_setting(&parsed, Some(&manifest))?;
     let (table, table_label) = dependency_table(&parsed)?;
     let table_refs: Vec<&str> = table.iter().map(String::as_str).collect();
-    let original = fs::read_to_string(&manifest.path)
-        .map_err(|e| PkgError::io(format!("cannot read `{}`", manifest.path.display()), e))?;
+    let original = fs::read_to_string(&manifest.path).map_err(|e| PkgError::io(format!("cannot read `{}`", manifest.path.display()), e))?;
     let mut text = original.clone();
     for name in &parsed.positionals {
-        match toml::remove_entry(&text, &table_refs, name)
-            .map_err(|e| PkgError::msg(format!("cannot edit vanta.toml: {}", e.message)))?
-        {
+        match toml::remove_entry(&text, &table_refs, name).map_err(|e| PkgError::msg(format!("cannot edit vanta.toml: {}", e.message)))? {
             Some(t) => text = t,
             None => {
                 let elsewhere = if manifest.dependencies.iter().any(|d| &d.name == name) {
@@ -927,9 +699,7 @@ fn cmd_remove(args: &[String], term: &Term) -> Result<i32, PkgError> {
                         .targets
                         .iter()
                         .find(|(_, t)| t.dependencies.iter().any(|d| &d.name == name))
-                        .map(|(os, _)| {
-                            format!("it is in [target.{os}.dependencies]; add `--target {os}`")
-                        })
+                        .map(|(os, _)| format!("it is in [target.{os}.dependencies]; add `--target {os}`"))
                 };
                 let err = PkgError::msg(format!("`{name}` is not in {table_label}"));
                 return Err(match elsewhere {
@@ -942,31 +712,16 @@ fn cmd_remove(args: &[String], term: &Term) -> Result<i32, PkgError> {
     let edited = Manifest::parse(&text, &manifest.path)?;
     term.header("Packages");
     for name in &parsed.positionals {
-        term.status(
-            Tone::Warn,
-            "Removing",
-            &format!("{name} from {table_label}"),
-        );
+        term.status(Tone::Warn, "Removing", &format!("{name} from {table_label}"));
         if term.json {
-            json_line(&[
-                ("event", JsonValue::Str("removed")),
-                ("name", JsonValue::Str(name)),
-                ("table", JsonValue::Str(&table_label)),
-            ]);
+            json_line(&[("event", JsonValue::Str("removed")), ("name", JsonValue::Str(name)), ("table", JsonValue::Str(&table_label))]);
         }
     }
     write_file(&manifest.path, &text)?;
-    let options = ResolveOptions {
-        offline,
-        include_dev: true,
-        ..ResolveOptions::default()
-    };
+    let options = ResolveOptions { offline, include_dev: true, ..ResolveOptions::default() };
     match resolve(&edited, &options, term) {
         Ok(resolution) => {
-            finished(
-                term,
-                &format!("removed {}", plural(parsed.positionals.len(), "dependency")),
-            );
+            finished(term, &format!("removed {}", plural(parsed.positionals.len(), "dependency")));
             json_finished(term, "remove", &resolution);
             Ok(0)
         }
@@ -1000,10 +755,7 @@ fn report_packages(term: &Term, resolution: &Resolution) {
             ("name", JsonValue::Str(&p.name)),
             ("version", JsonValue::Str(&version)),
             ("source", JsonValue::Str(&p.source)),
-            (
-                "checksum",
-                JsonValue::Str(p.checksum.as_deref().unwrap_or("")),
-            ),
+            ("checksum", JsonValue::Str(p.checksum.as_deref().unwrap_or(""))),
         ]);
     }
 }
@@ -1016,26 +768,16 @@ fn json_finished(term: &Term, command: &str, resolution: &Resolution) {
         .changes
         .iter()
         .map(|c| {
-            let old = c.old.as_ref().map_or("null".to_string(), |(v, _)| {
-                crate::term::json_escape(&v.to_string())
-            });
-            let new = c.new.as_ref().map_or("null".to_string(), |(v, _)| {
-                crate::term::json_escape(&v.to_string())
-            });
-            format!(
-                "{{\"name\":{},\"old\":{old},\"new\":{new}}}",
-                crate::term::json_escape(&c.name)
-            )
+            let old = c.old.as_ref().map_or("null".to_string(), |(v, _)| crate::term::json_escape(&v.to_string()));
+            let new = c.new.as_ref().map_or("null".to_string(), |(v, _)| crate::term::json_escape(&v.to_string()));
+            format!("{{\"name\":{},\"old\":{old},\"new\":{new}}}", crate::term::json_escape(&c.name))
         })
         .collect();
     let changes = format!("[{}]", changes.join(","));
     json_line(&[
         ("event", JsonValue::Str("finished")),
         ("command", JsonValue::Str(command)),
-        (
-            "packages",
-            JsonValue::Int(resolution.lockfile.packages.len() as i64),
-        ),
+        ("packages", JsonValue::Int(resolution.lockfile.packages.len() as i64)),
         ("lock_changed", JsonValue::Bool(resolution.lock_changed)),
         ("changes", JsonValue::Raw(&changes)),
     ]);
@@ -1068,11 +810,7 @@ fn cmd_install(args: &[String], term: &Term, mode: Mode) -> Result<i32, PkgError
         Mode::Install => format!("{} installed", plural(count, "package")),
         Mode::Update => {
             let updated = resolution.changes.len();
-            if updated == 0 {
-                "dependencies are up to date".to_string()
-            } else {
-                format!("{} changed", plural(updated, "package"))
-            }
+            if updated == 0 { "dependencies are up to date".to_string() } else { format!("{} changed", plural(updated, "package")) }
         }
         Mode::Lock if resolution.lock_changed => {
             format!("vanta.lock written ({})", plural(count, "package"))
@@ -1095,36 +833,16 @@ fn cmd_list(args: &[String], term: &Term) -> Result<i32, PkgError> {
     let target_os = match parsed.value("--target") {
         Some(os) if TARGET_OSES.contains(&os) => os.to_string(),
         Some(os) => {
-            return Err(
-                PkgError::usage(format!("unknown target operating system `{os}`"))
-                    .with_help(format!("supported: {}", TARGET_OSES.join(", "))),
-            );
+            return Err(PkgError::usage(format!("unknown target operating system `{os}`")).with_help(format!("supported: {}", TARGET_OSES.join(", "))));
         }
         None => crate::paths::host_os().to_string(),
     };
-    let quiet_term = Term {
-        verbosity: crate::term::Verbosity::Quiet,
-        ..term.clone()
-    };
-    let options = ResolveOptions {
-        offline: offline_setting(&parsed, Some(&manifest))?,
-        locked: parsed.has("--locked"),
-        include_dev: true,
-        target_os,
-        update: None,
-    };
+    let quiet_term = Term { verbosity: crate::term::Verbosity::Quiet, ..term.clone() };
+    let options =
+        ResolveOptions { offline: offline_setting(&parsed, Some(&manifest))?, locked: parsed.has("--locked"), include_dev: true, target_os, update: None };
     let resolution = resolve(&manifest, &options, &quiet_term)?;
-    let lock_sources: std::collections::HashMap<&str, &str> = resolution
-        .lockfile
-        .packages
-        .iter()
-        .map(|p| (p.name.as_str(), p.source.as_str()))
-        .collect();
-    let dev: Vec<&str> = manifest
-        .dev_dependencies
-        .iter()
-        .map(|d| d.name.as_str())
-        .collect();
+    let lock_sources: std::collections::HashMap<&str, &str> = resolution.lockfile.packages.iter().map(|p| (p.name.as_str(), p.source.as_str())).collect();
+    let dev: Vec<&str> = manifest.dev_dependencies.iter().map(|d| d.name.as_str()).collect();
     let mut out = String::new();
     if term.json {
         let version = manifest.package.version.to_string();
@@ -1135,30 +853,12 @@ fn cmd_list(args: &[String], term: &Term) -> Result<i32, PkgError> {
             ("path", JsonValue::Str(&manifest.dir.display().to_string())),
         ]);
     } else {
-        out.push_str(&format!(
-            "{} v{} ({})\n",
-            term.bold(&manifest.package.name),
-            manifest.package.version,
-            display_path(&manifest.dir)
-        ));
+        out.push_str(&format!("{} v{} ({})\n", term.bold(&manifest.package.name), manifest.package.version, display_path(&manifest.dir)));
     }
     let mut shown = std::collections::HashSet::new();
-    let ctx = TreeContext {
-        resolution: &resolution,
-        sources: &lock_sources,
-        dev: &dev,
-        term,
-    };
+    let ctx = TreeContext { resolution: &resolution, sources: &lock_sources, dev: &dev, term };
     let root_deps = resolution.root.dependencies.clone();
-    ctx.children(
-        &manifest.package.name,
-        &root_deps,
-        "",
-        1,
-        &mut shown,
-        &mut out,
-        true,
-    );
+    ctx.children(&manifest.package.name, &root_deps, "", 1, &mut shown, &mut out, true);
     if !term.json {
         print!("{out}");
         if root_deps.is_empty() {
@@ -1187,11 +887,7 @@ impl TreeContext<'_> {
         out: &mut String,
         root: bool,
     ) {
-        let (branch, last, pipe, space) = if self.term.unicode {
-            ("├── ", "└── ", "│   ", "    ")
-        } else {
-            ("|-- ", "`-- ", "|   ", "    ")
-        };
+        let (branch, last, pipe, space) = if self.term.unicode { ("├── ", "└── ", "│   ", "    ") } else { ("|-- ", "`-- ", "|   ", "    ") };
         let mut names: Vec<&String> = names.iter().collect();
         names.sort();
         names.dedup();
@@ -1200,10 +896,7 @@ impl TreeContext<'_> {
                 continue;
             };
             let is_last = i + 1 == names.len();
-            let source = self
-                .sources
-                .get(name.as_str())
-                .map_or_else(String::new, |s| short_source(s));
+            let source = self.sources.get(name.as_str()).map_or_else(String::new, |s| short_source(s));
             let repeated = !shown.insert(name.to_string()) && !pkg.dependencies.is_empty();
             let is_dev = root && self.dev.contains(&name.as_str());
             if self.term.json {
@@ -1212,10 +905,7 @@ impl TreeContext<'_> {
                     ("event", JsonValue::Str("dependency")),
                     ("name", JsonValue::Str(name)),
                     ("version", JsonValue::Str(&version)),
-                    (
-                        "source",
-                        JsonValue::Str(self.sources.get(name.as_str()).copied().unwrap_or("")),
-                    ),
+                    ("source", JsonValue::Str(self.sources.get(name.as_str()).copied().unwrap_or(""))),
                     ("parent", JsonValue::Str(parent)),
                     ("depth", JsonValue::Int(depth as i64)),
                     ("dev", JsonValue::Bool(is_dev)),
@@ -1226,16 +916,8 @@ impl TreeContext<'_> {
                     if is_last { last } else { branch },
                     pkg.version,
                     self.term.dim(&format!("({source})")),
-                    if is_dev {
-                        self.term.dim(" [dev]")
-                    } else {
-                        String::new()
-                    },
-                    if repeated {
-                        self.term.dim(" (*)")
-                    } else {
-                        String::new()
-                    },
+                    if is_dev { self.term.dim(" [dev]") } else { String::new() },
+                    if repeated { self.term.dim(" (*)") } else { String::new() },
                 ));
             }
             if !repeated {
@@ -1256,25 +938,17 @@ fn cmd_search(args: &[String], term: &Term) -> Result<i32, PkgError> {
         [q] => q.to_lowercase(),
         [] => return Err(PkgError::usage("`vanta search` needs a search term")),
         _ => {
-            return Err(PkgError::usage("`vanta search` takes one search term")
-                .with_help("quote a phrase: vanta search \"linear algebra\""));
+            return Err(PkgError::usage("`vanta search` takes one search term").with_help("quote a phrase: vanta search \"linear algebra\""));
         }
     };
     let manifest = Manifest::find(&current_dir()?).ok();
-    let settings = Settings::resolve(
-        &Overrides {
-            offline: Some(parsed.has("--offline")),
-            ..Overrides::default()
-        },
-        manifest.as_ref(),
-    )?;
+    let settings = Settings::resolve(&Overrides { offline: Some(parsed.has("--offline")), ..Overrides::default() }, manifest.as_ref())?;
     let mut git_cache = GitCache::new(&settings.cache_dir, settings.offline.value);
     let mut names: Vec<String> = vec![SRCLIB.to_string()];
     names.extend(settings.user.registries.keys().cloned());
     if let Some(only) = parsed.value("--registry") {
         if !names.iter().any(|n| n == only) {
-            return Err(PkgError::msg(format!("unknown registry `{only}`"))
-                .with_help(format!("known registries: {}", names.join(", "))));
+            return Err(PkgError::msg(format!("unknown registry `{only}`")).with_help(format!("known registries: {}", names.join(", "))));
         }
         names.retain(|n| n == only);
     }
@@ -1282,11 +956,7 @@ fn cmd_search(args: &[String], term: &Term) -> Result<i32, PkgError> {
     let mut results = Vec::new();
     let mut searched = Vec::new();
     for name in &names {
-        let registry = if name == SRCLIB {
-            Ok(Registry::srclib())
-        } else {
-            Registry::open(&settings.user.registries[name], &mut git_cache, term)
-        };
+        let registry = if name == SRCLIB { Ok(Registry::srclib()) } else { Registry::open(&settings.user.registries[name], &mut git_cache, term) };
         let mut registry = match registry {
             Ok(r) => r,
             Err(e) => {
@@ -1299,12 +969,7 @@ fn cmd_search(args: &[String], term: &Term) -> Result<i32, PkgError> {
                 for p in packages {
                     let description = p.description.clone().unwrap_or_default();
                     if p.name.contains(&query) || description.to_lowercase().contains(&query) {
-                        results.push((
-                            name.clone(),
-                            p.name.clone(),
-                            p.version.to_string(),
-                            description,
-                        ));
+                        results.push((name.clone(), p.name.clone(), p.version.to_string(), description));
                     }
                 }
                 searched.push(name.clone());
@@ -1315,11 +980,7 @@ fn cmd_search(args: &[String], term: &Term) -> Result<i32, PkgError> {
     term.status(
         Tone::Accent,
         "Searched",
-        &format!(
-            "{} ({})",
-            searched.join(", "),
-            "Vanta has no public online registry; srclib is bundled with the toolchain"
-        ),
+        &format!("{} ({})", searched.join(", "), "Vanta has no public online registry; srclib is bundled with the toolchain"),
     );
     if term.json {
         for (registry, name, version, description) in &results {
@@ -1331,20 +992,12 @@ fn cmd_search(args: &[String], term: &Term) -> Result<i32, PkgError> {
                 ("description", JsonValue::Str(description)),
             ]);
         }
-        json_line(&[
-            ("event", JsonValue::Str("finished")),
-            ("command", JsonValue::Str("search")),
-            ("results", JsonValue::Int(results.len() as i64)),
-        ]);
+        json_line(&[("event", JsonValue::Str("finished")), ("command", JsonValue::Str("search")), ("results", JsonValue::Int(results.len() as i64))]);
         return Ok(0);
     }
     term.blank();
     if results.is_empty() {
-        term.status(
-            Tone::Warn,
-            "No match",
-            &format!("no package matches `{query}`"),
-        );
+        term.status(Tone::Warn, "No match", &format!("no package matches `{query}`"));
         return Ok(0);
     }
     let name_w = results.iter().map(|r| r.1.len()).max().unwrap_or(0);
@@ -1370,16 +1023,13 @@ fn cmd_search(args: &[String], term: &Term) -> Result<i32, PkgError> {
 // ---------------------------------------------------------------------------
 
 fn copy_package(from: &Path, to: &Path) -> Result<(), PkgError> {
-    let files = super::sha256::package_files(from)
-        .map_err(|e| PkgError::msg(format!("cannot read `{}`: {e}", from.display())))?;
+    let files = super::sha256::package_files(from).map_err(|e| PkgError::msg(format!("cannot read `{}`: {e}", from.display())))?;
     for (rel, path) in files {
         let dest = to.join(&rel);
         if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
+            fs::create_dir_all(parent).map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
         }
-        fs::copy(&path, &dest)
-            .map_err(|e| PkgError::io(format!("cannot copy `{}`", path.display()), e))?;
+        fs::copy(&path, &dest).map_err(|e| PkgError::io(format!("cannot copy `{}`", path.display()), e))?;
     }
     Ok(())
 }
@@ -1388,11 +1038,7 @@ fn cmd_vendor(args: &[String], term: &Term) -> Result<i32, PkgError> {
     let parsed = parse_args("vendor", args, &["--offline"], &[])?;
     no_positionals("vendor", &parsed)?;
     let manifest = load_project()?;
-    let options = ResolveOptions {
-        offline: offline_setting(&parsed, Some(&manifest))?,
-        include_dev: true,
-        ..ResolveOptions::default()
-    };
+    let options = ResolveOptions { offline: offline_setting(&parsed, Some(&manifest))?, include_dev: true, ..ResolveOptions::default() };
     term.header("Vendor");
     let resolution = resolve(&manifest, &options, term)?;
     let vendor = manifest.dir.join("vendor");
@@ -1406,32 +1052,20 @@ fn cmd_vendor(args: &[String], term: &Term) -> Result<i32, PkgError> {
         let dest = vendor.join(&dir_name);
         wanted.insert(dir_name.clone());
         let same_dir = canonical(&dest).ok() == canonical(&pkg.dir).ok();
-        if same_dir
-            || (dest.is_dir()
-                && super::sha256::package_checksum(&dest).ok().as_deref() == Some(&pkg.checksum))
-        {
+        if same_dir || (dest.is_dir() && super::sha256::package_checksum(&dest).ok().as_deref() == Some(&pkg.checksum)) {
             term.verbose_status("Fresh", &dir_name);
             continue;
         }
         if dest.exists() {
-            fs::remove_dir_all(&dest)
-                .map_err(|e| PkgError::io(format!("cannot replace `{}`", dest.display()), e))?;
+            fs::remove_dir_all(&dest).map_err(|e| PkgError::io(format!("cannot replace `{}`", dest.display()), e))?;
         }
         copy_package(&pkg.dir, &dest)?;
-        let sum = super::sha256::package_checksum(&dest)
-            .map_err(|e| PkgError::msg(format!("cannot hash `{}`: {e}", dest.display())))?;
+        let sum = super::sha256::package_checksum(&dest).map_err(|e| PkgError::msg(format!("cannot hash `{}`: {e}", dest.display())))?;
         if sum != pkg.checksum {
             let _ = fs::remove_dir_all(&dest);
-            return Err(PkgError::msg(format!(
-                "the vendored copy of `{} v{}` does not match its checksum ({sum} != {})",
-                pkg.name, pkg.version, pkg.checksum
-            )));
+            return Err(PkgError::msg(format!("the vendored copy of `{} v{}` does not match its checksum ({sum} != {})", pkg.name, pkg.version, pkg.checksum)));
         }
-        term.status(
-            Tone::Accent,
-            "Vendoring",
-            &format!("{} v{}", pkg.name, pkg.version),
-        );
+        term.status(Tone::Accent, "Vendoring", &format!("{} v{}", pkg.name, pkg.version));
         if term.json {
             let version = pkg.version.to_string();
             json_line(&[
@@ -1448,17 +1082,9 @@ fn cmd_vendor(args: &[String], term: &Term) -> Result<i32, PkgError> {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = entry.path();
-            if !wanted.contains(&name)
-                && path.join(MANIFEST_FILE).is_file()
-                && entry.file_type().is_ok_and(|t| t.is_dir())
-            {
-                fs::remove_dir_all(&path)
-                    .map_err(|e| PkgError::io(format!("cannot remove `{}`", path.display()), e))?;
-                term.status(
-                    Tone::Warn,
-                    "Removing",
-                    &format!("vendor/{name} (no longer a dependency)"),
-                );
+            if !wanted.contains(&name) && path.join(MANIFEST_FILE).is_file() && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                fs::remove_dir_all(&path).map_err(|e| PkgError::io(format!("cannot remove `{}`", path.display()), e))?;
+                term.status(Tone::Warn, "Removing", &format!("vendor/{name} (no longer a dependency)"));
                 removed += 1;
             }
         }
@@ -1518,10 +1144,7 @@ fn cmd_clean(args: &[String], term: &Term) -> Result<i32, PkgError> {
         if let (Ok(real), Ok(root)) = (canonical(&out), canonical(&m.dir))
             && (!real.starts_with(&root) || real == root)
         {
-            return Err(PkgError::msg(format!(
-                "refusing to delete `{}`: it is not a directory inside the project",
-                out.display()
-            )));
+            return Err(PkgError::msg(format!("refusing to delete `{}`: it is not a directory inside the project", out.display())));
         }
         targets.push(("build".into(), out));
     }
@@ -1532,21 +1155,12 @@ fn cmd_clean(args: &[String], term: &Term) -> Result<i32, PkgError> {
     let mut freed = 0;
     for (kind, path) in &targets {
         if !path.exists() {
-            term.status(
-                Tone::Dim,
-                "Skipping",
-                &format!("{} (does not exist)", display_path(path)),
-            );
+            term.status(Tone::Dim, "Skipping", &format!("{} (does not exist)", display_path(path)));
             continue;
         }
         let size = dir_size(path);
-        term.status(
-            Tone::Warn,
-            "Removing",
-            &format!("{} ({})", display_path(path), format_size(size)),
-        );
-        fs::remove_dir_all(path)
-            .map_err(|e| PkgError::io(format!("cannot remove `{}`", path.display()), e))?;
+        term.status(Tone::Warn, "Removing", &format!("{} ({})", display_path(path), format_size(size)));
+        fs::remove_dir_all(path).map_err(|e| PkgError::io(format!("cannot remove `{}`", path.display()), e))?;
         freed += size;
         if term.json {
             json_line(&[
@@ -1558,11 +1172,7 @@ fn cmd_clean(args: &[String], term: &Term) -> Result<i32, PkgError> {
         }
     }
     if term.json {
-        json_line(&[
-            ("event", JsonValue::Str("finished")),
-            ("command", JsonValue::Str("clean")),
-            ("bytes", JsonValue::Int(freed as i64)),
-        ]);
+        json_line(&[("event", JsonValue::Str("finished")), ("command", JsonValue::Str("clean")), ("bytes", JsonValue::Int(freed as i64))]);
     } else {
         finished(term, &format!("{} freed", format_size(freed)));
     }

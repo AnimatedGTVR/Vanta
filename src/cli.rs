@@ -70,7 +70,11 @@ fn run(args: &[String], term: &Term) -> i32 {
         "tui" => crate::tui::command(rest, term),
         "version" | "--version" | "-V" => {
             if term.json {
-                json_line(&[("name", JsonValue::Str("vanta")), ("version", JsonValue::Str(VERSION)), ("host", JsonValue::Str(&build::target_name(BuildTarget::Native)))]);
+                json_line(&[
+                    ("name", JsonValue::Str("vanta")),
+                    ("version", JsonValue::Str(VERSION)),
+                    ("host", JsonValue::Str(&build::target_name(BuildTarget::Native))),
+                ]);
             } else {
                 println!("vanta {VERSION} ({})", build::target_name(BuildTarget::Native));
             }
@@ -126,13 +130,23 @@ fn help(cmd: Option<&str>, term: &Term) -> i32 {
             return 0;
         }
         Some("build") => BUILD_HELP,
-        Some("run") => "vanta run [build options] [file.va] [-- program arguments]\n\nBuilds the program and runs it. Arguments after `--` are passed to the program.\nThe exit status is the program's exit status.",
+        Some("run") => {
+            "vanta run [build options] [file.va] [-- program arguments]\n\nBuilds the program and runs it. Arguments after `--` are passed to the program.\nThe exit status is the program's exit status."
+        }
         Some("check") => "vanta check [file.va]\n\nRuns the parser, type checker and ownership checker without generating code.",
-        Some("test") => "vanta test [filter] [--release]\n\nCompiles `test \"name\" [ ... ]` blocks from src/ and tests/*.va and runs each test in its\nown process. A filter runs only tests whose names contain it.",
-        Some("fmt") => "vanta fmt [--check] [files or directories]\n\nFormats .va files in place (default: src/, tests/ and examples/ of the project).\nWith --check, lists files that would change and exits with status 1.",
+        Some("test") => {
+            "vanta test [filter] [--release]\n\nCompiles `test \"name\" [ ... ]` blocks from src/ and tests/*.va and runs each test in its\nown process. A filter runs only tests whose names contain it."
+        }
+        Some("fmt") => {
+            "vanta fmt [--check] [files or directories]\n\nFormats .va files in place (default: src/, tests/ and examples/ of the project).\nWith --check, lists files that would change and exits with status 1."
+        }
         Some("doc") => "vanta doc [--out DIR]\n\nGenerates HTML documentation from `///` comments into build/doc.",
-        Some("lsp") => "vanta lsp\n\nRuns the language server over stdin/stdout. It reports diagnostics, hover types,\ngo-to-definition for top-level items, document symbols and formatting.",
-        Some("tui") => "vanta tui\n\nAn interactive view of the project: build, test and inspect diagnostics.\nRequires an interactive terminal; it refuses to start in CI or when output is piped.",
+        Some("lsp") => {
+            "vanta lsp\n\nRuns the language server over stdin/stdout. It reports diagnostics, hover types,\ngo-to-definition for top-level items, document symbols and formatting."
+        }
+        Some("tui") => {
+            "vanta tui\n\nAn interactive view of the project: build, test and inspect diagnostics.\nRequires an interactive terminal; it refuses to start in CI or when output is piped."
+        }
         Some("version") => "vanta version\n\nPrints the compiler version and host target.",
         Some(c) => match pkg::commands::help(c) {
             Some(t) => t,
@@ -177,7 +191,20 @@ struct Flags {
 }
 
 fn parse_flags(args: &[String], term: &Term) -> Option<Flags> {
-    let mut f = Flags { path: None, profile: None, release: false, target: BuildTarget::Native, lib: false, shared: false, emit_c: false, cc: None, offline: false, locked: false, positional: Vec::new(), passthrough: Vec::new() };
+    let mut f = Flags {
+        path: None,
+        profile: None,
+        release: false,
+        target: BuildTarget::Native,
+        lib: false,
+        shared: false,
+        emit_c: false,
+        cc: None,
+        offline: false,
+        locked: false,
+        positional: Vec::new(),
+        passthrough: Vec::new(),
+    };
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -336,7 +363,12 @@ fn do_build(f: &Flags, kind: Kind, term: &Term) -> Result<build::Outcome, i32> {
                 let size = std::fs::metadata(a).map(|m| format_size(m.len())).unwrap_or_default();
                 term.detail(&format!("{} ({size})", pkg::display_path(a)));
                 if term.json {
-                    json_line(&[("event", JsonValue::Str("finished")), ("artifact", JsonValue::Str(&a.to_string_lossy())), ("profile", JsonValue::Str(&req.profile.name)), ("target", JsonValue::Str(&o.target_name))]);
+                    json_line(&[
+                        ("event", JsonValue::Str("finished")),
+                        ("artifact", JsonValue::Str(&a.to_string_lossy())),
+                        ("profile", JsonValue::Str(&req.profile.name)),
+                        ("target", JsonValue::Str(&o.target_name)),
+                    ]);
                 }
             }
             Ok(o)
@@ -347,7 +379,11 @@ fn do_build(f: &Flags, kind: Kind, term: &Term) -> Result<build::Outcome, i32> {
 
 fn cmd_build(args: &[String], term: &Term) -> i32 {
     let Some(f) = parse_flags(args, term) else { return 2 };
-    let kind = if f.shared { Kind::SharedLib } else if f.lib { Kind::StaticLib } else {
+    let kind = if f.shared {
+        Kind::SharedLib
+    } else if f.lib {
+        Kind::StaticLib
+    } else {
         // A library package builds a static library by default.
         let path = f.path.clone().unwrap_or_else(|| PathBuf::from("."));
         match Manifest::find(&path) {
@@ -370,7 +406,11 @@ fn cmd_run(args: &[String], term: &Term) -> i32 {
     let Some(exe) = o.artifact else { return 1 };
     let mut program_args = f.positional.clone();
     program_args.extend(f.passthrough.iter().cloned());
-    term.status(Tone::Accent, "Running", &format!("{}{}", pkg::display_path(&exe), if program_args.is_empty() { String::new() } else { format!(" {}", program_args.join(" ")) }));
+    term.status(
+        Tone::Accent,
+        "Running",
+        &format!("{}{}", pkg::display_path(&exe), if program_args.is_empty() { String::new() } else { format!(" {}", program_args.join(" ")) }),
+    );
     match Command::new(&exe).args(&program_args).status() {
         Ok(s) => s.code().unwrap_or(1),
         Err(e) => {
@@ -389,7 +429,11 @@ fn cmd_check(args: &[String], term: &Term) -> i32 {
         Ok(o) => {
             let (_, warnings) = report(&o, term);
             let w = if warnings > 0 { format!(" with {warnings} warning{}", if warnings == 1 { "" } else { "s" }) } else { String::new() };
-            term.status(Tone::Good, "Finished", &format!("checked {} modules, {} functions in {}{w}", o.modules, o.functions, format_duration(started.elapsed())));
+            term.status(
+                Tone::Good,
+                "Finished",
+                &format!("checked {} modules, {} functions in {}{w}", o.modules, o.functions, format_duration(started.elapsed())),
+            );
             0
         }
         Err(e) => report_error(e, term),
@@ -427,7 +471,12 @@ fn cmd_test(args: &[String], term: &Term) -> i32 {
             Ok(o) => {
                 failed += 1;
                 if term.json {
-                    json_line(&[("event", JsonValue::Str("test")), ("name", JsonValue::Str(name)), ("result", JsonValue::Str("fail")), ("output", JsonValue::Str(&String::from_utf8_lossy(&o.stderr)))]);
+                    json_line(&[
+                        ("event", JsonValue::Str("test")),
+                        ("name", JsonValue::Str(name)),
+                        ("result", JsonValue::Str("fail")),
+                        ("output", JsonValue::Str(&String::from_utf8_lossy(&o.stderr))),
+                    ]);
                 }
                 term.tag_line(Tone::Bad, "FAIL", &format!("{name} {}", term.dim(&dur)));
                 let err = String::from_utf8_lossy(&o.stderr);

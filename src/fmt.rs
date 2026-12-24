@@ -39,13 +39,63 @@ struct Opener {
 }
 
 fn ends_operand(k: Tk) -> bool {
-    matches!(k, Tk::Ident | Tk::Int | Tk::Float | Tk::Str | Tk::Char | Tk::RParen | Tk::RBracket | Tk::SelfKw | Tk::True | Tk::False | Tk::None | Tk::Null | Tk::Question)
+    matches!(
+        k,
+        Tk::Ident
+            | Tk::Int
+            | Tk::Float
+            | Tk::Str
+            | Tk::Char
+            | Tk::RParen
+            | Tk::RBracket
+            | Tk::SelfKw
+            | Tk::True
+            | Tk::False
+            | Tk::None
+            | Tk::Null
+            | Tk::Question
+    )
 }
 
 fn is_binary_op(k: Tk) -> bool {
     matches!(
         k,
-        Tk::Eq | Tk::EqEq | Tk::NotEq | Tk::Lt | Tk::Le | Tk::Gt | Tk::Ge | Tk::Plus | Tk::Minus | Tk::Star | Tk::Slash | Tk::Percent | Tk::PlusWrap | Tk::MinusWrap | Tk::StarWrap | Tk::Amp | Tk::Pipe | Tk::Caret | Tk::AndAnd | Tk::OrOr | Tk::Shl | Tk::Shr | Tk::PlusEq | Tk::MinusEq | Tk::StarEq | Tk::SlashEq | Tk::PercentEq | Tk::AmpEq | Tk::PipeEq | Tk::CaretEq | Tk::ShlEq | Tk::ShrEq | Tk::QuestionQuestion | Tk::Arrow | Tk::FatArrow | Tk::Bang
+        Tk::Eq
+            | Tk::EqEq
+            | Tk::NotEq
+            | Tk::Lt
+            | Tk::Le
+            | Tk::Gt
+            | Tk::Ge
+            | Tk::Plus
+            | Tk::Minus
+            | Tk::Star
+            | Tk::Slash
+            | Tk::Percent
+            | Tk::PlusWrap
+            | Tk::MinusWrap
+            | Tk::StarWrap
+            | Tk::Amp
+            | Tk::Pipe
+            | Tk::Caret
+            | Tk::AndAnd
+            | Tk::OrOr
+            | Tk::Shl
+            | Tk::Shr
+            | Tk::PlusEq
+            | Tk::MinusEq
+            | Tk::StarEq
+            | Tk::SlashEq
+            | Tk::PercentEq
+            | Tk::AmpEq
+            | Tk::PipeEq
+            | Tk::CaretEq
+            | Tk::ShlEq
+            | Tk::ShrEq
+            | Tk::QuestionQuestion
+            | Tk::Arrow
+            | Tk::FatArrow
+            | Tk::Bang
     )
 }
 
@@ -124,10 +174,11 @@ pub fn format_source(src: &str) -> Result<String, String> {
                 }
                 line.push_str(text(t.span));
                 // Unary operators bind to what follows.
-                prev_unary = matches!(k, Tk::Minus | Tk::Bang | Tk::Tilde) && match prev {
-                    Some(Item::Tok(pt)) if nl == 0 => !ends_operand(pt.kind),
-                    _ => true,
-                };
+                prev_unary = matches!(k, Tk::Minus | Tk::Bang | Tk::Tilde)
+                    && match prev {
+                        Some(Item::Tok(pt)) if nl == 0 => !ends_operand(pt.kind),
+                        _ => true,
+                    };
                 match k {
                     Tk::LBracket | Tk::LParen => {
                         let next_on_new_line = items.get(idx + 1).is_some_and(|n| newlines_between(span.end, n.span().start) > 0);

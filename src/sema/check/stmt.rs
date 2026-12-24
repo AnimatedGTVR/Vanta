@@ -36,18 +36,15 @@ impl<'p> Checker<'p> {
         let span = s.span;
         match &s.kind {
             S::Expr(e) => {
-                let v = if let E::Match(scrut, arms) = &e.kind {
-                    self.check_match(scrut, arms, e.span, None, true)
-                } else {
-                    self.check_expr(e, None)
-                };
+                let v = if let E::Match(scrut, arms) = &e.kind { self.check_match(scrut, arms, e.span, None, true) } else { self.check_expr(e, None) };
                 if matches!(self.p.types.kind(v.ty), TyKind::Result(..)) {
                     self.err("V0239", e.span, "the error result of this call is ignored", "unhandled error")
                         .help("propagate it with `try`, or handle it with `match`");
                 } else if matches!(v.kind, ExprKind::Binary(..) | ExprKind::Local(_) | ExprKind::Int(_) | ExprKind::Field(..)) && v.ty != ERROR {
                     self.warn("V0003", e.span, "this value is computed and then discarded", "unused value");
                 } else if matches!(self.p.types.kind(v.ty), TyKind::Task(_)) {
-                    self.err("V0705", e.span, "a spawned task must be kept and awaited", "task dropped immediately").help("write `task t = spawn work()` and later `await t`");
+                    self.err("V0705", e.span, "a spawned task must be kept and awaited", "task dropped immediately")
+                        .help("write `task t = spawn work()` and later `await t`");
                 }
                 let v = self.default_literal(v);
                 self.stmt(StmtKind::Expr(v), span)
@@ -56,7 +53,8 @@ impl<'p> Checker<'p> {
             S::Decl { name, ty, value } => {
                 let t = self.resolve_type(ty);
                 if self.fsr().scopes.last().unwrap().names.contains_key(&name.name) {
-                    self.err("V0504", name.span, format!("`{}` is already declared in this block", name.name), "redeclared").help(format!("assign without a type to change it: `{} = ...`", name.name));
+                    self.err("V0504", name.span, format!("`{}` is already declared in this block", name.name), "redeclared")
+                        .help(format!("assign without a type to change it: `{} = ...`", name.name));
                 }
                 let init = match value {
                     Some(v) => {
@@ -105,7 +103,8 @@ impl<'p> Checker<'p> {
             }
             S::Return(value) => {
                 if self.fsr().regions > 0 {
-                    self.err("V0605", span, "`return` cannot leave a region", "inside a region").help("produce the region's result with `yield` and return after the region");
+                    self.err("V0605", span, "`return` cannot leave a region", "inside a region")
+                        .help("produce the region's result with `yield` and return after the region");
                 }
                 if self.fsr().defer_depth > 0 {
                     self.err("V0224", span, "`return` cannot be used inside `defer`", "inside defer");
@@ -139,7 +138,8 @@ impl<'p> Checker<'p> {
             }
             S::Yield(value) => {
                 if self.fsr().value_blocks.is_empty() {
-                    self.err("V0242", span, "`yield` is only valid in a region or a match arm block", "nothing to yield to").help("use `return` to leave a function");
+                    self.err("V0242", span, "`yield` is only valid in a region or a match arm block", "nothing to yield to")
+                        .help("use `return` to leave a function");
                     self.check_expr(value, None);
                     return None;
                 }
@@ -161,7 +161,8 @@ impl<'p> Checker<'p> {
             }
             S::Fail(value) => {
                 let Some(err) = self.fsr().err else {
-                    self.err("V0225", span, "`fail` needs the function to declare an error type", "function cannot fail").help("declare it: `-> T ! ErrorType`");
+                    self.err("V0225", span, "`fail` needs the function to declare an error type", "function cannot fail")
+                        .help("declare it: `-> T ! ErrorType`");
                     self.check_expr(value, None);
                     return None;
                 };
@@ -377,8 +378,15 @@ impl<'p> Checker<'p> {
             AssignOp::Op(bop) => {
                 let ty = place.ty;
                 let ok = match bop {
-                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem => self.p.types.is_numeric(ty) || matches!(self.p.types.kind(ty), TyKind::Param(p) if self.param_has(*p, &[self.p.lang.numeric, self.p.lang.integer, self.p.lang.float])),
-                    _ => self.p.types.is_int(ty) || (ty == BOOL && matches!(bop, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor)) || matches!(self.p.types.kind(ty), TyKind::Param(p) if self.param_has(*p, &[self.p.lang.integer])),
+                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem => {
+                        self.p.types.is_numeric(ty)
+                            || matches!(self.p.types.kind(ty), TyKind::Param(p) if self.param_has(*p, &[self.p.lang.numeric, self.p.lang.integer, self.p.lang.float]))
+                    }
+                    _ => {
+                        self.p.types.is_int(ty)
+                            || (ty == BOOL && matches!(bop, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor))
+                            || matches!(self.p.types.kind(ty), TyKind::Param(p) if self.param_has(*p, &[self.p.lang.integer]))
+                    }
                 };
                 if !ok {
                     let tn = self.ty_name(ty);
@@ -495,7 +503,8 @@ impl<'p> Checker<'p> {
                         (IterKind::Iterator { value: it, next, gargs }, el, root)
                     } else {
                         let tn = self.ty_name(it.ty);
-                        self.err("V0245", iter.span, format!("cannot iterate over `{tn}`"), "not iterable").help("iterate over a range, array, span, str, or a type implementing `AsSpan` or `Iterator`");
+                        self.err("V0245", iter.span, format!("cannot iterate over `{tn}`"), "not iterable")
+                            .help("iterate over a range, array, span, str, or a type implementing `AsSpan` or `Iterator`");
                         self.pop_scope();
                         return None;
                     }
@@ -504,17 +513,15 @@ impl<'p> Checker<'p> {
         };
         if !binding.by_ref && self.p.needs_drop(value_ty) && !matches!(kind, IterKind::Iterator { .. }) {
             let tn = self.ty_name(value_ty);
-            self.err("V0303", binding.value.span, format!("elements of type `{tn}` cannot be copied out of the collection"), "owns a resource").help("iterate by reference: `each ref item in items`");
+            self.err("V0303", binding.value.span, format!("elements of type `{tn}` cannot be copied out of the collection"), "owns a resource")
+                .help("iterate by reference: `each ref item in items`");
         }
         // The collection is frozen while the loop runs.
         if let Some(r) = root {
             self.check_not_mut_borrowed(r, iter.span);
             self.add_borrow(r, binding.by_ref, iter.span, depth, if binding.by_ref { "iterated by reference" } else { "being iterated" });
         }
-        let index = binding.index.as_ref().map(|i| {
-            let l = self.declare_local(&i.name, USIZE, i.span, None);
-            l
-        });
+        let index = binding.index.as_ref().map(|i| self.declare_local(&i.name, USIZE, i.span, None));
         let vty = if binding.by_ref { self.p.types.reference(value_ty) } else { value_ty };
         let value = self.declare_local(&binding.value.name, vty, binding.value.span, None);
         if binding.by_ref {
@@ -598,7 +605,7 @@ impl<'p> Checker<'p> {
         let saved_loops = self.fsr().loops;
         self.fs().loops = 0;
         self.fs().regions += 1;
-        self.fs().value_blocks.push(ValueBlock { ty: None, span, is_region: true });
+        self.fs().value_blocks.push(ValueBlock { ty: None });
         let outer_depth = self.depth();
         let parallel = tactics.contains(&TacticKind::Parallel);
         let saved_parallel = self.fsr().parallel_scope;
@@ -617,11 +624,13 @@ impl<'p> Checker<'p> {
         let output_local = match (output, vb.ty) {
             (Some(o), Some(ty)) => Some(self.declare_local(&o.name, ty, o.span, None)),
             (Some(o), None) => {
-                self.err("V0608", o.span, format!("region `{}` names an output but never yields a value", name.name), "no `yield`").help("produce the output with `yield value` at the end of the region");
+                self.err("V0608", o.span, format!("region `{}` names an output but never yields a value", name.name), "no `yield`")
+                    .help("produce the output with `yield value` at the end of the region");
                 None
             }
             (None, Some(_)) if yields => {
-                self.err("V0608", name.span, format!("region `{}` yields a value but does not name its output", name.name), "unnamed output").help(format!("write `region {} [ ... ] -> result`", name.name));
+                self.err("V0608", name.span, format!("region `{}` yields a value but does not name its output", name.name), "unnamed output")
+                    .help(format!("write `region {} [ ... ] -> result`", name.name));
                 None
             }
             _ => None,
@@ -724,7 +733,12 @@ impl<'p> Checker<'p> {
                     if let Some(vi) = def.variants.iter().position(|v| v.name == last.name) {
                         if !def.variants[vi].fields.is_empty() {
                             let n = def.variants[vi].fields.len();
-                            self.err("V0248", span, format!("variant `{}` has {n} field(s); match them: `{}({})`", last.name, last.name, vec!["_"; n].join(", ")), "missing fields");
+                            self.err(
+                                "V0248",
+                                span,
+                                format!("variant `{}` has {n} field(s); match them: `{}({})`", last.name, last.name, vec!["_"; n].join(", ")),
+                                "missing fields",
+                            );
                         }
                         return Pattern::Variant { variant: vi as u32, fields: Vec::new() };
                     }
@@ -783,7 +797,12 @@ impl<'p> Checker<'p> {
                         };
                         let v = def.variants[vi].clone();
                         if v.fields.len() != subs.len() {
-                            self.err("V0248", span, format!("variant `{name}` has {} field(s), the pattern has {}", v.fields.len(), subs.len()), "wrong number of patterns");
+                            self.err(
+                                "V0248",
+                                span,
+                                format!("variant `{name}` has {} field(s), the pattern has {}", v.fields.len(), subs.len()),
+                                "wrong number of patterns",
+                            );
                             return Pattern::Wildcard;
                         }
                         let (_, subst) = self.p.adt_subst(ty_stripped).unwrap();
@@ -859,7 +878,7 @@ impl<'p> Checker<'p> {
                     if as_stmt {
                         self.check_block_in_scope(b)
                     } else {
-                        self.fs().value_blocks.push(ValueBlock { ty: result_ty, span: b.span, is_region: false });
+                        self.fs().value_blocks.push(ValueBlock { ty: result_ty });
                         let block = self.check_block_in_scope(b);
                         let vb = self.fs().value_blocks.pop().unwrap();
                         if result_ty.is_none() {
@@ -921,7 +940,11 @@ impl<'p> Checker<'p> {
                 def.variants
                     .iter()
                     .enumerate()
-                    .filter(|(vi, _)| !unguarded.iter().any(|p| matches!(p, Pattern::Variant { variant, fields } if *variant as usize == *vi && fields.iter().all(irrefutable))))
+                    .filter(|(vi, _)| {
+                        !unguarded
+                            .iter()
+                            .any(|p| matches!(p, Pattern::Variant { variant, fields } if *variant as usize == *vi && fields.iter().all(irrefutable)))
+                    })
                     .map(|(_, v)| if v.fields.is_empty() { v.name.clone() } else { format!("{}({})", v.name, vec!["_"; v.fields.len()].join(", ")) })
                     .collect()
             }
@@ -929,11 +952,7 @@ impl<'p> Checker<'p> {
         };
         if !missing.is_empty() {
             let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
-            let msg = if missing == ["else"] {
-                "match is not exhaustive".to_string()
-            } else {
-                format!("match is not exhaustive: missing {list}")
-            };
+            let msg = if missing == ["else"] { "match is not exhaustive".to_string() } else { format!("match is not exhaustive: missing {list}") };
             let help = if missing == ["else"] {
                 "add an `else: ...` arm for the remaining values".to_string()
             } else {
@@ -988,27 +1007,35 @@ impl<'p> Checker<'p> {
         let name = local.name.clone();
         if let Some(scope) = self.fsr().parallel_scope {
             if depth < scope && !local.is_ref {
-                self.err("V0611", span, format!("a parallel region cannot {what} `{name}`, which is shared by all iterations"), "data race").help("write only the iterated element (`each ref`) or variables declared inside the loop");
+                self.err("V0611", span, format!("a parallel region cannot {what} `{name}`, which is shared by all iterations"), "data race")
+                    .help("write only the iterated element (`each ref`) or variables declared inside the loop");
                 return;
             }
         }
         if self.fsr().regions > 0 && !local.is_ref && !claimed && local.param.is_none() {
             let region_scope = self.fsr().saved_loops.last().copied().unwrap_or(0) as usize;
             if depth < region_scope && !self.p.is_view(local.ty) {
-                self.err("V0613", span, format!("a region cannot {what} `{name}`, which is declared outside it"), "outside the region").help("produce results with `yield`, or `claim mut` the variable inside the region");
+                self.err("V0613", span, format!("a region cannot {what} `{name}`, which is declared outside it"), "outside the region")
+                    .help("produce results with `yield`, or `claim mut` the variable inside the region");
                 return;
             }
         }
         if local.is_ref || (self.p.is_view(local.ty) && local.param.is_none() && !is_owned_root(place, root)) {
             if !view_mut {
-                self.err("V0308", span, format!("cannot {what} `{name}`: it is a read-only view"), "read-only").help("create the view from a mutable place, or claim the original with `claim mut`");
+                self.err("V0308", span, format!("cannot {what} `{name}`: it is a read-only view"), "read-only")
+                    .help("create the view from a mutable place, or claim the original with `claim mut`");
             }
             return;
         }
         match local.param {
             Some(ParamMode::Borrow) => {
                 let self_word = name == "self";
-                let d = self.err("V0308", span, format!("cannot {what} {}`{name}`: parameters are read-only", if self_word { "" } else { "parameter " }), "read-only parameter");
+                let d = self.err(
+                    "V0308",
+                    span,
+                    format!("cannot {what} {}`{name}`: parameters are read-only", if self_word { "" } else { "parameter " }),
+                    "read-only parameter",
+                );
                 if self_word {
                     d.help.push("claim it for the change: `claim mut self [ ... ]`".into());
                 } else {
@@ -1023,7 +1050,11 @@ impl<'p> Checker<'p> {
                 if let Some(b) = self.fsr().borrows.iter().rev().find(|b| b.root == root).cloned() {
                     if !claimed || !b.mutable {
                         let file = self.file();
-                        self.err("V0309", span, format!("cannot {what} `{name}` while it is {}", b.reason), "borrowed").also(file, b.span, format!("{} here", b.reason));
+                        self.err("V0309", span, format!("cannot {what} `{name}` while it is {}", b.reason), "borrowed").also(
+                            file,
+                            b.span,
+                            format!("{} here", b.reason),
+                        );
                     }
                 }
             }
@@ -1122,9 +1153,25 @@ impl<'p> Checker<'p> {
                     push(out, *l);
                 }
             }
-            ExprKind::Field(b, _) | ExprKind::Component(b, _) | ExprKind::Index(b, _) | ExprKind::Deref(b) | ExprKind::RefOf(b) | ExprKind::ArrayToSpan(b) | ExprKind::VariantField(b, _, _) | ExprKind::StrIndex(b, _) | ExprKind::Cast(b, _) | ExprKind::WrapSome(b) | ExprKind::WrapOk(b) => self.roots_into(b, out),
+            ExprKind::Field(b, _)
+            | ExprKind::Component(b, _)
+            | ExprKind::Index(b, _)
+            | ExprKind::Deref(b)
+            | ExprKind::RefOf(b)
+            | ExprKind::ArrayToSpan(b)
+            | ExprKind::VariantField(b, _, _)
+            | ExprKind::StrIndex(b, _)
+            | ExprKind::Cast(b, _)
+            | ExprKind::WrapSome(b)
+            | ExprKind::WrapOk(b) => self.roots_into(b, out),
             ExprKind::Slice { base, .. } => self.roots_into(base, out),
-            ExprKind::Call { args, .. } | ExprKind::CallIface { args, .. } | ExprKind::CallDyn { args, .. } | ExprKind::Spawn { args, .. } | ExprKind::Builtin(_, args) | ExprKind::Variant { fields: args, .. } | ExprKind::Array(args) => {
+            ExprKind::Call { args, .. }
+            | ExprKind::CallIface { args, .. }
+            | ExprKind::CallDyn { args, .. }
+            | ExprKind::Spawn { args, .. }
+            | ExprKind::Builtin(_, args)
+            | ExprKind::Variant { fields: args, .. }
+            | ExprKind::Array(args) => {
                 for a in args {
                     if !self.p.types.is_numeric(a.ty) && a.ty != BOOL && a.ty != CHAR {
                         self.roots_into(a, out);

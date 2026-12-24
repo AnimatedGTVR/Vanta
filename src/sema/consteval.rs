@@ -180,7 +180,9 @@ impl Eval<'_> {
                 let b = self.eval(base)?;
                 let i = self.eval(index)?;
                 match (b, i) {
-                    (Value::Array(a), Value::Int(i)) => a.get(usize::try_from(i).map_err(|_| "negative index")?).cloned().ok_or_else(|| format!("index {i} is out of bounds")),
+                    (Value::Array(a), Value::Int(i)) => {
+                        a.get(usize::try_from(i).map_err(|_| "negative index")?).cloned().ok_or_else(|| format!("index {i} is out of bounds"))
+                    }
                     _ => Err("cannot index this value at compile time".into()),
                 }
             }

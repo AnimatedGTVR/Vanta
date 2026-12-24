@@ -46,19 +46,11 @@ impl IntTy {
     }
 
     pub fn min(self) -> i128 {
-        if self.signed() {
-            -(1i128 << (self.bits() - 1))
-        } else {
-            0
-        }
+        if self.signed() { -(1i128 << (self.bits() - 1)) } else { 0 }
     }
 
     pub fn max(self) -> i128 {
-        if self.signed() {
-            (1i128 << (self.bits() - 1)) - 1
-        } else {
-            (1i128 << self.bits()) - 1
-        }
+        if self.signed() { (1i128 << (self.bits() - 1)) - 1 } else { (1i128 << self.bits()) - 1 }
     }
 
     pub fn name(self) -> &'static str {
@@ -199,10 +191,7 @@ impl Default for Types {
 
 impl Types {
     pub fn new() -> Types {
-        let mut t = Types {
-            kinds: Vec::new(),
-            map: HashMap::new(),
-        };
+        let mut t = Types { kinds: Vec::new(), map: HashMap::new() };
         for kind in [
             TyKind::Error,
             TyKind::Void,

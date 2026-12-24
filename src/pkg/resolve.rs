@@ -41,9 +41,7 @@ use super::lock::{LOCK_FILE, LockedPackage, Lockfile};
 use super::manifest::{DepSource, Dependency, GitRef, MANIFEST_FILE, Manifest};
 use super::registry::{Registry, RegistryVersion, SRCLIB, VersionOrigin};
 use super::semver::{Version, VersionReq};
-use super::{
-    PkgDiagnostic, PkgError, canonical, did_you_mean, redact_url, relative_path, sha256, slash_path,
-};
+use super::{PkgDiagnostic, PkgError, canonical, did_you_mean, redact_url, relative_path, sha256, slash_path};
 use crate::term::{Term, Tone};
 
 #[derive(Clone, Debug)]
@@ -62,13 +60,7 @@ pub struct ResolveOptions {
 
 impl Default for ResolveOptions {
     fn default() -> Self {
-        ResolveOptions {
-            offline: false,
-            locked: false,
-            include_dev: false,
-            target_os: crate::paths::host_os().to_string(),
-            update: None,
-        }
+        ResolveOptions { offline: false, locked: false, include_dev: false, target_os: crate::paths::host_os().to_string(), update: None }
     }
 }
 
@@ -139,11 +131,7 @@ impl SourceId {
     /// The lock source without the commit, e.g. `git+https://x/y?tag=v1`.
     fn git_prefix(url: &str, reference: &GitRef) -> String {
         let query = reference.query();
-        if query.is_empty() {
-            format!("git+{}", redact_url(url))
-        } else {
-            format!("git+{}?{query}", redact_url(url))
-        }
+        if query.is_empty() { format!("git+{}", redact_url(url)) } else { format!("git+{}?{query}", redact_url(url)) }
     }
 }
 
@@ -213,24 +201,14 @@ struct Resolver<'a> {
 
 /// Resolves, fetches and verifies the dependencies of `manifest`, writing
 /// `vanta.lock` when it changes (see the module documentation).
-pub fn resolve(
-    manifest: &Manifest,
-    options: &ResolveOptions,
-    term: &Term,
-) -> Result<Resolution, PkgError> {
+pub fn resolve(manifest: &Manifest, options: &ResolveOptions, term: &Term) -> Result<Resolution, PkgError> {
     term.status(Tone::Accent, "Resolving", "dependencies");
     let user = UserConfig::load()?;
-    let cache_dir = user
-        .cache_dir
-        .clone()
-        .unwrap_or_else(|| crate::paths::vanta_home().join("cache"));
+    let cache_dir = user.cache_dir.clone().unwrap_or_else(|| crate::paths::vanta_home().join("cache"));
     let lock_path = manifest.dir.join(LOCK_FILE);
     let old_lock = Lockfile::load(&lock_path)?;
     if options.locked && old_lock.is_none() {
-        return Err(
-            PkgError::msg("`--locked` was given but there is no vanta.lock")
-                .with_help("run `vanta install` (without --locked) to create it"),
-        );
+        return Err(PkgError::msg("`--locked` was given but there is no vanta.lock").with_help("run `vanta install` (without --locked) to create it"));
     }
     if let Some(names) = &options.update {
         for name in names {
@@ -242,9 +220,7 @@ pub fn resolve(
                     .chain(manifest.targets.values().flat_map(|t| &t.dependencies))
                     .any(|d| &d.name == name);
             if !known {
-                return Err(PkgError::usage(format!(
-                    "`{name}` is not a dependency of this project"
-                )));
+                return Err(PkgError::usage(format!("`{name}` is not a dependency of this project")));
             }
         }
     }
@@ -274,9 +250,7 @@ pub fn resolve(
         }
     }
     let Some(nodes) = nodes else {
-        return Err(PkgError::msg(
-            "dependency resolution did not settle after 64 attempts",
-        ));
+        return Err(PkgError::msg("dependency resolution did not settle after 64 attempts"));
     };
     for registry in resolver.registries.values() {
         for w in &registry.warnings {
@@ -294,8 +268,7 @@ pub fn resolve(
                 name: name.clone(),
                 version: node.version.clone(),
                 source: node.lock_source.clone(),
-                checksum: (!matches!(node.source, SourceId::Path(_)))
-                    .then(|| checksums[name].clone()),
+                checksum: (!matches!(node.source, SourceId::Path(_))).then(|| checksums[name].clone()),
                 dependencies: node.edges.iter().map(|e| e.name.clone()).collect(),
             })
             .collect(),
@@ -304,14 +277,9 @@ pub fn resolve(
     let lock_path = manifest.dir.join(LOCK_FILE);
     let lock_changed = if options.locked {
         if lockfile.differs_from_disk(&lock_path) {
-            let detail = changes
-                .first()
-                .map(describe_change)
-                .unwrap_or_else(|| "its formatting is out of date".into());
-            return Err(PkgError::msg(format!(
-                "vanta.lock needs to be updated ({detail}), but `--locked` was given"
-            ))
-            .with_help("run `vanta install` without --locked and commit the new vanta.lock"));
+            let detail = changes.first().map(describe_change).unwrap_or_else(|| "its formatting is out of date".into());
+            return Err(PkgError::msg(format!("vanta.lock needs to be updated ({detail}), but `--locked` was given"))
+                .with_help("run `vanta install` without --locked and commit the new vanta.lock"));
         }
         false
     } else {
@@ -338,20 +306,10 @@ pub fn resolve(
         EdgeKind::Target => e.os.as_deref() == Some(target_os),
     };
     let mut reachable: BTreeSet<String> = BTreeSet::new();
-    let mut stack: Vec<String> = root_edges
-        .iter()
-        .filter(|e| wanted(e, true))
-        .map(|e| e.name.clone())
-        .collect();
+    let mut stack: Vec<String> = root_edges.iter().filter(|e| wanted(e, true)).map(|e| e.name.clone()).collect();
     while let Some(name) = stack.pop() {
         if reachable.insert(name.clone()) {
-            stack.extend(
-                nodes[&name]
-                    .edges
-                    .iter()
-                    .filter(|e| wanted(e, false))
-                    .map(|e| e.name.clone()),
-            );
+            stack.extend(nodes[&name].edges.iter().filter(|e| wanted(e, false)).map(|e| e.name.clone()));
         }
     }
     let make = |name: &String, all: bool| {
@@ -366,19 +324,10 @@ pub fn resolve(
             dir: node.dir.clone(),
             manifest: node.manifest.clone(),
             checksum: checksums[name].clone(),
-            dependencies: node
-                .edges
-                .iter()
-                .filter(|e| all || wanted(e, false))
-                .map(|e| e.name.clone())
-                .collect(),
+            dependencies: node.edges.iter().filter(|e| all || wanted(e, false)).map(|e| e.name.clone()).collect(),
         }
     };
-    let packages = order
-        .iter()
-        .filter(|n| reachable.contains(*n))
-        .map(|n| make(n, false))
-        .collect();
+    let packages = order.iter().filter(|n| reachable.contains(*n)).map(|n| make(n, false)).collect();
     let all_packages = order.iter().map(|n| make(n, true)).collect();
     let root = ResolvedPackage {
         name: manifest.package.name.clone(),
@@ -387,20 +336,9 @@ pub fn resolve(
         dir: manifest.dir.clone(),
         manifest: manifest.clone(),
         checksum: String::new(),
-        dependencies: root_edges
-            .iter()
-            .filter(|e| wanted(e, true))
-            .map(|e| e.name.clone())
-            .collect(),
+        dependencies: root_edges.iter().filter(|e| wanted(e, true)).map(|e| e.name.clone()).collect(),
     };
-    Ok(Resolution {
-        root,
-        packages,
-        all_packages,
-        lockfile,
-        lock_changed,
-        changes,
-    })
+    Ok(Resolution { root, packages, all_packages, lockfile, lock_changed, changes })
 }
 
 fn describe_change(c: &LockChange) -> String {
@@ -408,12 +346,7 @@ fn describe_change(c: &LockChange) -> String {
         (None, Some((v, s))) => format!("{} v{v} ({})", c.name, short_source(s)),
         (Some((v, _)), None) => format!("{} v{v}", c.name),
         (Some((ov, os)), Some((nv, ns))) if ov == nv => {
-            format!(
-                "{} v{nv} ({} -> {})",
-                c.name,
-                short_source(os),
-                short_source(ns)
-            )
+            format!("{} v{nv} ({} -> {})", c.name, short_source(os), short_source(ns))
         }
         (Some((ov, _)), Some((nv, _))) => format!("{} v{ov} -> v{nv}", c.name),
         (None, None) => c.name.clone(),
@@ -452,11 +385,7 @@ fn diff(old: Option<&Lockfile>, new: &Lockfile) -> Vec<LockChange> {
     }
     for o in &old.packages {
         if new.find(&o.name).is_none() {
-            changes.push(LockChange {
-                name: o.name.clone(),
-                old: Some((o.version.clone(), o.source.clone())),
-                new: None,
-            });
+            changes.push(LockChange { name: o.name.clone(), old: Some((o.version.clone(), o.source.clone())), new: None });
         }
     }
     changes.sort_by(|a, b| a.name.cmp(&b.name));
@@ -469,11 +398,7 @@ fn chain_text(chain: &[String], name: &str) -> String {
     parts.join(" -> ")
 }
 
-fn topological_order(
-    root: &str,
-    root_edges: &[Edge],
-    nodes: &BTreeMap<String, Node>,
-) -> Result<Vec<String>, PkgError> {
+fn topological_order(root: &str, root_edges: &[Edge], nodes: &BTreeMap<String, Node>) -> Result<Vec<String>, PkgError> {
     #[derive(Clone, Copy, PartialEq)]
     enum Mark {
         Visiting,
@@ -526,40 +451,19 @@ fn topological_order(
 }
 
 fn edges_of(manifest: &Manifest, root: bool) -> Vec<(Dependency, EdgeKind, Option<String>)> {
-    let mut out: Vec<(Dependency, EdgeKind, Option<String>)> = manifest
-        .dependencies
-        .iter()
-        .map(|d| (d.clone(), EdgeKind::Normal, None))
-        .collect();
+    let mut out: Vec<(Dependency, EdgeKind, Option<String>)> = manifest.dependencies.iter().map(|d| (d.clone(), EdgeKind::Normal, None)).collect();
     if root {
-        out.extend(
-            manifest
-                .dev_dependencies
-                .iter()
-                .map(|d| (d.clone(), EdgeKind::Dev, None)),
-        );
+        out.extend(manifest.dev_dependencies.iter().map(|d| (d.clone(), EdgeKind::Dev, None)));
     }
     for (os, target) in &manifest.targets {
-        out.extend(
-            target
-                .dependencies
-                .iter()
-                .map(|d| (d.clone(), EdgeKind::Target, Some(os.clone()))),
-        );
+        out.extend(target.dependencies.iter().map(|d| (d.clone(), EdgeKind::Target, Some(os.clone()))));
     }
     out
 }
 
 impl Resolver<'_> {
     fn root_edges(&self) -> Vec<Edge> {
-        edges_of(self.root, true)
-            .into_iter()
-            .map(|(d, kind, os)| Edge {
-                name: d.name,
-                kind,
-                os,
-            })
-            .collect()
+        edges_of(self.root, true).into_iter().map(|(d, kind, os)| Edge { name: d.name, kind, os }).collect()
     }
 
     fn updating(&self, name: &str) -> bool {
@@ -581,37 +485,22 @@ impl Resolver<'_> {
         dir.join(MANIFEST_FILE).is_file().then_some(dir)
     }
 
-    fn pass(
-        &mut self,
-        pins: &HashMap<String, Version>,
-    ) -> Result<BTreeMap<String, Node>, PassError> {
+    fn pass(&mut self, pins: &HashMap<String, Version>) -> Result<BTreeMap<String, Node>, PassError> {
         let root = self.root;
         let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
         let mut requirements: HashMap<String, Vec<Requirement>> = HashMap::new();
         let mut queue: VecDeque<Pending> = edges_of(root, true)
             .into_iter()
-            .map(|(dep, _, _)| Pending {
-                dep,
-                declared_in: root.path.clone(),
-                chain: vec![root.package.name.clone()],
-                confine: None,
-            })
+            .map(|(dep, _, _)| Pending { dep, declared_in: root.path.clone(), chain: vec![root.package.name.clone()], confine: None })
             .collect();
         while let Some(item) = queue.pop_front() {
             let dep = &item.dep;
             let name = dep.name.as_str();
             if name == root.package.name {
-                return Err(PkgError::msg(format!(
-                    "dependency cycle: {}",
-                    chain_text(&item.chain, name)
-                ))
-                .into());
+                return Err(PkgError::msg(format!("dependency cycle: {}", chain_text(&item.chain, name))).into());
             }
             let source = self.source_id(&item)?;
-            let requirement = Requirement {
-                req: dep.req.clone(),
-                chain: item.chain.clone(),
-            };
+            let requirement = Requirement { req: dep.req.clone(), chain: item.chain.clone() };
             if let Some(node) = nodes.get(name) {
                 if node.source != source {
                     let first = &requirements[name][0];
@@ -629,35 +518,17 @@ impl Resolver<'_> {
                     && !req.matches(&node.version)
                 {
                     if let SourceId::Registry(registry) = &source {
-                        let all: Vec<&VersionReq> = requirements[name]
-                            .iter()
-                            .filter_map(|r| r.req.as_ref())
-                            .chain(std::iter::once(req))
-                            .collect();
+                        let all: Vec<&VersionReq> = requirements[name].iter().filter_map(|r| r.req.as_ref()).chain(std::iter::once(req)).collect();
                         let versions = self.registry_versions(registry, name)?;
-                        if let Some(best) = versions
-                            .iter()
-                            .rev()
-                            .find(|v| !v.yanked && all.iter().all(|r| r.matches(&v.version)))
+                        if let Some(best) = versions.iter().rev().find(|v| !v.yanked && all.iter().all(|r| r.matches(&v.version)))
                             && pins.get(name) != Some(&best.version)
                         {
                             return Err(PassError::Repin(name.to_string(), best.version.clone()));
                         }
                     }
-                    return Err(self
-                        .conflict(
-                            name,
-                            &node.version,
-                            &requirements[name],
-                            &requirement,
-                            &source,
-                        )
-                        .into());
+                    return Err(self.conflict(name, &node.version, &requirements[name], &requirement, &source).into());
                 }
-                requirements
-                    .get_mut(name)
-                    .expect("recorded")
-                    .push(requirement);
+                requirements.get_mut(name).expect("recorded").push(requirement);
                 continue;
             }
             let node = self.select(&item, &source, pins.get(name))?;
@@ -685,55 +556,23 @@ impl Resolver<'_> {
         Ok(nodes)
     }
 
-    fn conflict(
-        &mut self,
-        name: &str,
-        selected: &Version,
-        earlier: &[Requirement],
-        new: &Requirement,
-        source: &SourceId,
-    ) -> PkgError {
-        let first = earlier
-            .iter()
-            .find(|r| r.req.as_ref().is_some_and(|q| q.matches(selected)))
-            .unwrap_or(&earlier[0]);
-        let show = |r: &Requirement| {
-            format!(
-                "  {} requires `{name} {}`",
-                r.chain.join(" -> "),
-                r.req.as_ref().map_or("*".to_string(), |q| q.to_string())
-            )
-        };
-        let mut message = format!(
-            "conflicting requirements for package `{name}`:\n{}\n{}",
-            show(first),
-            show(new)
-        );
+    fn conflict(&mut self, name: &str, selected: &Version, earlier: &[Requirement], new: &Requirement, source: &SourceId) -> PkgError {
+        let first = earlier.iter().find(|r| r.req.as_ref().is_some_and(|q| q.matches(selected))).unwrap_or(&earlier[0]);
+        let show = |r: &Requirement| format!("  {} requires `{name} {}`", r.chain.join(" -> "), r.req.as_ref().map_or("*".to_string(), |q| q.to_string()));
+        let mut message = format!("conflicting requirements for package `{name}`:\n{}\n{}", show(first), show(new));
         let help = match source {
             SourceId::Registry(registry) => {
                 let available: Vec<String> = self
                     .registry_versions(registry, name)
-                    .map(|vs| {
-                        vs.iter()
-                            .filter(|v| !v.yanked)
-                            .map(|v| v.version.to_string())
-                            .collect()
-                    })
+                    .map(|vs| vs.iter().filter(|v| !v.yanked).map(|v| v.version.to_string()).collect())
                     .unwrap_or_default();
                 format!(
                     "no version of `{name}` satisfies both (available in {registry}: {})",
-                    if available.is_empty() {
-                        "none".to_string()
-                    } else {
-                        available.join(", ")
-                    }
+                    if available.is_empty() { "none".to_string() } else { available.join(", ") }
                 )
             }
             _ => {
-                message.push_str(&format!(
-                    "\n  but {} provides v{selected}",
-                    source.describe()
-                ));
+                message.push_str(&format!("\n  but {} provides v{selected}", source.describe()));
                 "change the requirement or the dependency's version so they agree".to_string()
             }
         };
@@ -743,31 +582,16 @@ impl Resolver<'_> {
     fn source_id(&self, item: &Pending) -> Result<SourceId, PkgError> {
         let dep = &item.dep;
         let base = item.declared_in.parent().unwrap_or(Path::new("."));
-        let missing = |message: String, help: &str| {
-            PkgError::Diagnostics(vec![
-                PkgDiagnostic::new(&item.declared_in, dep.pos, message).with_help(help),
-            ])
-        };
+        let missing = |message: String, help: &str| PkgError::Diagnostics(vec![PkgDiagnostic::new(&item.declared_in, dep.pos, message).with_help(help)]);
         Ok(match &dep.source {
             DepSource::Path(p) => {
                 let dir = base.join(p);
                 let dir = canonical(&dir).map_err(|_| {
-                    missing(
-                        format!(
-                            "path dependency `{}` not found at `{}`",
-                            dep.name,
-                            p.display()
-                        ),
-                        "the path is relative to the vanta.toml that declares it",
-                    )
+                    missing(format!("path dependency `{}` not found at `{}`", dep.name, p.display()), "the path is relative to the vanta.toml that declares it")
                 })?;
                 if !dir.join(MANIFEST_FILE).is_file() {
                     return Err(missing(
-                        format!(
-                            "`{}` has no vanta.toml (path dependency `{}`)",
-                            p.display(),
-                            dep.name
-                        ),
+                        format!("`{}` has no vanta.toml (path dependency `{}`)", p.display(), dep.name),
                         "a path dependency must point at a Vanta project directory",
                     ));
                 }
@@ -775,11 +599,7 @@ impl Resolver<'_> {
                     && !dir.starts_with(confine)
                 {
                     return Err(missing(
-                        format!(
-                            "path dependency `{}` leads outside its package (`{}`)",
-                            dep.name,
-                            p.display()
-                        ),
+                        format!("path dependency `{}` leads outside its package (`{}`)", dep.name, p.display()),
                         "registry and git packages may only use path dependencies inside themselves",
                     ));
                 }
@@ -797,10 +617,7 @@ impl Resolver<'_> {
                     })?;
                     dir.to_string_lossy().into_owned()
                 };
-                SourceId::Git {
-                    url,
-                    reference: reference.clone(),
-                }
+                SourceId::Git { url, reference: reference.clone() }
             }
             DepSource::Registry(r) => SourceId::Registry(r.clone()),
         })
@@ -812,15 +629,11 @@ impl Resolver<'_> {
                 Registry::srclib()
             } else {
                 let Some(config) = self.user.registries.get(name) else {
-                    let known: Vec<&str> =
-                        self.user.registries.keys().map(String::as_str).collect();
+                    let known: Vec<&str> = self.user.registries.keys().map(String::as_str).collect();
                     let mut err = PkgError::msg(format!("unknown registry `{name}`"));
                     err = match did_you_mean(name, &known) {
                         Some(s) => err.with_help(format!("did you mean `{s}`?")),
-                        None => err.with_help(format!(
-                            "configure it in {} under [registries.{name}] with `index = \"...\"`",
-                            self.user.path.display()
-                        )),
+                        None => err.with_help(format!("configure it in {} under [registries.{name}] with `index = \"...\"`", self.user.path.display())),
                     };
                     return Err(err);
                 };
@@ -831,11 +644,7 @@ impl Resolver<'_> {
         Ok(self.registries.get_mut(name).expect("inserted"))
     }
 
-    fn registry_versions(
-        &mut self,
-        registry: &str,
-        name: &str,
-    ) -> Result<Vec<RegistryVersion>, PkgError> {
+    fn registry_versions(&mut self, registry: &str, name: &str) -> Result<Vec<RegistryVersion>, PkgError> {
         let key = (registry.to_string(), name.to_string());
         if let Some(v) = self.versions.get(&key) {
             return Ok(v.clone());
@@ -845,22 +654,11 @@ impl Resolver<'_> {
         Ok(versions)
     }
 
-    fn load_dependency(
-        &self,
-        dir: &Path,
-        expected: &str,
-        what: &str,
-    ) -> Result<Manifest, PkgError> {
+    fn load_dependency(&self, dir: &Path, expected: &str, what: &str) -> Result<Manifest, PkgError> {
         let manifest = Manifest::load(&dir.join(MANIFEST_FILE))?;
         if manifest.package.name != expected {
-            return Err(PkgError::msg(format!(
-                "dependency `{expected}` points to package `{}` ({what})",
-                manifest.package.name
-            ))
-            .with_help(format!(
-                "the dependency key must match the package name; rename it to `{}`",
-                manifest.package.name
-            )));
+            return Err(PkgError::msg(format!("dependency `{expected}` points to package `{}` ({what})", manifest.package.name))
+                .with_help(format!("the dependency key must match the package name; rename it to `{}`", manifest.package.name)));
         }
         Ok(manifest)
     }
@@ -879,21 +677,8 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    fn node(
-        &self,
-        manifest: Manifest,
-        source: &SourceId,
-        lock_source: String,
-        published: Option<String>,
-    ) -> Node {
-        let edges = edges_of(&manifest, false)
-            .into_iter()
-            .map(|(d, kind, os)| Edge {
-                name: d.name,
-                kind,
-                os,
-            })
-            .collect();
+    fn node(&self, manifest: Manifest, source: &SourceId, lock_source: String, published: Option<String>) -> Node {
+        let edges = edges_of(&manifest, false).into_iter().map(|(d, kind, os)| Edge { name: d.name, kind, os }).collect();
         Node {
             version: manifest.package.version.clone(),
             source: source.clone(),
@@ -906,21 +691,12 @@ impl Resolver<'_> {
         }
     }
 
-    fn select(
-        &mut self,
-        item: &Pending,
-        source: &SourceId,
-        pin: Option<&Version>,
-    ) -> Result<Node, PassError> {
+    fn select(&mut self, item: &Pending, source: &SourceId, pin: Option<&Version>) -> Result<Node, PassError> {
         let name = item.dep.name.as_str();
         match source {
             SourceId::Path(dir) => {
                 let manifest = self.load_dependency(dir, name, &format!("at {}", dir.display()))?;
-                self.check_req(
-                    item,
-                    &manifest,
-                    &format!("the package at {}", dir.display()),
-                )?;
+                self.check_req(item, &manifest, &format!("the package at {}", dir.display()))?;
                 let rel = relative_path(&self.root.dir, dir);
                 Ok(self.node(manifest, source, format!("path+{}", slash_path(&rel)), None))
             }
@@ -932,18 +708,11 @@ impl Resolver<'_> {
                 });
                 let label = format!("{name} ({})", redact_url(url));
                 let (commit, dir) = match &locked {
-                    Some((commit, version)) if self.vendored(name, version).is_some() => (
-                        commit.clone(),
-                        self.vendored(name, version).expect("checked"),
-                    ),
-                    Some((commit, _)) if self.git.checkout_path(name, commit).is_dir() => {
-                        (commit.clone(), self.git.checkout_path(name, commit))
-                    }
+                    Some((commit, version)) if self.vendored(name, version).is_some() => (commit.clone(), self.vendored(name, version).expect("checked")),
+                    Some((commit, _)) if self.git.checkout_path(name, commit).is_dir() => (commit.clone(), self.git.checkout_path(name, commit)),
                     _ => {
                         let locked_commit = locked.as_ref().map(|(c, _)| c.as_str());
-                        let commit =
-                            self.git
-                                .resolve(url, reference, locked_commit, &label, self.term)?;
+                        let commit = self.git.resolve(url, reference, locked_commit, &label, self.term)?;
                         let dir = self.git.checkout(url, &commit, name)?;
                         (commit, dir)
                     }
@@ -956,20 +725,11 @@ impl Resolver<'_> {
         }
     }
 
-    fn select_registry(
-        &mut self,
-        item: &Pending,
-        registry: &str,
-        source: &SourceId,
-        pin: Option<&Version>,
-    ) -> Result<Node, PassError> {
+    fn select_registry(&mut self, item: &Pending, registry: &str, source: &SourceId, pin: Option<&Version>) -> Result<Node, PassError> {
         let name = item.dep.name.as_str();
         let req = item.dep.req.clone().unwrap_or(VersionReq::STAR);
         let lock_source = format!("registry+{registry}");
-        let locked = self
-            .locked(name)
-            .filter(|l| l.source == lock_source && req.matches(&l.version))
-            .map(|l| l.version.clone());
+        let locked = self.locked(name).filter(|l| l.source == lock_source && req.matches(&l.version)).map(|l| l.version.clone());
         // A vendored copy of the locked version needs no registry access at all.
         if pin.is_none()
             && let Some(version) = &locked
@@ -977,19 +737,13 @@ impl Resolver<'_> {
         {
             let manifest = self.load_dependency(&dir, name, "vendored copy")?;
             if &manifest.package.version != version {
-                return Err(PkgError::msg(format!(
-                    "vendor/{name}-{version} contains version {} of `{name}`",
-                    manifest.package.version
-                ))
-                .into());
+                return Err(PkgError::msg(format!("vendor/{name}-{version} contains version {} of `{name}`", manifest.package.version)).into());
             }
             return Ok(self.node(manifest, source, lock_source, None));
         }
         let versions = self.registry_versions(registry, name)?;
         if versions.is_empty() {
-            let mut err = PkgError::msg(format!(
-                "package `{name}` was not found in registry `{registry}`"
-            ));
+            let mut err = PkgError::msg(format!("package `{name}` was not found in registry `{registry}`"));
             err = if registry == SRCLIB {
                 err.with_help(format!(
                     "srclib is the source library bundled with the toolchain ({}); use `vanta search` to see what it contains, or add a `path` or `git` source",
@@ -1007,22 +761,13 @@ impl Resolver<'_> {
         {
             Some(v)
         } else {
-            versions
-                .iter()
-                .rev()
-                .find(|v| !v.yanked && req.matches(&v.version))
+            versions.iter().rev().find(|v| !v.yanked && req.matches(&v.version))
         };
         let Some(chosen) = chosen.cloned() else {
-            let available: Vec<String> = versions
-                .iter()
-                .map(|v| format!("{}{}", v.version, if v.yanked { " (yanked)" } else { "" }))
-                .collect();
-            return Err(PkgError::msg(format!(
-                "no version of `{name}` in registry `{registry}` matches `{req}` (required by {})",
-                item.chain.join(" -> ")
-            ))
-            .with_help(format!("available versions: {}", available.join(", ")))
-            .into());
+            let available: Vec<String> = versions.iter().map(|v| format!("{}{}", v.version, if v.yanked { " (yanked)" } else { "" })).collect();
+            return Err(PkgError::msg(format!("no version of `{name}` in registry `{registry}` matches `{req}` (required by {})", item.chain.join(" -> ")))
+                .with_help(format!("available versions: {}", available.join(", ")))
+                .into());
         };
         let version = chosen.version.clone();
         let dir = if let Some(dir) = self.vendored(name, &version) {
@@ -1036,18 +781,9 @@ impl Resolver<'_> {
                         checkout
                     } else {
                         let label = format!("{name} v{version}");
-                        let commit = self.git.resolve(
-                            url,
-                            &GitRef::Rev(rev.clone()),
-                            Some(rev),
-                            &label,
-                            self.term,
-                        )?;
+                        let commit = self.git.resolve(url, &GitRef::Rev(rev.clone()), Some(rev), &label, self.term)?;
                         if &commit != rev {
-                            return Err(PkgError::msg(format!(
-                                "registry `{registry}` lists {label} at commit {rev}, but git resolved {commit}"
-                            ))
-                            .into());
+                            return Err(PkgError::msg(format!("registry `{registry}` lists {label} at commit {rev}, but git resolved {commit}")).into());
                         }
                         self.git.checkout(url, rev, name)?
                     }
@@ -1062,28 +798,20 @@ impl Resolver<'_> {
             ))
             .into());
         }
-        self.term
-            .verbose_status("Selected", &format!("{name} v{version} ({registry})"));
+        self.term.verbose_status("Selected", &format!("{name} v{version} ({registry})"));
         Ok(self.node(manifest, source, lock_source, chosen.checksum.clone()))
     }
 
     /// Hashes every package and checks the hashes against the registry and
     /// the previous lockfile.
     fn verify(&self, nodes: &BTreeMap<String, Node>) -> Result<HashMap<String, String>, PkgError> {
-        if nodes
-            .values()
-            .any(|n| !matches!(n.source, SourceId::Path(_)))
-        {
+        if nodes.values().any(|n| !matches!(n.source, SourceId::Path(_))) {
             self.term.status(Tone::Accent, "Verifying", "checksums");
         }
         let mut sums = HashMap::new();
         for (name, node) in nodes {
-            let actual = sha256::package_checksum(&node.dir).map_err(|e| {
-                PkgError::msg(format!(
-                    "cannot hash package `{name}` at {}: {e}",
-                    node.dir.display()
-                ))
-            })?;
+            let actual =
+                sha256::package_checksum(&node.dir).map_err(|e| PkgError::msg(format!("cannot hash package `{name}` at {}: {e}", node.dir.display())))?;
             if let Some(published) = &node.published_checksum
                 && published != &actual
             {
@@ -1131,10 +859,7 @@ mod tests {
     fn short_sources() {
         assert_eq!(short_source("registry+srclib"), "srclib");
         assert_eq!(short_source("path+../x"), "../x");
-        assert_eq!(
-            short_source("git+https://h/x?tag=v1#0123456789abcdef"),
-            "https://h/x?tag=v1#01234567"
-        );
+        assert_eq!(short_source("git+https://h/x?tag=v1#0123456789abcdef"), "https://h/x?tag=v1#01234567");
     }
 
     #[test]
@@ -1146,17 +871,10 @@ mod tests {
             checksum: None,
             dependencies: vec![],
         };
-        let old = Lockfile {
-            packages: vec![p("a", "1.0.0"), p("b", "1.0.0")],
-        };
-        let new = Lockfile {
-            packages: vec![p("a", "1.1.0"), p("c", "0.1.0")],
-        };
+        let old = Lockfile { packages: vec![p("a", "1.0.0"), p("b", "1.0.0")] };
+        let new = Lockfile { packages: vec![p("a", "1.1.0"), p("c", "0.1.0")] };
         let changes = diff(Some(&old), &new);
         let text: Vec<String> = changes.iter().map(describe_change).collect();
-        assert_eq!(
-            text,
-            ["a v1.0.0 -> v1.1.0", "b v1.0.0", "c v0.1.0 (srclib)"]
-        );
+        assert_eq!(text, ["a v1.0.0 -> v1.1.0", "b v1.0.0", "c v0.1.0 (srclib)"]);
     }
 }

@@ -55,7 +55,6 @@ pub(crate) struct FnGen<'g, 'p> {
     /// Tactics of the enclosing region, applied to its loops.
     region_tactics: Vec<Vec<TacticKind>>,
     reduction: Option<(LocalId, ReduceOp)>,
-    declared: HashSet<String>,
 }
 
 impl Gen<'_> {
@@ -72,8 +71,7 @@ impl Gen<'_> {
 
     fn prototype_for(&mut self, def: &FuncDef, name: &str, subst: &Subst) -> String {
         // Same as the declaration, without storage attributes that only belong on the prototype.
-        let p = self.prototype_pub(def, name, subst);
-        p
+        self.prototype_pub(def, name, subst)
     }
 
     pub(crate) fn prototype_pub(&mut self, def: &FuncDef, name: &str, subst: &Subst) -> String {
@@ -144,7 +142,17 @@ pub(crate) fn global_init_expr(g: &mut Gen, e: &Expr) -> String {
 }
 
 fn is_place(e: &Expr) -> bool {
-    matches!(e.kind, ExprKind::Local(_) | ExprKind::Global(_) | ExprKind::Field(..) | ExprKind::Component(..) | ExprKind::Index(..) | ExprKind::PtrIndex(..) | ExprKind::Deref(_) | ExprKind::VariantField(..))
+    matches!(
+        e.kind,
+        ExprKind::Local(_)
+            | ExprKind::Global(_)
+            | ExprKind::Field(..)
+            | ExprKind::Component(..)
+            | ExprKind::Index(..)
+            | ExprKind::PtrIndex(..)
+            | ExprKind::Deref(_)
+            | ExprKind::VariantField(..)
+    )
 }
 
 fn contains_break(b: &Block) -> bool {
@@ -183,7 +191,6 @@ impl<'g, 'p> FnGen<'g, 'p> {
             ret_ty,
             region_tactics: Vec::new(),
             reduction: None,
-            declared: HashSet::new(),
         }
     }
 
@@ -265,7 +272,16 @@ impl<'g, 'p> FnGen<'g, 'p> {
             self.names.push(name.clone());
             let needs_flag = moved.contains(&lid) && self.g.p.needs_drop(ty);
             if needs_flag {
-                let f = format!("{}_df", if is_self { "self".to_string() } else if l.param.is_some() { name.trim_start_matches("(*").trim_end_matches(')').to_string() } else { name.clone() });
+                let f = format!(
+                    "{}_df",
+                    if is_self {
+                        "self".to_string()
+                    } else if l.param.is_some() {
+                        name.trim_start_matches("(*").trim_end_matches(')').to_string()
+                    } else {
+                        name.clone()
+                    }
+                );
                 let init = if l.param == Some(ParamMode::Own) || (is_self && self.def.receiver == Some(ParamMode::Own)) { 1 } else { 0 };
                 self.decl(format!("bool {f} = {init};"));
                 self.flags.push(Some(f));
@@ -452,39 +468,37 @@ impl<'g, 'p> FnGen<'g, 'p> {
                     }
                 }
             }
-            StmtKind::Return(v) => {
-                match v {
-                    Some(e) => {
-                        let val = self.owned(e);
-                        let et = self.t(e.ty);
-                        if et == VOID {
-                            self.line(&format!("{val};"));
-                            self.emit_exits(0);
-                            self.line("return;");
-                            return;
-                        }
-                        let wrapped = match self.result_ty {
-                            Some(rt) if et != rt => {
-                                let rc = self.g.cty(rt);
-                                format!("({rc}){{ .u.ok = {val}, .is_err = 0 }}")
-                            }
-                            _ => val,
-                        };
-                        self.line(&format!("vt_ret = {wrapped};"));
+            StmtKind::Return(v) => match v {
+                Some(e) => {
+                    let val = self.owned(e);
+                    let et = self.t(e.ty);
+                    if et == VOID {
+                        self.line(&format!("{val};"));
                         self.emit_exits(0);
-                        self.line("return vt_ret;");
+                        self.line("return;");
+                        return;
                     }
-                    None => {
-                        self.emit_exits(0);
-                        if let Some(rt) = self.result_ty {
+                    let wrapped = match self.result_ty {
+                        Some(rt) if et != rt => {
                             let rc = self.g.cty(rt);
-                            self.line(&format!("return ({rc}){{ .is_err = 0 }};"));
-                        } else {
-                            self.line("return;");
+                            format!("({rc}){{ .u.ok = {val}, .is_err = 0 }}")
                         }
+                        _ => val,
+                    };
+                    self.line(&format!("vt_ret = {wrapped};"));
+                    self.emit_exits(0);
+                    self.line("return vt_ret;");
+                }
+                None => {
+                    self.emit_exits(0);
+                    if let Some(rt) = self.result_ty {
+                        let rc = self.g.cty(rt);
+                        self.line(&format!("return ({rc}){{ .is_err = 0 }};"));
+                    } else {
+                        self.line("return;");
                     }
                 }
-            }
+            },
             StmtKind::Fail(e) => {
                 let v = self.owned(e);
                 let rt = self.result_ty.expect("fail in a function without an error type");
@@ -849,7 +863,11 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 let lo_n = self.g.fresh("lo");
                 let hi_n = self.g.fresh("hi");
                 self.line(&format!("{ct} {lo_n} = {l}, {hi_n} = {h};"));
-                count = if *inclusive { format!("({lo_n} <= {hi_n} ? (size_t)({hi_n} - {lo_n}) + 1 : 0)") } else { format!("({lo_n} < {hi_n} ? (size_t)({hi_n} - {lo_n}) : 0)") };
+                count = if *inclusive {
+                    format!("({lo_n} <= {hi_n} ? (size_t)({hi_n} - {lo_n}) + 1 : 0)")
+                } else {
+                    format!("({lo_n} < {hi_n} ? (size_t)({hi_n} - {lo_n}) : 0)")
+                };
                 base_decl = format!("{ct} lo;");
                 let ct2 = ct.clone();
                 elem_access = Box::new(move |i: &str| format!("({ct2})(c->lo + ({ct2}){i})"));
@@ -905,7 +923,20 @@ impl<'g, 'p> FnGen<'g, 'p> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn par_emit(&mut self, captures: Vec<LocalId>, index: Option<LocalId>, value: LocalId, _by_ref: bool, lbody: &Block, _output: Option<LocalId>, reduction: Option<(LocalId, ReduceOp)>, count: String, base_decl: String, elem: Box<dyn Fn(&str) -> String>, setup: String) {
+    fn par_emit(
+        &mut self,
+        captures: Vec<LocalId>,
+        index: Option<LocalId>,
+        value: LocalId,
+        _by_ref: bool,
+        lbody: &Block,
+        _output: Option<LocalId>,
+        reduction: Option<(LocalId, ReduceOp)>,
+        count: String,
+        base_decl: String,
+        elem: Box<dyn Fn(&str) -> String>,
+        setup: String,
+    ) {
         let id = self.g.fresh("par");
         let ctx_ty = format!("vt_{id}_ctx");
         // Context: captured locals by pointer, the iteration base, partial results.
@@ -976,7 +1007,10 @@ impl<'g, 'p> FnGen<'g, 'p> {
         }
         let FnGen { decls, out, .. } = sub;
         let _ = writeln!(self.g.protos_out, "static void {worker}(void *ctx, size_t lo, size_t hi, size_t worker);");
-        let _ = writeln!(self.g.funcs_out, "static void {worker}(void *ctx, size_t lo, size_t hi, size_t worker) {{\n    {ctx_ty} *c = ({ctx_ty}*)ctx; (void)c; (void)worker;\n{decls}{out}}}\n");
+        let _ = writeln!(
+            self.g.funcs_out,
+            "static void {worker}(void *ctx, size_t lo, size_t hi, size_t worker) {{\n    {ctx_ty} *c = ({ctx_ty}*)ctx; (void)c; (void)worker;\n{decls}{out}}}\n"
+        );
         // The call site.
         self.line(&format!("{ctx_ty} ctx;"));
         self.line(&setup);
@@ -1177,7 +1211,9 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 let hi_n = self.g.fresh("b");
                 let check = if is_str { "vt_check_str_slice" } else { "vt_check_slice" };
                 // `ptr` must be evaluated before `len` (it may assign the temporary that `len` reads).
-                format!("({{ __typeof__(&({ptr})[0]) {ptr_n} = {ptr}; size_t {lo_n} = (size_t)({lo_s}), {hi_n} = {hi_s}; {check}((const uint8_t*){ptr_n}, {lo_n}, {hi_n}, {len}, __FILE__, __LINE__); ({rc}){{ {ptr_n} + {lo_n}, {hi_n} - {lo_n} }}; }})")
+                format!(
+                    "({{ __typeof__(&({ptr})[0]) {ptr_n} = {ptr}; size_t {lo_n} = (size_t)({lo_s}), {hi_n} = {hi_s}; {check}((const uint8_t*){ptr_n}, {lo_n}, {hi_n}, {len}, __FILE__, __LINE__); ({rc}){{ {ptr_n} + {lo_n}, {hi_n} - {lo_n} }}; }})"
+                )
             }
             ExprKind::Deref(b) => {
                 let v = self.expr(b);
@@ -1312,11 +1348,7 @@ impl<'g, 'p> FnGen<'g, 'p> {
                     let v = self.owned(f);
                     parts.push(format!(".f{i} = {v}"));
                 }
-                if parts.is_empty() {
-                    format!("(({ct}){{0}})")
-                } else {
-                    format!("(({ct}){{ {} }})", parts.join(", "))
-                }
+                if parts.is_empty() { format!("(({ct}){{0}})") } else { format!("(({ct}){{ {} }})", parts.join(", ")) }
             }
             ExprKind::Variant { adt, variant, fields, .. } => {
                 let ct = self.g.cty(ty);
@@ -1330,10 +1362,14 @@ impl<'g, 'p> FnGen<'g, 'p> {
                         if fields.is_empty() {
                             format!("(({ct}){{ .tag = {variant} }})")
                         } else {
-                            let parts: Vec<String> = fields.iter().enumerate().map(|(i, f)| {
-                                let v = self.owned(f);
-                                format!(".f{i} = {v}")
-                            }).collect();
+                            let parts: Vec<String> = fields
+                                .iter()
+                                .enumerate()
+                                .map(|(i, f)| {
+                                    let v = self.owned(f);
+                                    format!(".f{i} = {v}")
+                                })
+                                .collect();
                             format!("(({ct}){{ .tag = {variant}, .u.v{variant} = {{ {} }} }})", parts.join(", "))
                         }
                     }
@@ -1342,11 +1378,7 @@ impl<'g, 'p> FnGen<'g, 'p> {
             ExprKind::Array(items) => {
                 let ct = self.g.cty(ty);
                 let parts: Vec<String> = items.iter().map(|x| self.owned(x)).collect();
-                if parts.is_empty() {
-                    format!("(({ct}){{0}})")
-                } else {
-                    format!("(({ct}){{ {{ {} }} }})", parts.join(", "))
-                }
+                if parts.is_empty() { format!("(({ct}){{0}})") } else { format!("(({ct}){{ {{ {} }} }})", parts.join(", ")) }
             }
             ExprKind::ArrayRepeat(x, n) => {
                 let ct = self.g.cty(ty);
@@ -1381,7 +1413,9 @@ impl<'g, 'p> FnGen<'g, 'p> {
                         let rt = self.result_ty.expect("try in a function that cannot fail");
                         let rc = self.g.cty(rt);
                         let ok = if ty == VOID { "(void)0".to_string() } else { format!("{r}.u.ok") };
-                        format!("({{ {xc} {r} = {v}; if ({r}.is_err) {{ vt_ret = ({rc}){{ .u.err = {r}.u.err, .is_err = 1 }}; {cleanup} return vt_ret; }} {ok}; }})")
+                        format!(
+                            "({{ {xc} {r} = {v}; if ({r}.is_err) {{ vt_ret = ({rc}){{ .u.err = {r}.u.err, .is_err = 1 }}; {cleanup} return vt_ret; }} {ok}; }})"
+                        )
                     }
                     TyKind::Optional(_) => {
                         let rc = self.ret_cty.clone();
@@ -1507,7 +1541,11 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 };
                 match (from, to_int) {
                     (Some((fmin, fmax)), Some(t)) if fmin >= t.min() && fmax <= t.max() => format!("(({ct}){v})"),
-                    (_, Some(t)) => format!("(({ct})vt_check_range((__int128)({v}), (__int128){}, (__int128){}, __FILE__, __LINE__))", int128_lit(t.min()), int128_lit(t.max())),
+                    (_, Some(t)) => format!(
+                        "(({ct})vt_check_range((__int128)({v}), (__int128){}, (__int128){}, __FILE__, __LINE__))",
+                        int128_lit(t.min()),
+                        int128_lit(t.max())
+                    ),
                     _ => format!("(({ct}){v})"),
                 }
             }
@@ -1561,7 +1599,9 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 let v = if is_place(&args[0]) { self.borrowed(&args[0]) } else { self.owned(&args[0]) };
                 let o = self.g.fresh("u");
                 match self.g.p.types.kind(at).clone() {
-                    TyKind::Optional(_) => format!("({{ {ac} {o} = {v}; if (!{o}.some) vt_panic_cstr(\"unwrap of `none`\", __FILE__, __LINE__); {o}.value; }})"),
+                    TyKind::Optional(_) => {
+                        format!("({{ {ac} {o} = {v}; if (!{o}.some) vt_panic_cstr(\"unwrap of `none`\", __FILE__, __LINE__); {o}.value; }})")
+                    }
                     _ => format!("({{ {ac} {o} = {v}; if ({o}.is_err) vt_panic_cstr(\"unwrap of an error result\", __FILE__, __LINE__); {o}.u.ok; }})"),
                 }
             }
@@ -1686,11 +1726,7 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 Pass::Ptr => {
                     // Interface receivers on references (`ref[T]` values) are already pointers.
                     let at = self.t(a.ty);
-                    if matches!(self.g.p.types.kind(at), TyKind::Ref(_)) {
-                        self.expr(a)
-                    } else {
-                        self.addr_of(a)
-                    }
+                    if matches!(self.g.p.types.kind(at), TyKind::Ref(_)) { self.expr(a) } else { self.addr_of(a) }
                 }
                 Pass::Value => {
                     if mode == ParamMode::Own {
@@ -1786,7 +1822,10 @@ impl<'g, 'p> FnGen<'g, 'p> {
         let ret = self.g.ret_ctype(&def, &sub);
         let result_off = if ret != "void" { format!("offsetof({args_ty}, result)") } else { "0".into() };
         let tn = self.g.fresh("sa");
-        format!("({{ {args_ty} {tn} = {{ {} }}; vt_task_spawn({thunk}, &{tn}, sizeof({args_ty}), {result_off}); }})", if inits.is_empty() { "0".to_string() } else { inits.join(", ") })
+        format!(
+            "({{ {args_ty} {tn} = {{ {} }}; vt_task_spawn({thunk}, &{tn}, sizeof({args_ty}), {result_off}); }})",
+            if inits.is_empty() { "0".to_string() } else { inits.join(", ") }
+        )
     }
 
     // ----- match -----------------------------------------------------------------
@@ -1842,7 +1881,13 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 TyKind::Int(it) => format!("({path} == {})", int_literal(*v, it)),
                 _ => format!("({path} == {v})"),
             },
-            Pattern::Bool(b) => if *b { format!("({path})") } else { format!("(!{path})") },
+            Pattern::Bool(b) => {
+                if *b {
+                    format!("({path})")
+                } else {
+                    format!("(!{path})")
+                }
+            }
             Pattern::Char(c) => format!("({path} == {c}u)"),
             Pattern::Str(s) => format!("vt_str_eq({path}, (vt_str){{ (const uint8_t*){}, {} }})", c_string(s), s.len()),
             Pattern::Float(f) => format!("({path} == {})", float_literal(*f)),
@@ -1962,8 +2007,20 @@ fn reduce_identity(op: ReduceOp, kind: &TyKind) -> String {
         ReduceOp::Add | ReduceOp::Or | ReduceOp::Xor => "0".into(),
         ReduceOp::Mul => "1".into(),
         ReduceOp::And => "~0".into(),
-        ReduceOp::Min => if is_float { "(1.0/0.0)".into() } else { "INT64_MAX".into() },
-        ReduceOp::Max => if is_float { "(-1.0/0.0)".into() } else { "INT64_MIN".into() },
+        ReduceOp::Min => {
+            if is_float {
+                "(1.0/0.0)".into()
+            } else {
+                "INT64_MAX".into()
+            }
+        }
+        ReduceOp::Max => {
+            if is_float {
+                "(-1.0/0.0)".into()
+            } else {
+                "INT64_MIN".into()
+            }
+        }
     }
 }
 

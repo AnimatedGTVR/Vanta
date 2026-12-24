@@ -28,12 +28,7 @@ impl SourceFile {
                 line_starts.push(i as u32 + 1);
             }
         }
-        SourceFile {
-            path,
-            display,
-            text,
-            line_starts,
-        }
+        SourceFile { path, display, text, line_starts }
     }
 
     /// 1-based line and column (in characters) of a byte offset.
@@ -50,10 +45,7 @@ impl SourceFile {
 
     pub fn line_text(&self, line: usize) -> &str {
         let start = self.line_starts[line - 1] as usize;
-        let end = self
-            .line_starts
-            .get(line)
-            .map_or(self.text.len(), |e| *e as usize);
+        let end = self.line_starts.get(line).map_or(self.text.len(), |e| *e as usize);
         self.text[start..end].trim_end_matches(['\n', '\r'])
     }
 
@@ -130,39 +122,20 @@ impl DiagExt for &mut Diagnostic {
 
 impl Diagnostic {
     pub fn error(code: &'static str, message: impl Into<String>) -> Diagnostic {
-        Diagnostic {
-            severity: Severity::Error,
-            code,
-            message: message.into(),
-            primary: None,
-            secondary: Vec::new(),
-            notes: Vec::new(),
-            help: Vec::new(),
-        }
+        Diagnostic { severity: Severity::Error, code, message: message.into(), primary: None, secondary: Vec::new(), notes: Vec::new(), help: Vec::new() }
     }
 
     pub fn warning(code: &'static str, message: impl Into<String>) -> Diagnostic {
-        Diagnostic {
-            severity: Severity::Warning,
-            ..Diagnostic::error(code, message)
-        }
+        Diagnostic { severity: Severity::Warning, ..Diagnostic::error(code, message) }
     }
 
     pub fn at(mut self, file: FileId, span: Span, text: impl Into<String>) -> Diagnostic {
-        self.primary = Some(Label {
-            file,
-            span,
-            text: text.into(),
-        });
+        self.primary = Some(Label { file, span, text: text.into() });
         self
     }
 
     pub fn also(mut self, file: FileId, span: Span, text: impl Into<String>) -> Diagnostic {
-        self.secondary.push(Label {
-            file,
-            span,
-            text: text.into(),
-        });
+        self.secondary.push(Label { file, span, text: text.into() });
         self
     }
 
@@ -300,7 +273,6 @@ impl Diagnostic {
             ("code", JsonValue::Str(self.code)),
             ("message", JsonValue::Str(&self.message)),
         ];
-        let location;
         let (file, line, col, end_line, end_col);
         if let Some(label) = &self.primary {
             let f = sources.get(label.file);
@@ -318,18 +290,11 @@ impl Diagnostic {
             fields.push(("end_column", JsonValue::Int(end_col)));
             fields.push(("label", JsonValue::Str(&label.text)));
         }
-        let help = format!(
-            "[{}]",
-            self.help.iter().map(|h| json_escape(h)).collect::<Vec<_>>().join(",")
-        );
-        let notes = format!(
-            "[{}]",
-            self.notes.iter().map(|h| json_escape(h)).collect::<Vec<_>>().join(",")
-        );
+        let help = format!("[{}]", self.help.iter().map(|h| json_escape(h)).collect::<Vec<_>>().join(","));
+        let notes = format!("[{}]", self.notes.iter().map(|h| json_escape(h)).collect::<Vec<_>>().join(","));
         fields.push(("help", JsonValue::Raw(&help)));
         fields.push(("notes", JsonValue::Raw(&notes)));
-        location = json_object(&fields);
-        location
+        json_object(&fields)
     }
 }
 
@@ -349,10 +314,7 @@ impl Diagnostics {
     }
 
     pub fn warning_count(&self) -> usize {
-        self.list
-            .iter()
-            .filter(|d| d.severity == Severity::Warning)
-            .count()
+        self.list.iter().filter(|d| d.severity == Severity::Warning).count()
     }
 
     pub fn has_errors(&self) -> bool {
@@ -394,11 +356,5 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
 /// The closest candidate within a small edit distance.
 pub fn suggest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     let limit = (name.len() / 3).clamp(1, 3);
-    candidates
-        .into_iter()
-        .filter(|c| *c != name)
-        .map(|c| (edit_distance(name, c), c))
-        .filter(|(d, _)| *d <= limit)
-        .min_by_key(|(d, _)| *d)
-        .map(|(_, c)| c)
+    candidates.into_iter().filter(|c| *c != name).map(|c| (edit_distance(name, c), c)).filter(|(d, _)| *d <= limit).min_by_key(|(d, _)| *d).map(|(_, c)| c)
 }

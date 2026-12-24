@@ -154,7 +154,9 @@ fn document_file(src: &str, name_hint: &str) -> Option<ModuleDoc> {
         }
         let doc = item.doc.clone().unwrap_or_default();
         let entry = match &item.kind {
-            ItemKind::Func(f) => Entry { kind: "func", name: f.name.name.clone(), signature: func_signature(src, item.span.start, f), doc, members: Vec::new() },
+            ItemKind::Func(f) => {
+                Entry { kind: "func", name: f.name.name.clone(), signature: func_signature(src, item.span.start, f), doc, members: Vec::new() }
+            }
             ItemKind::Type(t) => {
                 let mut members = Vec::new();
                 for m in &t.members {
@@ -172,7 +174,13 @@ fn document_file(src: &str, name_hint: &str) -> Option<ModuleDoc> {
                     };
                     members.push((sig, m.doc.clone().unwrap_or_default()));
                 }
-                Entry { kind: "type", name: t.name.name.clone(), signature: header_before_members(src, item.span, t.members.first().map(|m| m.span)), doc, members }
+                Entry {
+                    kind: "type",
+                    name: t.name.name.clone(),
+                    signature: header_before_members(src, item.span, t.members.first().map(|m| m.span)),
+                    doc,
+                    members,
+                }
             }
             ItemKind::Enum(e) => {
                 let mut members: Vec<(String, String)> = e.variants.iter().map(|v| (slice(src, v.span.start, v.span.end), String::new())).collect();
@@ -188,11 +196,23 @@ fn document_file(src: &str, name_hint: &str) -> Option<ModuleDoc> {
             }
             ItemKind::Interface(i) => {
                 let members = i.methods.iter().map(|f| (func_signature(src, f.span.start, f), String::new())).collect();
-                Entry { kind: "interface", name: i.name.name.clone(), signature: header_before_members(src, item.span, i.methods.first().map(|f| f.span)), doc, members }
+                Entry {
+                    kind: "interface",
+                    name: i.name.name.clone(),
+                    signature: header_before_members(src, item.span, i.methods.first().map(|f| f.span)),
+                    doc,
+                    members,
+                }
             }
-            ItemKind::Alias { name, .. } => Entry { kind: "alias", name: name.name.clone(), signature: slice(src, item.span.start, item.span.end), doc, members: Vec::new() },
-            ItemKind::Const { name, .. } => Entry { kind: "const", name: name.name.clone(), signature: slice(src, item.span.start, item.span.end), doc, members: Vec::new() },
-            ItemKind::Var { name, .. } => Entry { kind: "var", name: name.name.clone(), signature: slice(src, item.span.start, item.span.end), doc, members: Vec::new() },
+            ItemKind::Alias { name, .. } => {
+                Entry { kind: "alias", name: name.name.clone(), signature: slice(src, item.span.start, item.span.end), doc, members: Vec::new() }
+            }
+            ItemKind::Const { name, .. } => {
+                Entry { kind: "const", name: name.name.clone(), signature: slice(src, item.span.start, item.span.end), doc, members: Vec::new() }
+            }
+            ItemKind::Var { name, .. } => {
+                Entry { kind: "var", name: name.name.clone(), signature: slice(src, item.span.start, item.span.end), doc, members: Vec::new() }
+            }
             _ => continue,
         };
         entries.push(entry);
@@ -320,7 +340,11 @@ pub fn command(args: &[String], term: &Term) -> i32 {
     let out = out.unwrap_or(default_out);
     match generate(&src, &out, &title) {
         Ok(n) => {
-            term.status(Tone::Good, "Documented", &format!("{n} module{} in {}", if n == 1 { "" } else { "s" }, crate::pkg::display_path(&out.join("index.html"))));
+            term.status(
+                Tone::Good,
+                "Documented",
+                &format!("{n} module{} in {}", if n == 1 { "" } else { "s" }, crate::pkg::display_path(&out.join("index.html"))),
+            );
             0
         }
         Err(e) => {

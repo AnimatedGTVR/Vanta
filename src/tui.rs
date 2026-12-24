@@ -146,8 +146,10 @@ mod app {
 
     fn draw(f: &mut ratatui::Frame, m: &Manifest, st: &State) {
         let accent = Style::default().fg(Color::Black).bg(Color::Magenta).add_modifier(Modifier::BOLD);
-        let rows = Layout::default().direction(Direction::Vertical).constraints([Constraint::Length(1), Constraint::Min(5), Constraint::Length(1)]).split(f.area());
-        let title = Line::from(vec![Span::styled(" VANTA ", accent), Span::raw(format!("  v{}   {} {}", crate::cli::VERSION, m.package.name, m.package.version))]);
+        let rows =
+            Layout::default().direction(Direction::Vertical).constraints([Constraint::Length(1), Constraint::Min(5), Constraint::Length(1)]).split(f.area());
+        let title =
+            Line::from(vec![Span::styled(" VANTA ", accent), Span::raw(format!("  v{}   {} {}", crate::cli::VERSION, m.package.name, m.package.version))]);
         f.render_widget(Paragraph::new(title), rows[0]);
 
         let cols = Layout::default().direction(Direction::Horizontal).constraints([Constraint::Length(34), Constraint::Min(20)]).split(rows[1]);
@@ -167,7 +169,10 @@ mod app {
         info.push(ListItem::new(""));
         info.push(ListItem::new(Span::styled("Commands", Style::default().add_modifier(Modifier::BOLD))));
         for (k, name, _) in ACTIONS {
-            info.push(ListItem::new(Line::from(vec![Span::styled(format!("  {k} "), Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)), Span::raw(*name)])));
+            info.push(ListItem::new(Line::from(vec![
+                Span::styled(format!("  {k} "), Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)),
+                Span::raw(*name),
+            ])));
         }
         info.push(ListItem::new(Line::from(vec![Span::styled("  q ", Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)), Span::raw("quit")])));
         f.render_widget(List::new(info).block(Block::default().borders(Borders::ALL).title(" Project ")), cols[0]);
@@ -190,11 +195,18 @@ mod app {
                 Line::styled(l.clone(), style)
             })
             .collect();
-        f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).scroll((st.scroll, 0)).block(Block::default().borders(Borders::ALL).title(" Output ")), cols[1]);
+        f.render_widget(
+            Paragraph::new(lines).wrap(Wrap { trim: false }).scroll((st.scroll, 0)).block(Block::default().borders(Borders::ALL).title(" Output ")),
+            cols[1],
+        );
 
         let status = match (&st.running, &st.last) {
             (Some((name, t)), _) => format!(" running vanta {name}… {:.1}s", t.elapsed().as_secs_f64()),
-            (None, Some((name, code, d))) => format!(" vanta {name}: {} in {}   ↑/↓ scroll", if *code == 0 { "ok".to_string() } else { format!("exit {code}") }, crate::term::format_duration(*d)),
+            (None, Some((name, code, d))) => format!(
+                " vanta {name}: {} in {}   ↑/↓ scroll",
+                if *code == 0 { "ok".to_string() } else { format!("exit {code}") },
+                crate::term::format_duration(*d)
+            ),
             _ => " ready   ↑/↓ scroll".into(),
         };
         f.render_widget(Paragraph::new(status).style(Style::default().add_modifier(Modifier::DIM)), rows[2]);

@@ -57,28 +57,16 @@ impl Lockfile {
 
     pub fn parse(text: &str, path: &Path) -> Result<Lockfile, PkgError> {
         let err = |pos: Pos, message: String| {
-            PkgError::Diagnostics(vec![
-                PkgDiagnostic::new(path, pos, message)
-                    .with_help("delete vanta.lock and run `vanta install` to regenerate it"),
-            ])
+            PkgError::Diagnostics(vec![PkgDiagnostic::new(path, pos, message).with_help("delete vanta.lock and run `vanta install` to regenerate it")])
         };
         let doc = toml::parse(text).map_err(|e| err(e.pos, e.message))?;
         match doc.root.get("version") {
             Some(item) if item.as_integer() == Some(1) => {}
             Some(item) => {
-                return Err(err(
-                    item.pos,
-                    format!(
-                        "unsupported lockfile version {}; this vanta writes version 1",
-                        toml::format_value(&item.value)
-                    ),
-                ));
+                return Err(err(item.pos, format!("unsupported lockfile version {}; this vanta writes version 1", toml::format_value(&item.value))));
             }
             None => {
-                return Err(err(
-                    Pos { line: 1, column: 1 },
-                    "the lockfile has no `version`".into(),
-                ));
+                return Err(err(Pos { line: 1, column: 1 }, "the lockfile has no `version`".into()));
             }
         }
         let mut packages: Vec<LockedPackage> = Vec::new();
@@ -87,10 +75,7 @@ impl Lockfile {
             Some(item) => match item.as_array() {
                 Some(a) if a.of_tables => &a.items[..],
                 _ => {
-                    return Err(err(
-                        item.pos,
-                        "`package` must be written as [[package]] tables".into(),
-                    ));
+                    return Err(err(item.pos, "`package` must be written as [[package]] tables".into()));
                 }
             },
         };
@@ -98,10 +83,7 @@ impl Lockfile {
             let Some(t) = item.as_table() else { continue };
             let text_field = |key: &str| -> Result<String, PkgError> {
                 match t.get(key) {
-                    Some(i) => i
-                        .as_str()
-                        .map(String::from)
-                        .ok_or_else(|| err(i.pos, format!("`{key}` must be a string"))),
+                    Some(i) => i.as_str().map(String::from).ok_or_else(|| err(i.pos, format!("`{key}` must be a string"))),
                     None => Err(err(t.pos, format!("[[package]] is missing `{key}`"))),
                 }
             };
@@ -128,13 +110,7 @@ impl Lockfile {
             if packages.iter().any(|p| p.name == name) {
                 return Err(err(t.pos, format!("`{name}` is locked more than once")));
             }
-            packages.push(LockedPackage {
-                name,
-                version,
-                source,
-                checksum,
-                dependencies,
-            });
+            packages.push(LockedPackage { name, version, source, checksum, dependencies });
         }
         packages.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(Lockfile { packages })
@@ -152,10 +128,7 @@ impl Lockfile {
         root.insert("version", Value::Integer(1));
         let mut items = Vec::new();
         for p in &packages {
-            let mut t = Table {
-                kind: TableKind::Header,
-                ..Table::default()
-            };
+            let mut t = Table { kind: TableKind::Header, ..Table::default() };
             t.insert("name", Value::String(p.name.clone()));
             t.insert("version", Value::String(p.version.to_string()));
             t.insert("source", Value::String(p.source.clone()));
@@ -167,30 +140,12 @@ impl Lockfile {
             deps.dedup();
             t.insert(
                 "dependencies",
-                Value::Array(Array {
-                    items: deps
-                        .into_iter()
-                        .map(|d| Item {
-                            value: Value::String(d),
-                            pos: Pos::default(),
-                        })
-                        .collect(),
-                    of_tables: false,
-                }),
+                Value::Array(Array { items: deps.into_iter().map(|d| Item { value: Value::String(d), pos: Pos::default() }).collect(), of_tables: false }),
             );
-            items.push(Item {
-                value: Value::Table(t),
-                pos: Pos::default(),
-            });
+            items.push(Item { value: Value::Table(t), pos: Pos::default() });
         }
         if !items.is_empty() {
-            root.insert(
-                "package",
-                Value::Array(Array {
-                    items,
-                    of_tables: true,
-                }),
-            );
+            root.insert("package", Value::Array(Array { items, of_tables: true }));
         }
         format!("{HEADER}{}", toml::to_string(&root))
     }
@@ -202,8 +157,7 @@ impl Lockfile {
         if fs::read_to_string(path).is_ok_and(|old| old == text) {
             return Ok(false);
         }
-        fs::write(path, text)
-            .map_err(|e| PkgError::io(format!("cannot write `{}`", path.display()), e))?;
+        fs::write(path, text).map_err(|e| PkgError::io(format!("cannot write `{}`", path.display()), e))?;
         Ok(true)
     }
 
@@ -228,13 +182,7 @@ mod tests {
                     checksum: Some(format!("sha256:{}", "0".repeat(64))),
                     dependencies: vec!["alloc".into()],
                 },
-                LockedPackage {
-                    name: "alloc".into(),
-                    version: Version::new(1, 2, 3),
-                    source: "path+../alloc".into(),
-                    checksum: None,
-                    dependencies: vec![],
-                },
+                LockedPackage { name: "alloc".into(), version: Version::new(1, 2, 3), source: "path+../alloc".into(), checksum: None, dependencies: vec![] },
             ],
         };
         let text = lock.to_toml();
@@ -249,22 +197,15 @@ mod tests {
         let parsed = Lockfile::parse(&text, Path::new("vanta.lock")).unwrap();
         assert_eq!(parsed.to_toml(), text);
         assert_eq!(parsed.find("vector").unwrap().dependencies, ["alloc"]);
-        assert_eq!(
-            Lockfile::default().to_toml(),
-            format!("{HEADER}version = 1\n")
-        );
+        assert_eq!(Lockfile::default().to_toml(), format!("{HEADER}version = 1\n"));
     }
 
     #[test]
     fn rejects_bad_lockfiles() {
         assert!(Lockfile::parse("version = 2\n", Path::new("l")).is_err());
         assert!(Lockfile::parse("[[package]]\nname = \"a\"\n", Path::new("l")).is_err());
-        let dup = "version = 1\n[[package]]\nname = \"a\"\nversion = \"1.0.0\"\nsource = \"x\"\n[[package]]\nname = \"a\"\nversion = \"1.0.0\"\nsource = \"x\"\n";
-        assert!(
-            Lockfile::parse(dup, Path::new("l"))
-                .unwrap_err()
-                .to_string()
-                .contains("more than once")
-        );
+        let dup =
+            "version = 1\n[[package]]\nname = \"a\"\nversion = \"1.0.0\"\nsource = \"x\"\n[[package]]\nname = \"a\"\nversion = \"1.0.0\"\nsource = \"x\"\n";
+        assert!(Lockfile::parse(dup, Path::new("l")).unwrap_err().to_string().contains("more than once"));
     }
 }

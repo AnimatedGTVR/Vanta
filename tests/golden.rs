@@ -20,7 +20,8 @@ fn vanta() -> Command {
 
 fn cases(dir: &str) -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compiler").join(dir);
-    let mut v: Vec<PathBuf> = std::fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "va")).collect();
+    let mut v: Vec<PathBuf> =
+        std::fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "va")).collect();
     v.sort();
     assert!(!v.is_empty(), "no cases in {}", root.display());
     v
@@ -71,11 +72,8 @@ fn fail_cases() {
     for case in cases("fail") {
         let out = vanta().args(["check", "--json"]).arg(&case).output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
-        let mut got: Vec<String> = text
-            .lines()
-            .filter(|l| l.contains("\"severity\":\"error\""))
-            .filter_map(|l| l.split("\"code\":\"").nth(1).map(|r| r[..5].to_string()))
-            .collect();
+        let mut got: Vec<String> =
+            text.lines().filter(|l| l.contains("\"severity\":\"error\"")).filter_map(|l| l.split("\"code\":\"").nth(1).map(|r| r[..5].to_string())).collect();
         got.sort();
         got.dedup();
         let mut want: Vec<String> = directives(&case, "//! ");

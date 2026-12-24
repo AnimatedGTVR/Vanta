@@ -364,7 +364,9 @@ impl<'p> Checker<'p> {
         };
         let def = self.p.adts[adt.0 as usize].clone();
         // Component by name: `entity.Transform`.
-        if let Some(ci) = def.components.iter().position(|c| matches!(self.p.types.kind(*c), TyKind::Adt(ca, _) if self.p.adts[ca.0 as usize].name == name.name)) {
+        if let Some(ci) =
+            def.components.iter().position(|c| matches!(self.p.types.kind(*c), TyKind::Adt(ca, _) if self.p.adts[ca.0 as usize].name == name.name))
+        {
             return self.component_expr(b, ci as u32, span);
         }
         match self.find_field(adt, &name.name) {
@@ -402,7 +404,12 @@ impl<'p> Checker<'p> {
             return self.mk(ExprKind::Call { func: getter, gargs, args: vec![b] }, ty, span);
         }
         if def.variants.iter().any(|v| v.name == name.name) {
-            self.err("V0518", name.span, format!("`{}` is a variant; use `{}.{}` on the type or `match` on the value", name.name, def.name, name.name), "variant");
+            self.err(
+                "V0518",
+                name.span,
+                format!("`{}` is a variant; use `{}.{}` on the type or `match` on the value", name.name, def.name, name.name),
+                "variant",
+            );
             return self.error_expr(span);
         }
         let candidates: Vec<String> = def.fields.iter().map(|f| f.name.clone()).chain(def.properties.iter().map(|p| p.name.clone())).collect();
@@ -446,7 +453,9 @@ impl<'p> Checker<'p> {
                         let def = &self.p.adts[a.0 as usize];
                         if def.generics.is_empty() {
                             Some(PathRes::Type(self.p.types.intern(TyKind::Adt(a, Vec::new()))))
-                        } else if let Some(st) = self.f.as_ref().and_then(|f| f.self_ty).filter(|st| matches!(self.p.types.kind(*st), TyKind::Adt(sa, _) if *sa == a)) {
+                        } else if let Some(st) =
+                            self.f.as_ref().and_then(|f| f.self_ty).filter(|st| matches!(self.p.types.kind(*st), TyKind::Adt(sa, _) if *sa == a))
+                        {
                             Some(PathRes::Type(st))
                         } else {
                             // Generic type without arguments: arguments are inferred at construction.
@@ -557,7 +566,8 @@ impl<'p> Checker<'p> {
             TyKind::Str => self.mk(ExprKind::StrIndex(Box::new(b), Box::new(idx)), U8, span),
             TyKind::Ptr(el) => {
                 if self.fsr().unsafe_depth == 0 {
-                    self.err("V0803", span, "indexing a raw pointer requires `unsafe`", "raw pointer").help("pointer indexing is not bounds-checked; wrap it in `unsafe [ ... ]` or use a span");
+                    self.err("V0803", span, "indexing a raw pointer requires `unsafe`", "raw pointer")
+                        .help("pointer indexing is not bounds-checked; wrap it in `unsafe [ ... ]` or use a span");
                 }
                 self.mk(ExprKind::PtrIndex(Box::new(b), Box::new(idx)), el, span)
             }
@@ -624,7 +634,10 @@ impl<'p> Checker<'p> {
                     };
                 }
                 if let E::Float(v) = &inner.kind {
-                    let ty = match expected { Some(t) if self.p.types.is_float(t) => t, _ => FLOAT_LIT };
+                    let ty = match expected {
+                        Some(t) if self.p.types.is_float(t) => t,
+                        _ => FLOAT_LIT,
+                    };
                     return self.mk(ExprKind::Float(-v), ty, span);
                 }
                 let e = self.check_expr(inner, expected);
@@ -653,7 +666,8 @@ impl<'p> Checker<'p> {
             UnOp::BitNot => {
                 let e = self.check_expr(inner, expected);
                 let e = self.default_literal(e);
-                let ok = matches!(self.p.types.kind(e.ty), TyKind::Int(_)) || matches!(self.p.types.kind(e.ty), TyKind::Param(p) if self.param_has(*p, &[self.p.lang.integer]));
+                let ok = matches!(self.p.types.kind(e.ty), TyKind::Int(_))
+                    || matches!(self.p.types.kind(e.ty), TyKind::Param(p) if self.param_has(*p, &[self.p.lang.integer]));
                 if !ok && e.ty != ERROR {
                     let tn = self.ty_name(e.ty);
                     self.err("V0218", span, format!("`~` needs an integer, found `{tn}`"), "not an integer");
@@ -958,7 +972,12 @@ impl<'p> Checker<'p> {
                     return self.error_expr(span);
                 }
                 if items.len() != def.fields.len() {
-                    self.err("V0223", span, format!("`{}` has {} fields, but the literal has {} values", def.name, def.fields.len(), items.len()), "wrong number of values");
+                    self.err(
+                        "V0223",
+                        span,
+                        format!("`{}` has {} fields, but the literal has {} values", def.name, def.fields.len(), items.len()),
+                        "wrong number of values",
+                    );
                     return self.error_expr(span);
                 }
                 let (_, subst) = self.p.adt_subst(target).unwrap();
@@ -991,12 +1010,8 @@ impl<'p> Checker<'p> {
                 Some(t) if !self.p.types.is_literal(t) => self.coerce_owned(v, t, item.span),
                 _ => v,
             };
-            if elem.is_none() || elem.is_some_and(|t| self.p.types.is_literal(t)) {
-                if !self.p.types.is_literal(v.ty) {
-                    elem = Some(v.ty);
-                } else if elem.is_none() {
-                    elem = Some(v.ty);
-                }
+            if (elem.is_none() || elem.is_some_and(|t| self.p.types.is_literal(t))) && (!self.p.types.is_literal(v.ty) || elem.is_none()) {
+                elem = Some(v.ty);
             }
             out.push(v);
         }
@@ -1005,15 +1020,22 @@ impl<'p> Checker<'p> {
             elem = match elem {
                 FLOAT_LIT => F64,
                 INT_LIT => {
-                    if out.iter().all(|e| matches!(e.kind, ExprKind::Int(v) if v >= i32::MIN as i128 && v <= i32::MAX as i128)) { I32 } else { I64 }
+                    if out.iter().all(|e| matches!(e.kind, ExprKind::Int(v) if v >= i32::MIN as i128 && v <= i32::MAX as i128)) {
+                        I32
+                    } else {
+                        I64
+                    }
                 }
                 _ => elem,
             };
         }
-        let out: Vec<Expr> = out.into_iter().map(|e| {
-            let s = e.span;
-            self.coerce(e, elem, s)
-        }).collect();
+        let out: Vec<Expr> = out
+            .into_iter()
+            .map(|e| {
+                let s = e.span;
+                self.coerce(e, elem, s)
+            })
+            .collect();
         if let Some(TyKind::Array(_, Len::Known(n))) = &expected_kind {
             if *n as usize != out.len() {
                 self.err("V0223", span, format!("expected an array of {n} elements, found {}", out.len()), "wrong length");
@@ -1029,7 +1051,8 @@ impl<'p> Checker<'p> {
             return e;
         }
         if self.fsr().regions > 0 {
-            self.err("V0605", span, "`try` cannot leave a region", "inside a region").help("handle the error inside the region with `match`, or compute the fallible value before the region");
+            self.err("V0605", span, "`try` cannot leave a region", "inside a region")
+                .help("handle the error inside the region with `match`, or compute the fallible value before the region");
         }
         if self.fsr().defer_depth > 0 {
             self.err("V0224", span, "`try` cannot be used inside `defer`", "inside defer");

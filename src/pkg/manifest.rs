@@ -81,13 +81,7 @@ pub enum BuildTarget {
 }
 
 impl BuildTarget {
-    pub const NAMES: &'static [&'static str] = &[
-        "native",
-        "x86_64-linux",
-        "x86_64-windows",
-        "aarch64-linux",
-        "freestanding",
-    ];
+    pub const NAMES: &'static [&'static str] = &["native", "x86_64-linux", "x86_64-windows", "aarch64-linux", "freestanding"];
 
     pub fn parse(name: &str) -> Option<BuildTarget> {
         Some(match name {
@@ -239,25 +233,11 @@ pub struct Profile {
 
 impl Profile {
     pub fn debug_defaults() -> Profile {
-        Profile {
-            name: "debug".into(),
-            optimization: OptLevel::O0,
-            debug: true,
-            contracts: true,
-            lto: false,
-            strip: false,
-        }
+        Profile { name: "debug".into(), optimization: OptLevel::O0, debug: true, contracts: true, lto: false, strip: false }
     }
 
     pub fn release_defaults() -> Profile {
-        Profile {
-            name: "release".into(),
-            optimization: OptLevel::O3,
-            debug: false,
-            contracts: false,
-            lto: true,
-            strip: true,
-        }
+        Profile { name: "release".into(), optimization: OptLevel::O3, debug: false, contracts: false, lto: true, strip: true }
     }
 }
 
@@ -280,17 +260,13 @@ impl Manifest {
     pub fn find(start: &Path) -> Result<Manifest, PkgError> {
         match find_manifest_path(start) {
             Some(path) => Manifest::load(&path),
-            None => Err(PkgError::msg(format!(
-                "could not find `{MANIFEST_FILE}` in `{}` or any parent directory",
-                start.display()
-            ))
-            .with_help("create a project with `vanta new <name>` or `vanta init`")),
+            None => Err(PkgError::msg(format!("could not find `{MANIFEST_FILE}` in `{}` or any parent directory", start.display()))
+                .with_help("create a project with `vanta new <name>` or `vanta init`")),
         }
     }
 
     pub fn load(path: &Path) -> Result<Manifest, PkgError> {
-        let text = fs::read_to_string(path)
-            .map_err(|e| PkgError::io(format!("cannot read `{}`", path.display()), e))?;
+        let text = fs::read_to_string(path).map_err(|e| PkgError::io(format!("cannot read `{}`", path.display()), e))?;
         let path = super::canonical(path).unwrap_or_else(|_| path.to_path_buf());
         Manifest::parse(&text, &path)
     }
@@ -303,10 +279,7 @@ impl Manifest {
             d.help = e.help;
             PkgError::Diagnostics(vec![d])
         })?;
-        let mut c = Checker {
-            file: path.to_path_buf(),
-            diags: Vec::new(),
-        };
+        let mut c = Checker { file: path.to_path_buf(), diags: Vec::new() };
         let manifest = c.manifest(&doc.root, path);
         match manifest {
             Some(m) if c.diags.is_empty() => Ok(m),
@@ -317,9 +290,7 @@ impl Manifest {
     pub fn is_lib(&self) -> bool {
         match self.package.kind {
             Some(kind) => kind == PackageKind::Lib,
-            None => {
-                self.dir.join("src/lib.va").is_file() && !self.dir.join("src/main.va").is_file()
-            }
+            None => self.dir.join("src/lib.va").is_file() && !self.dir.join("src/main.va").is_file(),
         }
     }
 
@@ -381,10 +352,7 @@ impl Manifest {
 /// The path of the nearest `vanta.toml` at or above `start`.
 pub fn find_manifest_path(start: &Path) -> Option<PathBuf> {
     let start = super::canonical(start).unwrap_or_else(|_| start.to_path_buf());
-    start
-        .ancestors()
-        .map(|dir| dir.join(MANIFEST_FILE))
-        .find(|p| p.is_file())
+    start.ancestors().map(|dir| dir.join(MANIFEST_FILE)).find(|p| p.is_file())
 }
 
 struct Checker {
@@ -392,44 +360,20 @@ struct Checker {
     diags: Vec<PkgDiagnostic>,
 }
 
-const TOP_LEVEL: &[&str] = &[
-    "package",
-    "build",
-    "dependencies",
-    "dev-dependencies",
-    "profile",
-    "target",
-];
-const PACKAGE_KEYS: &[&str] = &[
-    "name",
-    "version",
-    "description",
-    "license",
-    "authors",
-    "repository",
-    "kind",
-];
+const TOP_LEVEL: &[&str] = &["package", "build", "dependencies", "dev-dependencies", "profile", "target"];
+const PACKAGE_KEYS: &[&str] = &["name", "version", "description", "license", "authors", "repository", "kind"];
 const BUILD_KEYS: &[&str] = &["entry", "output", "target", "cc"];
 const DEPENDENCY_KEYS: &[&str] = &["version", "path", "git", "tag", "branch", "rev", "registry"];
-const PROFILE_KEYS: &[&str] = &[
-    "inherits",
-    "optimization",
-    "debug",
-    "contracts",
-    "lto",
-    "strip",
-];
+const PROFILE_KEYS: &[&str] = &["inherits", "optimization", "debug", "contracts", "lto", "strip"];
 const TARGET_KEYS: &[&str] = &["link", "dependencies"];
 
 impl Checker {
     fn error(&mut self, pos: Pos, message: impl Into<String>) {
-        self.diags
-            .push(PkgDiagnostic::new(&self.file, pos, message));
+        self.diags.push(PkgDiagnostic::new(&self.file, pos, message));
     }
 
     fn error_help(&mut self, pos: Pos, message: impl Into<String>, help: impl Into<String>) {
-        self.diags
-            .push(PkgDiagnostic::new(&self.file, pos, message).with_help(help));
+        self.diags.push(PkgDiagnostic::new(&self.file, pos, message).with_help(help));
     }
 
     fn unknown_keys(&mut self, table: &Table, known: &[&str], context: &str) {
@@ -446,14 +390,7 @@ impl Checker {
             };
             let help = match did_you_mean(&e.key, known) {
                 Some(s) => format!("did you mean `{s}`?"),
-                None => format!(
-                    "expected one of: {}",
-                    known
-                        .iter()
-                        .map(|k| format!("`{k}`"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
+                None => format!("expected one of: {}", known.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ")),
             };
             self.error_help(e.key_pos, what, help);
         }
@@ -464,13 +401,7 @@ impl Checker {
         match &item.value {
             Value::Table(t) => Some(t),
             other => {
-                self.error(
-                    item.pos,
-                    format!(
-                        "`{key}`{context} must be a table, found {}",
-                        other.type_name()
-                    ),
-                );
+                self.error(item.pos, format!("`{key}`{context} must be a table, found {}", other.type_name()));
                 None
             }
         }
@@ -481,14 +412,7 @@ impl Checker {
         match &item.value {
             Value::String(s) => Some((s, item.pos)),
             other => {
-                self.error_help(
-                    item.pos,
-                    format!(
-                        "`{key}`{context} must be a string, found {}",
-                        other.type_name()
-                    ),
-                    "quote the value: \"...\"",
-                );
+                self.error_help(item.pos, format!("`{key}`{context} must be a string, found {}", other.type_name()), "quote the value: \"...\"");
                 None
             }
         }
@@ -499,14 +423,7 @@ impl Checker {
         match item.value {
             Value::Boolean(b) => Some(b),
             ref other => {
-                self.error_help(
-                    item.pos,
-                    format!(
-                        "`{key}`{context} must be a boolean, found {}",
-                        other.type_name()
-                    ),
-                    "use `true` or `false` (without quotes)",
-                );
+                self.error_help(item.pos, format!("`{key}`{context} must be a boolean, found {}", other.type_name()), "use `true` or `false` (without quotes)");
                 None
             }
         }
@@ -519,10 +436,7 @@ impl Checker {
         let Value::Array(array) = &item.value else {
             self.error_help(
                 item.pos,
-                format!(
-                    "`{key}`{context} must be an array of strings, found {}",
-                    item.value.type_name()
-                ),
+                format!("`{key}`{context} must be an array of strings, found {}", item.value.type_name()),
                 format!("write `{key} = [\"...\"]`"),
             );
             return Vec::new();
@@ -531,13 +445,7 @@ impl Checker {
         for element in &array.items {
             match &element.value {
                 Value::String(s) => out.push((s.clone(), element.pos)),
-                other => self.error(
-                    element.pos,
-                    format!(
-                        "`{key}`{context} must contain only strings, found {}",
-                        other.type_name()
-                    ),
-                ),
+                other => self.error(element.pos, format!("`{key}`{context} must contain only strings, found {}", other.type_name())),
             }
         }
         out
@@ -560,12 +468,7 @@ impl Checker {
         };
         let build = match self.table(root, "build", "") {
             Some(t) => self.build(t),
-            None => Build {
-                entry: None,
-                output: "build".into(),
-                target: BuildTarget::Native,
-                cc: None,
-            },
+            None => Build { entry: None, output: "build".into(), target: BuildTarget::Native, cc: None },
         };
         let dependencies = match self.table(root, "dependencies", "") {
             Some(t) => self.dependencies(t, "[dependencies]"),
@@ -585,14 +488,8 @@ impl Checker {
         };
         // A package may appear in only one dependency table.
         let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
-        let mut tables: Vec<(&str, &Vec<Dependency>)> = vec![
-            ("[dependencies]", &dependencies),
-            ("[dev-dependencies]", &dev_dependencies),
-        ];
-        let target_names: Vec<String> = targets
-            .keys()
-            .map(|os| format!("[target.{os}.dependencies]"))
-            .collect();
+        let mut tables: Vec<(&str, &Vec<Dependency>)> = vec![("[dependencies]", &dependencies), ("[dev-dependencies]", &dev_dependencies)];
+        let target_names: Vec<String> = targets.keys().map(|os| format!("[target.{os}.dependencies]")).collect();
         for (name, t) in target_names.iter().zip(targets.values()) {
             tables.push((name, &t.dependencies));
         }
@@ -605,37 +502,16 @@ impl Checker {
             }
         }
         for (pos, name, first, second) in duplicates {
-            self.error_help(
-                pos,
-                format!("`{name}` is listed in both {first} and {second}"),
-                "a package can be declared in only one dependency table",
-            );
+            self.error_help(pos, format!("`{name}` is listed in both {first} and {second}"), "a package can be declared in only one dependency table");
         }
         let package = package?;
-        if let Some(d) = dependencies
-            .iter()
-            .chain(dev_dependencies.iter())
-            .chain(targets.values().flat_map(|t| t.dependencies.iter()))
-            .find(|d| d.name == package.name)
+        if let Some(d) =
+            dependencies.iter().chain(dev_dependencies.iter()).chain(targets.values().flat_map(|t| t.dependencies.iter())).find(|d| d.name == package.name)
         {
-            self.error(
-                d.pos,
-                format!("package `{}` cannot depend on itself", d.name),
-            );
+            self.error(d.pos, format!("package `{}` cannot depend on itself", d.name));
         }
-        let dir = path
-            .parent()
-            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        Some(Manifest {
-            package,
-            build,
-            dependencies,
-            dev_dependencies,
-            targets,
-            profiles,
-            dir,
-            path: path.to_path_buf(),
-        })
+        let dir = path.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        Some(Manifest { package, build, dependencies, dev_dependencies, targets, profiles, dir, path: path.to_path_buf() })
     }
 
     fn package(&mut self, t: &Table) -> Option<Package> {
@@ -645,21 +521,13 @@ impl Checker {
             Some((name, pos)) => match validate_name(name) {
                 Ok(()) => Some(name.to_string()),
                 Err(e) => {
-                    self.error_help(
-                        pos,
-                        format!("invalid package name: {e}"),
-                        "use something like \"my-package\"",
-                    );
+                    self.error_help(pos, format!("invalid package name: {e}"), "use something like \"my-package\"");
                     None
                 }
             },
             None => {
                 if t.get("name").is_none() {
-                    self.error_help(
-                        t.pos,
-                        "[package] is missing `name`",
-                        "add `name = \"my-package\"`",
-                    );
+                    self.error_help(t.pos, "[package] is missing `name`", "add `name = \"my-package\"`");
                 }
                 None
             }
@@ -668,37 +536,21 @@ impl Checker {
             Some((v, pos)) => match Version::parse(v) {
                 Ok(v) => Some(v),
                 Err(e) => {
-                    self.error_help(
-                        pos,
-                        format!("invalid package version: {e}"),
-                        "versions look like \"0.1.0\"",
-                    );
+                    self.error_help(pos, format!("invalid package version: {e}"), "versions look like \"0.1.0\"");
                     None
                 }
             },
             None => {
                 if t.get("version").is_none() {
-                    self.error_help(
-                        t.pos,
-                        "[package] is missing `version`",
-                        "add `version = \"0.1.0\"`",
-                    );
+                    self.error_help(t.pos, "[package] is missing `version`", "add `version = \"0.1.0\"`");
                 }
                 None
             }
         };
-        let description = self
-            .string(t, "description", ctx)
-            .map(|(s, _)| s.to_string());
+        let description = self.string(t, "description", ctx).map(|(s, _)| s.to_string());
         let license = self.string(t, "license", ctx).map(|(s, _)| s.to_string());
-        let repository = self
-            .string(t, "repository", ctx)
-            .map(|(s, _)| s.to_string());
-        let authors = self
-            .string_array(t, "authors", ctx)
-            .into_iter()
-            .map(|(s, _)| s)
-            .collect();
+        let repository = self.string(t, "repository", ctx).map(|(s, _)| s.to_string());
+        let authors = self.string_array(t, "authors", ctx).into_iter().map(|(s, _)| s).collect();
         let kind = match self.string(t, "kind", ctx) {
             Some(("bin", _)) => Some(PackageKind::Bin),
             Some(("lib", _)) => Some(PackageKind::Lib),
@@ -712,15 +564,7 @@ impl Checker {
             }
             None => None,
         };
-        Some(Package {
-            name: name?,
-            version: version?,
-            description,
-            license,
-            authors,
-            repository,
-            kind,
-        })
+        Some(Package { name: name?, version: version?, description, license, authors, repository, kind })
     }
 
     fn build(&mut self, t: &Table) -> Build {
@@ -732,21 +576,13 @@ impl Checker {
                 return None;
             }
             if !e.ends_with(".va") {
-                self.error_help(
-                    pos,
-                    format!("entry `{e}` is not a Vanta source file"),
-                    "Vanta sources end in `.va`",
-                );
+                self.error_help(pos, format!("entry `{e}` is not a Vanta source file"), "Vanta sources end in `.va`");
             }
             Some(e.to_string())
         });
         let output = match self.string(t, "output", ctx) {
             Some((o, pos)) if o.is_empty() || Path::new(o).is_absolute() => {
-                self.error_help(
-                    pos,
-                    "`output` must be a relative directory",
-                    "the default is \"build\"",
-                );
+                self.error_help(pos, "`output` must be a relative directory", "the default is \"build\"");
                 "build".to_string()
             }
             Some((o, _)) => o.to_string(),
@@ -764,12 +600,7 @@ impl Checker {
             None => BuildTarget::Native,
         };
         let cc = self.string(t, "cc", ctx).map(|(s, _)| s.to_string());
-        Build {
-            entry,
-            output,
-            target,
-            cc,
-        }
+        Build { entry, output, target, cc }
     }
 
     fn dependencies(&mut self, t: &Table, context: &str) -> Vec<Dependency> {
@@ -790,41 +621,23 @@ impl Checker {
         match VersionReq::parse(text) {
             Ok(r) => Some(r),
             Err(e) => {
-                self.error_help(
-                    pos,
-                    format!("invalid version requirement: {e}"),
-                    "requirements look like \"0.1.0\", \"^1.2\", \"~1.2.3\" or \">=1.0, <2.0\"",
-                );
+                self.error_help(pos, format!("invalid version requirement: {e}"), "requirements look like \"0.1.0\", \"^1.2\", \"~1.2.3\" or \">=1.0, <2.0\"");
                 None
             }
         }
     }
 
-    fn dependency(
-        &mut self,
-        name: &str,
-        pos: Pos,
-        item: &Item,
-        context: &str,
-    ) -> Option<Dependency> {
+    fn dependency(&mut self, name: &str, pos: Pos, item: &Item, context: &str) -> Option<Dependency> {
         let table = match &item.value {
             Value::String(req) => {
                 let req = self.req(req, item.pos)?;
-                return Some(Dependency {
-                    name: name.to_string(),
-                    req: Some(req),
-                    source: DepSource::Registry("srclib".into()),
-                    pos,
-                });
+                return Some(Dependency { name: name.to_string(), req: Some(req), source: DepSource::Registry("srclib".into()), pos });
             }
             Value::Table(t) => t,
             other => {
                 self.error_help(
                     item.pos,
-                    format!(
-                        "dependency `{name}` must be a version string or a table, found {}",
-                        other.type_name()
-                    ),
+                    format!("dependency `{name}` must be a version string or a table, found {}", other.type_name()),
                     format!("write `{name} = \"0.1.0\"` or `{name} = {{ path = \"../{name}\" }}`"),
                 );
                 return None;
@@ -839,41 +652,20 @@ impl Checker {
         let path = self.string(table, "path", &ctx);
         let git = self.string(table, "git", &ctx);
         let registry = self.string(table, "registry", &ctx);
-        let refs: Vec<(&str, &str, Pos)> = ["tag", "branch", "rev"]
-            .into_iter()
-            .filter_map(|k| self.string(table, k, &ctx).map(|(v, p)| (k, v, p)))
-            .collect();
-        let sources = [path.is_some(), git.is_some(), registry.is_some()]
-            .iter()
-            .filter(|b| **b)
-            .count();
+        let refs: Vec<(&str, &str, Pos)> = ["tag", "branch", "rev"].into_iter().filter_map(|k| self.string(table, k, &ctx).map(|(v, p)| (k, v, p))).collect();
+        let sources = [path.is_some(), git.is_some(), registry.is_some()].iter().filter(|b| **b).count();
         if sources > 1 {
-            self.error_help(
-                pos,
-                format!("dependency `{name}` in {context} names more than one source"),
-                "use exactly one of `path`, `git` or `registry`",
-            );
+            self.error_help(pos, format!("dependency `{name}` in {context} names more than one source"), "use exactly one of `path`, `git` or `registry`");
             return None;
         }
         if git.is_none()
             && let Some((key, _, p)) = refs.first()
         {
-            self.error_help(
-                *p,
-                format!("`{key}` is only valid for git dependencies"),
-                "add `git = \"<url>\"`",
-            );
+            self.error_help(*p, format!("`{key}` is only valid for git dependencies"), "add `git = \"<url>\"`");
             return None;
         }
         if refs.len() > 1 {
-            self.error_help(
-                refs[1].2,
-                format!(
-                    "dependency `{name}` sets both `{}` and `{}`",
-                    refs[0].0, refs[1].0
-                ),
-                "choose one of `tag`, `branch` or `rev`",
-            );
+            self.error_help(refs[1].2, format!("dependency `{name}` sets both `{}` and `{}`", refs[0].0, refs[1].0), "choose one of `tag`, `branch` or `rev`");
             return None;
         }
         let source = if let Some((p, ppos)) = path {
@@ -884,11 +676,7 @@ impl Checker {
             DepSource::Path(PathBuf::from(p))
         } else if let Some((url, upos)) = git {
             if let Err(e) = super::git::validate_url(url) {
-                self.error_help(
-                    upos,
-                    format!("unsupported git URL: {e}"),
-                    super::git::URL_HELP,
-                );
+                self.error_help(upos, format!("unsupported git URL: {e}"), super::git::URL_HELP);
                 return None;
             }
             let reference = match refs.first() {
@@ -905,10 +693,7 @@ impl Checker {
                     }
                 }
             };
-            DepSource::Git {
-                url: url.to_string(),
-                reference,
-            }
+            DepSource::Git { url: url.to_string(), reference }
         } else {
             let registry = match registry {
                 Some((r, rpos)) => {
@@ -930,12 +715,7 @@ impl Checker {
             }
             DepSource::Registry(registry)
         };
-        Some(Dependency {
-            name: name.to_string(),
-            req,
-            source,
-            pos,
-        })
+        Some(Dependency { name: name.to_string(), req, source, pos })
     }
 
     fn profiles(&mut self, t: &Table) -> BTreeMap<String, ProfileSpec> {
@@ -956,11 +736,7 @@ impl Checker {
                     if matches!(name.as_str(), "debug" | "release") {
                         self.error(pos, format!("the built-in profile `{name}` cannot inherit"));
                     } else if !matches!(base, "debug" | "release") {
-                        self.error_help(
-                            pos,
-                            format!("`inherits` must name a built-in profile, not `{base}`"),
-                            "use \"debug\" or \"release\"",
-                        );
+                        self.error_help(pos, format!("`inherits` must name a built-in profile, not `{base}`"), "use \"debug\" or \"release\"");
                     }
                     Some(base.to_string())
                 }
@@ -1004,11 +780,7 @@ impl Checker {
                     Some(s) => format!("did you mean `{s}`?"),
                     None => format!("supported: {}", TARGET_OSES.join(", ")),
                 };
-                self.error_help(
-                    e.key_pos,
-                    format!("unknown target operating system `{os}`"),
-                    help,
-                );
+                self.error_help(e.key_pos, format!("unknown target operating system `{os}`"), help);
                 continue;
             }
             let Some(table) = self.table(t, os, " in [target]") else {
@@ -1018,15 +790,8 @@ impl Checker {
             self.unknown_keys(table, TARGET_KEYS, &format!("[target.{os}]"));
             let mut link = Vec::new();
             for (lib, pos) in self.string_array(table, "link", &ctx) {
-                if lib.is_empty()
-                    || lib.starts_with('-')
-                    || lib.contains(|c: char| c.is_whitespace() || c == '/' || c == '\\')
-                {
-                    self.error_help(
-                        pos,
-                        format!("invalid native library name `{lib}`"),
-                        "write the bare library name, such as \"pthread\" or \"kernel32\"",
-                    );
+                if lib.is_empty() || lib.starts_with('-') || lib.contains(|c: char| c.is_whitespace() || c == '/' || c == '\\') {
+                    self.error_help(pos, format!("invalid native library name `{lib}`"), "write the bare library name, such as \"pthread\" or \"kernel32\"");
                 } else {
                     link.push(lib);
                 }
@@ -1043,11 +808,7 @@ impl Checker {
 
 /// The minimal manifest written by `vanta new` and `vanta init`.
 pub fn template(name: &str, lib: bool) -> String {
-    let (description, entry) = if lib {
-        ("A Vanta library", "src/lib.va")
-    } else {
-        ("A Vanta application", "src/main.va")
-    };
+    let (description, entry) = if lib { ("A Vanta library", "src/lib.va") } else { ("A Vanta application", "src/main.va") };
     format!(
         "[package]\nname = {}\nversion = \"0.1.0\"\ndescription = \"{description}\"\n\n[build]\nentry = \"{entry}\"\n\n[dependencies]\n",
         toml::format_string(name)
@@ -1113,23 +874,11 @@ epoll = { path = "../epoll" }
         assert_eq!(m.entry_path(), PathBuf::from("/project/src/app.va"));
         assert_eq!(m.build.target, BuildTarget::X86_64Linux);
         assert_eq!(m.dependencies.len(), 4);
-        assert_eq!(
-            m.dependencies[0].source,
-            DepSource::Registry("srclib".into())
-        );
-        assert_eq!(
-            m.dependencies[0].req.as_ref().unwrap().to_string(),
-            "^0.1.0"
-        );
+        assert_eq!(m.dependencies[0].source, DepSource::Registry("srclib".into()));
+        assert_eq!(m.dependencies[0].req.as_ref().unwrap().to_string(), "^0.1.0");
         assert_eq!(m.dependencies[1].source, DepSource::Registry("corp".into()));
         assert_eq!(m.dependencies[2].source, DepSource::Path("../local".into()));
-        assert_eq!(
-            m.dependencies[3].source,
-            DepSource::Git {
-                url: "https://example.com/x/remote".into(),
-                reference: GitRef::Tag("v1.0.0".into())
-            }
-        );
+        assert_eq!(m.dependencies[3].source, DepSource::Git { url: "https://example.com/x/remote".into(), reference: GitRef::Tag("v1.0.0".into()) });
         assert_eq!(m.dev_dependencies.len(), 1);
         assert_eq!(m.link_libraries("linux"), ["pthread".to_string()]);
         assert_eq!(m.dependencies_for("linux").len(), 5);
@@ -1156,105 +905,40 @@ epoll = { path = "../epoll" }
         assert_eq!(d[0].message, "unknown table `[dependecies]`");
         assert_eq!(d[0].help.as_deref(), Some("did you mean `dependencies`?"));
 
-        let d = errors(
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { path = \"../a\", verion = \"1\" }\n",
-        );
+        let d = errors("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { path = \"../a\", verion = \"1\" }\n");
         assert_eq!(d[0].message, "unknown key `verion` in dependency `a`");
         assert_eq!((d[0].line, d[0].column), (5, 22));
 
         let d = errors("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[target.linuz]\n");
         assert_eq!(d[0].help.as_deref(), Some("did you mean `linux`?"));
 
-        let d = errors(
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[build]\ntarget = \"x86_64-linx\"\n",
-        );
+        let d = errors("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[build]\ntarget = \"x86_64-linx\"\n");
         assert_eq!(d[0].help.as_deref(), Some("did you mean \"x86_64-linux\"?"));
     }
 
     #[test]
     fn type_and_value_errors() {
         let cases: &[(&str, &str, (usize, usize))] = &[
-            (
-                "[package]\nname = 5\nversion = \"0.1.0\"\n",
-                "`name` in [package] must be a string, found an integer",
-                (2, 8),
-            ),
-            (
-                "[package]\nname = \"Bad\"\nversion = \"0.1.0\"\n",
-                "invalid package name",
-                (2, 8),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"1.0\"\n",
-                "invalid package version",
-                (3, 11),
-            ),
+            ("[package]\nname = 5\nversion = \"0.1.0\"\n", "`name` in [package] must be a string, found an integer", (2, 8)),
+            ("[package]\nname = \"Bad\"\nversion = \"0.1.0\"\n", "invalid package name", (2, 8)),
+            ("[package]\nname = \"x\"\nversion = \"1.0\"\n", "invalid package version", (3, 11)),
             ("name = \"x\"\n", "unknown key `name`", (1, 1)),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { tag = \"v1\" }\n",
-                "`tag` is only valid for git dependencies",
-                (5, 13),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { registry = \"corp\" }\n",
-                "needs a `version`",
-                (5, 1),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { path = \"a\", git = \"https://x/y\" }\n",
-                "more than one source",
-                (5, 1),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { git = \"ext::sh -c evil\" }\n",
-                "unsupported git URL",
-                (5, 13),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = \"^x\"\n",
-                "invalid version requirement",
-                (5, 5),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[profile.release]\noptimization = 4\n",
-                "`optimization` must be",
-                (5, 16),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[profile.release]\ndebug = \"yes\"\n",
-                "must be a boolean",
-                (5, 9),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\nx = { path = \"../x\" }\n",
-                "cannot depend on itself",
-                (5, 1),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = \"1\"\n[dev-dependencies]\na = \"1\"\n",
-                "listed in both",
-                (7, 1),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[target.linux]\nlink = [\"-lfoo\"]\n",
-                "invalid native library",
-                (5, 9),
-            ),
-            (
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[package]\n",
-                "defined more than once",
-                (4, 1),
-            ),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { tag = \"v1\" }\n", "`tag` is only valid for git dependencies", (5, 13)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { registry = \"corp\" }\n", "needs a `version`", (5, 1)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { path = \"a\", git = \"https://x/y\" }\n", "more than one source", (5, 1)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = { git = \"ext::sh -c evil\" }\n", "unsupported git URL", (5, 13)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = \"^x\"\n", "invalid version requirement", (5, 5)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[profile.release]\noptimization = 4\n", "`optimization` must be", (5, 16)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[profile.release]\ndebug = \"yes\"\n", "must be a boolean", (5, 9)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\nx = { path = \"../x\" }\n", "cannot depend on itself", (5, 1)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\na = \"1\"\n[dev-dependencies]\na = \"1\"\n", "listed in both", (7, 1)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[target.linux]\nlink = [\"-lfoo\"]\n", "invalid native library", (5, 9)),
+            ("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[package]\n", "defined more than once", (4, 1)),
         ];
         for (text, message, (line, column)) in cases {
             let d = errors(text);
             assert!(d[0].message.contains(message), "{text}: {:?}", d[0]);
-            assert_eq!(
-                (d[0].line, d[0].column),
-                (*line, *column),
-                "{text}: {:?}",
-                d[0]
-            );
+            assert_eq!((d[0].line, d[0].column), (*line, *column), "{text}: {:?}", d[0]);
         }
     }
 
@@ -1270,10 +954,7 @@ epoll = { path = "../epoll" }
     #[test]
     fn rendering() {
         let d = errors("[package]\nname = \"x\"\nverison = \"0.1.0\"\n");
-        let text = d[0].render_with_source(
-            &crate::term::Term::plain(),
-            Some("[package]\nname = \"x\"\nverison = \"0.1.0\"\n"),
-        );
+        let text = d[0].render_with_source(&crate::term::Term::plain(), Some("[package]\nname = \"x\"\nverison = \"0.1.0\"\n"));
         assert_eq!(
             text,
             "error: unknown key `verison` in [package]\n --> /project/vanta.toml:3:1\n  |\n3 | verison = \"0.1.0\"\n  | ^^^^^^^\n  = help: did you mean `version`?\n"

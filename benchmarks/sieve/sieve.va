@@ -1,18 +1,19 @@
 use std.io
+use std.memory
 
 const N: usize = 20000000
 
-var composite: bool[20000000]
-
 func main() -> i32 [
+    composite = memory.Buffer[bool].filled(N, false)
+    flags = composite.as_mut_span()
     count = 0
     i: usize = 2
     while (i < N) [
-        when (!composite[i]) [
+        when (!flags[i]) [
             count += 1
             j = i * i
             while (j < N) [
-                composite[j] = true
+                flags[j] = true
                 j += i
             ]
         ]

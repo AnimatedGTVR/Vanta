@@ -5,7 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn vanta(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_vanta")).args(args).current_dir(dir).env("NO_COLOR", "1").env("VANTA_HOME", dir.join(".vanta-home")).env_remove("CI").output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_vanta"))
+        .args(args)
+        .current_dir(dir)
+        .env("NO_COLOR", "1")
+        .env("VANTA_HOME", dir.join(".vanta-home"))
+        .env_remove("CI")
+        .output()
+        .unwrap()
 }
 
 fn text(o: &Output) -> String {
@@ -120,7 +127,11 @@ fn failing_test_is_reported() {
     let d = temp("failing");
     assert!(vanta(&d, &["new", "t"]).status.success());
     let p = d.join("t");
-    std::fs::write(p.join("tests/main_test.va"), "module t_test\n\ntest \"good\" [\n    assert 1 == 1\n]\n\ntest \"bad\" [\n    assert 1 == 2, \"one is not two\"\n]\n").unwrap();
+    std::fs::write(
+        p.join("tests/main_test.va"),
+        "module t_test\n\ntest \"good\" [\n    assert 1 == 1\n]\n\ntest \"bad\" [\n    assert 1 == 2, \"one is not two\"\n]\n",
+    )
+    .unwrap();
     let o = vanta(&p, &["test"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     let t = text(&o);

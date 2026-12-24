@@ -10,8 +10,8 @@ use crate::syntax::token::Span;
 use std::collections::{HashMap, HashSet};
 
 pub const BUILTIN_TYPES: &[&str] = &[
-    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char", "str",
-    "void", "span", "ptr", "ref", "dyn", "task", "never",
+    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char", "str", "void", "span", "ptr", "ref", "dyn", "task",
+    "never",
 ];
 
 /// Names in scope while resolving a type expression.
@@ -125,7 +125,13 @@ impl<'p> Collector<'p> {
                 }
             }
             _ => {
-                self.error("V0401", file, e.span, "unsupported compile-time condition", "use `target.os`, `target.arch`, `build.debug`, `build.freestanding` or `build.test` with `==`, `&&`, `||`, `!`");
+                self.error(
+                    "V0401",
+                    file,
+                    e.span,
+                    "unsupported compile-time condition",
+                    "use `target.os`, `target.arch`, `build.debug`, `build.freestanding` or `build.test` with `==`, `&&`, `||`, `!`",
+                );
                 None
             }
         }
@@ -155,7 +161,13 @@ impl<'p> Collector<'p> {
         if let E::Str(s) = &e.kind {
             return Some(s.clone());
         }
-        self.error("V0401", file, e.span, "unknown compile-time value", "available: target.os, target.arch, build.debug, build.release, build.freestanding, build.hosted, build.test, build.contracts");
+        self.error(
+            "V0401",
+            file,
+            e.span,
+            "unknown compile-time value",
+            "available: target.os, target.arch, build.debug, build.release, build.freestanding, build.hosted, build.test, build.contracts",
+        );
         None
     }
 
@@ -257,7 +269,9 @@ impl<'p> Collector<'p> {
                 def.ast = Some(aref);
                 def.test_name = Some(name.clone());
                 let id = self.push_func(def);
-                if Some(m) == self.p.entry_module || self.p.modules[m.0 as usize].package == self.p.modules[self.p.entry_module.map_or(0, |e| e.0 as usize)].package {
+                if Some(m) == self.p.entry_module
+                    || self.p.modules[m.0 as usize].package == self.p.modules[self.p.entry_module.map_or(0, |e| e.0 as usize)].package
+                {
                     self.p.tests.push(id);
                 }
             }
@@ -325,7 +339,14 @@ impl<'p> Collector<'p> {
                 let mut methods = Vec::new();
                 let defaults: Vec<bool> = i.methods.iter().map(|f| f.body.is_some()).collect();
                 for (mi, f) in i.methods.iter().enumerate() {
-                    let mut def = self.blank_func(&f.name.name, format!("{}.{}", i.name.name, f.name.name), m, file, f.span, if f.flags.is_static { FuncKind::Static } else { FuncKind::InterfaceMethod });
+                    let mut def = self.blank_func(
+                        &f.name.name,
+                        format!("{}.{}", i.name.name, f.name.name),
+                        m,
+                        file,
+                        f.span,
+                        if f.flags.is_static { FuncKind::Static } else { FuncKind::InterfaceMethod },
+                    );
                     def.iface = Some(id);
                     def.public = true;
                     def.generics = self.declare_generics(&f.generics);
@@ -351,7 +372,14 @@ impl<'p> Collector<'p> {
                 let id = ImplId(self.p.impls.len() as u32);
                 let mut methods = HashMap::new();
                 for (mi, f) in imp.methods.iter().enumerate() {
-                    let mut def = self.blank_func(&f.name.name, format!("impl.{}", f.name.name), m, file, f.span, if f.flags.is_static { FuncKind::Static } else { FuncKind::Method });
+                    let mut def = self.blank_func(
+                        &f.name.name,
+                        format!("impl.{}", f.name.name),
+                        m,
+                        file,
+                        f.span,
+                        if f.flags.is_static { FuncKind::Static } else { FuncKind::Method },
+                    );
                     def.public = true;
                     def.generics = self.declare_generics(&f.generics);
                     def.impl_of = Some(id);
@@ -438,14 +466,16 @@ impl<'p> Collector<'p> {
                     let mut getter = None;
                     let mut setter = None;
                     if get.is_some() {
-                        let mut def = self.blank_func(&format!("get_{}", name.name), format!("{type_name}.{}", name.name), m, file, member.span, FuncKind::Getter);
+                        let mut def =
+                            self.blank_func(&format!("get_{}", name.name), format!("{type_name}.{}", name.name), m, file, member.span, FuncKind::Getter);
                         def.owner = Some(adt);
                         def.public = public;
                         def.ast = Some(AstRef { sub: Some(0), ..mref });
                         getter = Some(self.push_func(def));
                     }
                     if set.is_some() {
-                        let mut def = self.blank_func(&format!("set_{}", name.name), format!("{type_name}.{}", name.name), m, file, member.span, FuncKind::Setter);
+                        let mut def =
+                            self.blank_func(&format!("set_{}", name.name), format!("{type_name}.{}", name.name), m, file, member.span, FuncKind::Setter);
                         def.owner = Some(adt);
                         def.public = public;
                         def.receiver = Some(ParamMode::Mut);
@@ -473,7 +503,8 @@ impl<'p> Collector<'p> {
                     let imports = &mut self.p.modules[m.0 as usize].imports;
                     if let Some(prev) = imports.insert(bind.name.clone(), Symbol::Module(target)) {
                         if prev != Symbol::Module(target) {
-                            self.error("V0505", files[fi], bind.span, format!("`{}` is already imported", bind.name), "name already used").help("import it under another name with `as`");
+                            self.error("V0505", files[fi], bind.span, format!("`{}` is already imported", bind.name), "name already used")
+                                .help("import it under another name with `as`");
                         }
                     }
                 } else {
@@ -482,7 +513,13 @@ impl<'p> Collector<'p> {
                         match item {
                             Some((symbol, vis)) => {
                                 if !self.visible(vis, target, m) {
-                                    self.error("V0506", files[fi], name.span, format!("`{}` is private to module `{}`", name.name, self.p.modules[target.0 as usize].name), "not visible here");
+                                    self.error(
+                                        "V0506",
+                                        files[fi],
+                                        name.span,
+                                        format!("`{}` is private to module `{}`", name.name, self.p.modules[target.0 as usize].name),
+                                        "not visible here",
+                                    );
                                 }
                                 self.p.modules[m.0 as usize].imports.insert(name.name.clone(), symbol);
                             }
@@ -504,12 +541,7 @@ impl<'p> Collector<'p> {
 
     fn find_module(&self, path: &str, package: &str) -> Option<ModuleId> {
         let local = format!("{package}::{path}");
-        self.p
-            .modules
-            .iter()
-            .position(|m| m.name == local)
-            .or_else(|| self.p.modules.iter().position(|m| m.name == path))
-            .map(|i| ModuleId(i as u32))
+        self.p.modules.iter().position(|m| m.name == local).or_else(|| self.p.modules.iter().position(|m| m.name == path)).map(|i| ModuleId(i as u32))
     }
 
     /// Whether an item with visibility `vis` declared in `owner` is visible from `from`.
@@ -605,7 +637,8 @@ impl<'p> Collector<'p> {
             TypeExprKind::Optional(inner) => {
                 let inner = self.resolve_type(inner, scope);
                 if matches!(self.p.types.kind(inner), TyKind::Optional(_)) {
-                    self.error("V0201", scope.file, t.span, "nested optional types are not allowed", "`T??`").help("use a single `T?`, or an enum to distinguish the cases");
+                    self.error("V0201", scope.file, t.span, "nested optional types are not allowed", "`T??`")
+                        .help("use a single `T?`, or an enum to distinguish the cases");
                 }
                 self.p.types.optional(inner)
             }
@@ -656,7 +689,8 @@ impl<'p> Collector<'p> {
                         return scope.self_ty.unwrap();
                     }
                     let an = self.p.adts[a.0 as usize].name.clone();
-                    self.error("V0202", file, span, format!("`{an}` needs {} generic argument(s)", generics.len()), "missing generic arguments").help(format!("write `{an}[...]`"));
+                    self.error("V0202", file, span, format!("`{an}` needs {} generic argument(s)", generics.len()), "missing generic arguments")
+                        .help(format!("write `{an}[...]`"));
                     return ERROR;
                 };
                 match self.generic_args(&generics, args, scope, span) {
@@ -688,7 +722,8 @@ impl<'p> Collector<'p> {
             }
             Some(Symbol::Iface(i)) => {
                 let n = self.p.ifaces[i.0 as usize].name.clone();
-                self.error("V0509", file, span, format!("`{n}` is an interface, not a type"), "expected a type").help(format!("use a generic parameter `T: {n}` for static dispatch, or `dyn[{n}]` for dynamic dispatch"));
+                self.error("V0509", file, span, format!("`{n}` is an interface, not a type"), "expected a type")
+                    .help(format!("use a generic parameter `T: {n}` for static dispatch, or `dyn[{n}]` for dynamic dispatch"));
                 ERROR
             }
             Some(_) => {
@@ -752,7 +787,9 @@ impl<'p> Collector<'p> {
         }
         if name == "dyn" {
             let iface = match &args[0] {
-                TypeArg::Type(ast::TypeExpr { kind: TypeExprKind::Path { path, .. }, .. }) => scope.module.and_then(|m| self.lookup_path_symbol(m, path, scope.file)),
+                TypeArg::Type(ast::TypeExpr { kind: TypeExprKind::Path { path, .. }, .. }) => {
+                    scope.module.and_then(|m| self.lookup_path_symbol(m, path, scope.file))
+                }
                 _ => None,
             };
             return Some(match iface {
@@ -822,7 +859,13 @@ impl<'p> Collector<'p> {
 
     fn generic_args(&mut self, generics: &[ParamId], args: &[TypeArg], scope: &TypeScope, span: Span) -> Option<Vec<GArg>> {
         if generics.len() != args.len() {
-            self.error("V0202", scope.file, span, format!("expected {} generic argument(s), found {}", generics.len(), args.len()), "wrong number of generic arguments");
+            self.error(
+                "V0202",
+                scope.file,
+                span,
+                format!("expected {} generic argument(s), found {}", generics.len(), args.len()),
+                "wrong number of generic arguments",
+            );
             return None;
         }
         let mut out = Vec::new();
@@ -1104,7 +1147,13 @@ impl<'p> Collector<'p> {
                 };
                 let markers = [self.p.lang.eq, self.p.lang.ord, self.p.lang.numeric, self.p.lang.integer, self.p.lang.float, self.p.lang.copy];
                 if markers.contains(&Some(iface)) {
-                    self.error("V0513", file, imp.interface.span, format!("`{}` is implemented by the compiler", self.p.ifaces[iface.0 as usize].name), "cannot be implemented manually");
+                    self.error(
+                        "V0513",
+                        file,
+                        imp.interface.span,
+                        format!("`{}` is implemented by the compiler", self.p.ifaces[iface.0 as usize].name),
+                        "cannot be implemented manually",
+                    );
                 }
                 self.p.impls[impl_index].iface = iface;
                 self.p.impls[impl_index].iface_args = iface_args;
@@ -1199,7 +1248,8 @@ impl<'p> Collector<'p> {
             self.error("V0103", file, span, "`self` is only allowed in methods", "not a method");
         }
         if f.flags.is_extern && f.body.is_some() {
-            self.error("V0801", file, f.span, "an `extern` function cannot have a body", "declared here").help("use `export` to define a function callable from C");
+            self.error("V0801", file, f.span, "an `extern` function cannot have a body", "declared here")
+                .help("use `export` to define a function callable from C");
         }
         if f.flags.is_extern && !generics.is_empty() {
             self.error("V0801", file, f.span, "an `extern` function cannot be generic", "generic extern");
@@ -1213,9 +1263,10 @@ impl<'p> Collector<'p> {
         let generics = self.p.adts[id.0 as usize].generics.clone();
         let mut scope = base.clone();
         self.bind_generics(&generics, &t.generics, &mut scope);
-        let args = generics.iter().map(|g| {
-            if self.p.params[g.0 as usize].const_ty.is_some() { GArg::ConstParam(*g) } else { GArg::Ty(self.p.types.intern(TyKind::Param(*g))) }
-        }).collect();
+        let args = generics
+            .iter()
+            .map(|g| if self.p.params[g.0 as usize].const_ty.is_some() { GArg::ConstParam(*g) } else { GArg::Ty(self.p.types.intern(TyKind::Param(*g))) })
+            .collect();
         let self_ty = self.p.types.intern(TyKind::Adt(id, args));
         scope.self_ty = Some(self_ty);
         let file = scope.file;
@@ -1432,7 +1483,16 @@ impl<'p> Collector<'p> {
             }
             let allowed = match site {
                 TacticSite::Function => matches!(kind, TacticKind::Inline | TacticKind::NoInline | TacticKind::Hot | TacticKind::Cold),
-                TacticSite::Region => matches!(kind, TacticKind::Simd | TacticKind::Parallel | TacticKind::Reduce | TacticKind::Unroll(_) | TacticKind::Hot | TacticKind::Cold | TacticKind::Fuse),
+                TacticSite::Region => matches!(
+                    kind,
+                    TacticKind::Simd
+                        | TacticKind::Parallel
+                        | TacticKind::Reduce
+                        | TacticKind::Unroll(_)
+                        | TacticKind::Hot
+                        | TacticKind::Cold
+                        | TacticKind::Fuse
+                ),
                 TacticSite::Loop => matches!(kind, TacticKind::Simd | TacticKind::Unroll(_) | TacticKind::Parallel),
             };
             if !allowed {
@@ -1527,12 +1587,24 @@ impl<'p> Collector<'p> {
                         let want_mut = want.receiver == Some(ParamMode::Mut);
                         let have_mut = have.receiver == Some(ParamMode::Mut);
                         if have_mut && !want_mut {
-                            self.error("V0208", have.file, have.span, format!("`{name}` mutates `self`, but the interface declares a read-only receiver"), "receiver mismatch")
-                                .help(format!("declare it as `func {name}(mut self, ...)` in interface `{}`", iface.name));
+                            self.error(
+                                "V0208",
+                                have.file,
+                                have.span,
+                                format!("`{name}` mutates `self`, but the interface declares a read-only receiver"),
+                                "receiver mismatch",
+                            )
+                            .help(format!("declare it as `func {name}(mut self, ...)` in interface `{}`", iface.name));
                         }
                         if !ok {
-                            self.error("V0208", have.file, have.span, format!("method `{name}` does not match its declaration in `{}`", iface.name), "signature mismatch")
-                                .also(want.file, want.span, "declared here");
+                            self.error(
+                                "V0208",
+                                have.file,
+                                have.span,
+                                format!("method `{name}` does not match its declaration in `{}`", iface.name),
+                                "signature mismatch",
+                            )
+                            .also(want.file, want.span, "declared here");
                         }
                     }
                     None if has_default => {}
@@ -1812,9 +1884,11 @@ pub fn match_type(types: &Types, pattern: TyId, ty: TyId, vars: &[ParamId], subs
             };
             len_ok && match_type(types, *a, *b, vars, subst)
         }
-        (TyKind::Span(a), TyKind::Span(b)) | (TyKind::Ptr(a), TyKind::Ptr(b)) | (TyKind::Ref(a), TyKind::Ref(b)) | (TyKind::Optional(a), TyKind::Optional(b)) | (TyKind::Task(a), TyKind::Task(b)) => {
-            match_type(types, *a, *b, vars, subst)
-        }
+        (TyKind::Span(a), TyKind::Span(b))
+        | (TyKind::Ptr(a), TyKind::Ptr(b))
+        | (TyKind::Ref(a), TyKind::Ref(b))
+        | (TyKind::Optional(a), TyKind::Optional(b))
+        | (TyKind::Task(a), TyKind::Task(b)) => match_type(types, *a, *b, vars, subst),
         (TyKind::Result(a1, e1), TyKind::Result(a2, e2)) => match_type(types, *a1, *a2, vars, subst) && match_type(types, *e1, *e2, vars, subst),
         (TyKind::Adt(a, xs), TyKind::Adt(b, ys)) if a == b && xs.len() == ys.len() => {
             let (xs, ys) = (xs.clone(), ys.clone());

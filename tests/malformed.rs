@@ -38,7 +38,49 @@ fn corpus() -> Vec<Vec<u8>> {
     out
 }
 
-const NOISE: &[&[u8]] = &[b"[", b"]", b"(", b")", b"\"", b"'", b"\n", b"->", b"!", b"?", b"..", b"func ", b"match ", b"region r [", b"by [", b"{", b"\\", b"0x", b"1e999", b"\xff", b"\xe2\x82", b"//", b"/*", b"$", b"each ", b"when (", b"yield ", b"spawn ", b"claim mut ", b"compile [", b":", b"=", b",", b"own ", b"mut ", b"unsafe [", b"ptr[", b"dyn[", b"T[", b"[[[[[[[[", b"]]]]"];
+const NOISE: &[&[u8]] = &[
+    b"[",
+    b"]",
+    b"(",
+    b")",
+    b"\"",
+    b"'",
+    b"\n",
+    b"->",
+    b"!",
+    b"?",
+    b"..",
+    b"func ",
+    b"match ",
+    b"region r [",
+    b"by [",
+    b"{",
+    b"\\",
+    b"0x",
+    b"1e999",
+    b"\xff",
+    b"\xe2\x82",
+    b"//",
+    b"/*",
+    b"$",
+    b"each ",
+    b"when (",
+    b"yield ",
+    b"spawn ",
+    b"claim mut ",
+    b"compile [",
+    b":",
+    b"=",
+    b",",
+    b"own ",
+    b"mut ",
+    b"unsafe [",
+    b"ptr[",
+    b"dyn[",
+    b"T[",
+    b"[[[[[[[[",
+    b"]]]]",
+];
 
 fn mutate(rng: &mut Rng, corpus: &[Vec<u8>]) -> Vec<u8> {
     let mut s = corpus[rng.below(corpus.len())].clone();
@@ -142,7 +184,17 @@ fn checker_body() {
         let input = mutate(&mut rng, &corpus);
         let file = dir.join("case.va");
         std::fs::write(&file, &input).unwrap();
-        let req = Request { path: file.clone(), profile: Profile::debug_defaults(), target: BuildTarget::Native, kind: Kind::Executable, offline: true, locked: false, cc: None, emit_c: false, check_only: true };
+        let req = Request {
+            path: file.clone(),
+            profile: Profile::debug_defaults(),
+            target: BuildTarget::Native,
+            kind: Kind::Executable,
+            offline: true,
+            locked: false,
+            cc: None,
+            emit_c: false,
+            check_only: true,
+        };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _ = build::build(&req, &term);
         }));

@@ -196,7 +196,11 @@ impl<'p> Gen<'p> {
                 out.push_str("    { 0, 0 },\n");
             }
             out.push_str("};\n");
-            let _ = writeln!(out, "int main(int argc, char **argv) {{ vt_rt_init(argc, argv); vt_init_globals(); return vt_test_main(vt_tests, {}, argc, argv); }}", self.tests.len());
+            let _ = writeln!(
+                out,
+                "int main(int argc, char **argv) {{ vt_rt_init(argc, argv); vt_init_globals(); return vt_test_main(vt_tests, {}, argc, argv); }}",
+                self.tests.len()
+            );
         } else if !self.opts.library && !self.opts.freestanding {
             if let Some(entry) = self.p.entry {
                 let name = self.instances.get(&(entry, Vec::new())).cloned().unwrap_or_default();
@@ -208,7 +212,8 @@ impl<'p> Gen<'p> {
         } else if self.opts.freestanding && !self.opts.library {
             if let Some(entry) = self.p.entry {
                 let name = self.instances.get(&(entry, Vec::new())).cloned().unwrap_or_default();
-                let _ = writeln!(out, "/* Freestanding entry: the platform start code calls vt_start. */\nvoid vt_start(void) {{ vt_init_globals(); {name}(); }}");
+                let _ =
+                    writeln!(out, "/* Freestanding entry: the platform start code calls vt_start. */\nvoid vt_start(void) {{ vt_init_globals(); {name}(); }}");
             }
         } else {
             out.push_str("\n/* Libraries initialize their globals on first use of vt_library_init. */\nvoid vt_library_init(void) { vt_init_globals(); }\n");
@@ -698,7 +703,13 @@ impl<'p> Gen<'p> {
         let self_ty = self.p.types.intern(TyKind::Param(def.self_param));
         for m in &def.methods {
             let md = self.p.funcs[m.0 as usize].clone();
-            let ret = if md.ret == VOID { "void".into() } else if self.p.types.mentions_param(md.ret, def.self_param) || self.p.types.has_params(md.ret) { "void".to_string() } else { self.ret_ctype(&md, &HashMap::new()) };
+            let ret = if md.ret == VOID {
+                "void".into()
+            } else if self.p.types.mentions_param(md.ret, def.self_param) || self.p.types.has_params(md.ret) {
+                "void".to_string()
+            } else {
+                self.ret_ctype(&md, &HashMap::new())
+            };
             let mut ps = vec!["void *self".to_string()];
             for prm in &md.params {
                 if self.p.types.has_params(prm.ty) {

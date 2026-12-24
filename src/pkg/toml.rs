@@ -182,17 +182,10 @@ impl Table {
 
     /// Appends or replaces `key` (writer helper; positions are left default).
     pub fn insert(&mut self, key: &str, value: Value) {
-        let item = Item {
-            value,
-            pos: Pos::default(),
-        };
+        let item = Item { value, pos: Pos::default() };
         match self.index_of(key) {
             Some(i) => self.entries[i].item = item,
-            None => self.entries.push(Entry {
-                key: key.to_string(),
-                key_pos: Pos::default(),
-                item,
-            }),
+            None => self.entries.push(Entry { key: key.to_string(), key_pos: Pos::default(), item }),
         }
     }
 
@@ -224,12 +217,7 @@ impl<'a> Parser<'a> {
                 line_starts.push(i + 1);
             }
         }
-        Parser {
-            src,
-            bytes: src.as_bytes(),
-            i: 0,
-            line_starts,
-        }
+        Parser { src, bytes: src.as_bytes(), i: 0, line_starts }
     }
 
     fn pos_at(&self, offset: usize) -> Pos {
@@ -239,10 +227,7 @@ impl<'a> Parser<'a> {
         };
         let start = self.line_starts[line];
         let column = self.src[start..offset.min(self.src.len())].chars().count() + 1;
-        Pos {
-            line: line + 1,
-            column,
-        }
+        Pos { line: line + 1, column }
     }
 
     fn pos(&self) -> Pos {
@@ -250,24 +235,11 @@ impl<'a> Parser<'a> {
     }
 
     fn error_at<T>(&self, offset: usize, message: impl Into<String>) -> Result<T, ParseError> {
-        Err(ParseError {
-            pos: self.pos_at(offset),
-            message: message.into(),
-            help: None,
-        })
+        Err(ParseError { pos: self.pos_at(offset), message: message.into(), help: None })
     }
 
-    fn error_help<T>(
-        &self,
-        offset: usize,
-        message: impl Into<String>,
-        help: impl Into<String>,
-    ) -> Result<T, ParseError> {
-        Err(ParseError {
-            pos: self.pos_at(offset),
-            message: message.into(),
-            help: Some(help.into()),
-        })
+    fn error_help<T>(&self, offset: usize, message: impl Into<String>, help: impl Into<String>) -> Result<T, ParseError> {
+        Err(ParseError { pos: self.pos_at(offset), message: message.into(), help: Some(help.into()) })
     }
 
     fn peek(&self) -> Option<u8> {
@@ -342,10 +314,7 @@ impl<'a> Parser<'a> {
         }
         self.error_help(
             self.i,
-            format!(
-                "unexpected `{}` after {what}",
-                self.peek_char().unwrap_or(' ')
-            ),
+            format!("unexpected `{}` after {what}", self.peek_char().unwrap_or(' ')),
             "each key/value pair and table header must be on its own line",
         )
     }
@@ -354,11 +323,7 @@ impl<'a> Parser<'a> {
         if self.starts_with("\u{feff}") {
             self.i += 3;
         }
-        let mut root = Table {
-            kind: TableKind::Header,
-            pos: Pos { line: 1, column: 1 },
-            ..Table::default()
-        };
+        let mut root = Table { kind: TableKind::Header, pos: Pos { line: 1, column: 1 }, ..Table::default() };
         let mut statements = Vec::new();
         let mut current: Vec<String> = Vec::new();
         loop {
@@ -376,22 +341,14 @@ impl<'a> Parser<'a> {
                 self.skip_ws();
                 let close = if array { "]]" } else { "]" };
                 if !self.starts_with(close) {
-                    return self.error_help(
-                        self.i,
-                        format!("expected `{close}` to close the table header"),
-                        "table headers look like `[name]` or `[[name]]`",
-                    );
+                    return self.error_help(self.i, format!("expected `{close}` to close the table header"), "table headers look like `[name]` or `[[name]]`");
                 }
                 self.i += close.len();
                 open_table(&mut root, &key, array, self.pos_at(open))?;
                 current = key.iter().map(|(k, _)| k.clone()).collect();
                 self.line_end("a table header")?;
                 statements.push(Statement {
-                    kind: if array {
-                        StatementKind::ArrayTable
-                    } else {
-                        StatementKind::Table
-                    },
+                    kind: if array { StatementKind::ArrayTable } else { StatementKind::Table },
                     table: current.clone(),
                     key: Vec::new(),
                     span: line_start..self.i,
@@ -400,11 +357,7 @@ impl<'a> Parser<'a> {
                 let key = self.key()?;
                 self.skip_ws();
                 if self.peek() != Some(b'=') {
-                    return self.error_help(
-                        self.i,
-                        format!("expected `=` after the key `{}`", join_key(&key)),
-                        "entries look like `key = value`",
-                    );
+                    return self.error_help(self.i, format!("expected `=` after the key `{}`", join_key(&key)), "entries look like `key = value`");
                 }
                 self.i += 1;
                 self.skip_ws();
@@ -442,8 +395,7 @@ impl<'a> Parser<'a> {
                     self.literal_string()?
                 }
                 _ => {
-                    while matches!(self.peek(), Some(c) if c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-                    {
+                    while matches!(self.peek(), Some(c) if c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
                         self.i += 1;
                     }
                     if self.i == start {
@@ -494,9 +446,7 @@ impl<'a> Parser<'a> {
             Some(b'{') => Value::Table(self.inline_table()?),
             Some(c) if c.is_ascii_digit() || c == b'+' || c == b'-' => self.number()?,
             Some(_) => {
-                let word_end = self.src[self.i..]
-                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-                    .map_or(self.src.len(), |n| self.i + n);
+                let word_end = self.src[self.i..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).map_or(self.src.len(), |n| self.i + n);
                 let word = &self.src[self.i..word_end];
                 match word {
                     "true" => {
@@ -509,20 +459,10 @@ impl<'a> Parser<'a> {
                     }
                     "inf" | "nan" => self.number()?,
                     "" => {
-                        return self.error_at(
-                            start,
-                            format!(
-                                "expected a value, found `{}`",
-                                self.peek_char().unwrap_or(' ')
-                            ),
-                        );
+                        return self.error_at(start, format!("expected a value, found `{}`", self.peek_char().unwrap_or(' ')));
                     }
                     _ => {
-                        return self.error_help(
-                            start,
-                            format!("expected a value, found `{word}`"),
-                            format!("strings must be quoted: \"{word}\""),
-                        );
+                        return self.error_help(start, format!("expected a value, found `{word}`"), format!("strings must be quoted: \"{word}\""));
                     }
                 }
             }
@@ -533,21 +473,13 @@ impl<'a> Parser<'a> {
 
     fn number(&mut self) -> Result<Value, ParseError> {
         let start = self.i;
-        while matches!(self.peek(), Some(c) if c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'+' | b'-' | b':'))
-        {
+        while matches!(self.peek(), Some(c) if c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'+' | b'-' | b':')) {
             self.i += 1;
         }
         let text = &self.src[start..self.i];
-        let looks_like_date = text.contains(':')
-            || (text.len() >= 5
-                && text.as_bytes()[..4].iter().all(u8::is_ascii_digit)
-                && text.as_bytes()[4] == b'-');
+        let looks_like_date = text.contains(':') || (text.len() >= 5 && text.as_bytes()[..4].iter().all(u8::is_ascii_digit) && text.as_bytes()[4] == b'-');
         if looks_like_date {
-            return self.error_help(
-                start,
-                "dates and times are not supported",
-                "write the date as a string, e.g. \"2026-01-01\"",
-            );
+            return self.error_help(start, "dates and times are not supported", "write the date as a string, e.g. \"2026-01-01\"");
         }
         let (negative, body) = match text.as_bytes()[0] {
             b'+' => (false, &text[1..]),
@@ -557,11 +489,7 @@ impl<'a> Parser<'a> {
         let bad = |p: &Parser, msg: &str| p.error_at::<Value>(start, format!("{msg}: `{text}`"));
         match body {
             "inf" => {
-                return Ok(Value::Float(if negative {
-                    f64::NEG_INFINITY
-                } else {
-                    f64::INFINITY
-                }));
+                return Ok(Value::Float(if negative { f64::NEG_INFINITY } else { f64::INFINITY }));
             }
             "nan" => return Ok(Value::Float(f64::NAN)),
             _ => {}
@@ -569,10 +497,7 @@ impl<'a> Parser<'a> {
         for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
             if let Some(digits) = body.strip_prefix(prefix) {
                 if text.len() != body.len() {
-                    return bad(
-                        self,
-                        "signs are not allowed on hexadecimal, octal or binary integers",
-                    );
+                    return bad(self, "signs are not allowed on hexadecimal, octal or binary integers");
                 }
                 if !underscores_ok(digits, |c| c.is_digit(radix)) {
                     return bad(self, "invalid integer");
@@ -595,8 +520,7 @@ impl<'a> Parser<'a> {
                 None => (mantissa, None),
             };
             let digit = |c: char| c.is_ascii_digit();
-            let mut ok = underscores_ok(int_part, digit)
-                && !(int_part.len() > 1 && int_part.starts_with('0'));
+            let mut ok = underscores_ok(int_part, digit) && !(int_part.len() > 1 && int_part.starts_with('0'));
             if let Some(f) = frac {
                 ok &= underscores_ok(f, digit);
             }
@@ -617,11 +541,7 @@ impl<'a> Parser<'a> {
             return bad(self, "invalid number");
         }
         if body.len() > 1 && body.starts_with('0') {
-            return self.error_help(
-                start,
-                format!("leading zeros are not allowed: `{text}`"),
-                "use `0o` for octal numbers",
-            );
+            return self.error_help(start, format!("leading zeros are not allowed: `{text}`"), "use `0o` for octal numbers");
         }
         let clean: String = text.chars().filter(|c| *c != '_').collect();
         match clean.parse::<i64>() {
@@ -639,10 +559,7 @@ impl<'a> Parser<'a> {
             match self.peek() {
                 Some(b']') => {
                     self.i += 1;
-                    return Ok(Array {
-                        items,
-                        of_tables: false,
-                    });
+                    return Ok(Array { items, of_tables: false });
                 }
                 None => return self.error_at(open, "unclosed array (missing `]`)"),
                 _ => {}
@@ -656,10 +573,7 @@ impl<'a> Parser<'a> {
                 Some(_) => {
                     return self.error_help(
                         self.i,
-                        format!(
-                            "expected `,` or `]` in array, found `{}`",
-                            self.peek_char().unwrap_or(' ')
-                        ),
+                        format!("expected `,` or `]` in array, found `{}`", self.peek_char().unwrap_or(' ')),
                         "separate array elements with commas",
                     );
                 }
@@ -669,11 +583,7 @@ impl<'a> Parser<'a> {
 
     fn inline_table(&mut self) -> Result<Table, ParseError> {
         let open = self.i;
-        let mut table = Table {
-            pos: self.pos(),
-            kind: TableKind::Dotted,
-            entries: Vec::new(),
-        };
+        let mut table = Table { pos: self.pos(), kind: TableKind::Dotted, entries: Vec::new() };
         self.i += 1;
         loop {
             self.skip_trivia()?;
@@ -688,10 +598,7 @@ impl<'a> Parser<'a> {
             let key = self.key()?;
             self.skip_ws();
             if self.peek() != Some(b'=') {
-                return self.error_at(
-                    self.i,
-                    format!("expected `=` after the key `{}`", join_key(&key)),
-                );
+                return self.error_at(self.i, format!("expected `=` after the key `{}`", join_key(&key)));
             }
             self.i += 1;
             self.skip_ws();
@@ -705,10 +612,7 @@ impl<'a> Parser<'a> {
                 Some(_) => {
                     return self.error_help(
                         self.i,
-                        format!(
-                            "expected `,` or `}}` in inline table, found `{}`",
-                            self.peek_char().unwrap_or(' ')
-                        ),
+                        format!("expected `,` or `}}` in inline table, found `{}`", self.peek_char().unwrap_or(' ')),
                         "separate inline table entries with commas",
                     );
                 }
@@ -733,11 +637,7 @@ impl<'a> Parser<'a> {
                 }
                 '\\' => out.push(self.escape()?),
                 '\n' | '\r' => {
-                    return self.error_help(
-                        open,
-                        "unterminated string (missing `\"` before the end of the line)",
-                        "use `\"\"\"` for multi-line strings",
-                    );
+                    return self.error_help(open, "unterminated string (missing `\"` before the end of the line)", "use `\"\"\"` for multi-line strings");
                 }
                 c if is_control(c) => {
                     return self.error_at(self.i, "control characters must be escaped in strings");
@@ -776,11 +676,7 @@ impl<'a> Parser<'a> {
             'u' => 4,
             'U' => 8,
             _ => {
-                return self.error_help(
-                    at,
-                    format!("invalid escape sequence `\\{c}`"),
-                    "write `\\\\` for a backslash, or use a literal string ('...')",
-                );
+                return self.error_help(at, format!("invalid escape sequence `\\{c}`"), "write `\\\\` for a backslash, or use a literal string ('...')");
             }
         };
         let hex = self.src.get(self.i..self.i + digits).unwrap_or("");
@@ -820,9 +716,7 @@ impl<'a> Parser<'a> {
                     let trimmed = rest.trim_start_matches([' ', '\t']);
                     if trimmed.starts_with('\n') || trimmed.starts_with("\r\n") {
                         self.i = self.src.len() - trimmed.len();
-                        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n'))
-                            || self.starts_with("\r\n")
-                        {
+                        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n')) || self.starts_with("\r\n") {
                             self.i += 1;
                         }
                     } else {
@@ -863,10 +757,7 @@ impl<'a> Parser<'a> {
                     return self.error_at(open, "unterminated literal string (missing `'`)");
                 }
                 Some(c) if is_control(c) => {
-                    return self.error_at(
-                        self.i,
-                        "control characters are not allowed in literal strings",
-                    );
+                    return self.error_at(self.i, "control characters are not allowed in literal strings");
                 }
                 Some(c) => self.i += c.len_utf8(),
             }
@@ -890,20 +781,14 @@ impl<'a> Parser<'a> {
             }
             match self.peek_char() {
                 None => {
-                    return self.error_at(
-                        open,
-                        "unterminated multi-line literal string (missing `'''`)",
-                    );
+                    return self.error_at(open, "unterminated multi-line literal string (missing `'''`)");
                 }
                 Some('\r') if self.starts_with("\r\n") => {
                     out.push('\n');
                     self.i += 2;
                 }
                 Some(c) if c != '\n' && is_control(c) => {
-                    return self.error_at(
-                        self.i,
-                        "control characters are not allowed in literal strings",
-                    );
+                    return self.error_at(self.i, "control characters are not allowed in literal strings");
                 }
                 Some(c) => {
                     out.push(c);
@@ -939,10 +824,7 @@ fn underscores_ok(s: &str, digit: impl Fn(char) -> bool) -> bool {
 }
 
 fn join_key(key: &[(String, Pos)]) -> String {
-    key.iter()
-        .map(|(k, _)| format_key(k))
-        .collect::<Vec<_>>()
-        .join(".")
+    key.iter().map(|(k, _)| format_key(k)).collect::<Vec<_>>().join(".")
 }
 
 fn freeze(table: &mut Table) {
@@ -955,11 +837,7 @@ fn freeze(table: &mut Table) {
 }
 
 fn redefined(pos: Pos, message: String, first: Pos) -> ParseError {
-    ParseError {
-        pos,
-        message,
-        help: Some(format!("it was first defined on line {}", first.line)),
-    }
+    ParseError { pos, message, help: Some(format!("it was first defined on line {}", first.line)) }
 }
 
 /// The table a `key = value` line after header `path` writes into.
@@ -996,20 +874,12 @@ fn open_table(root: &mut Table, key: &Key, array: bool, header_pos: Pos) -> Resu
                     let entry = &table.entries[i];
                     match &entry.item.value {
                         Value::Table(t) if t.kind == TableKind::Inline => {
-                            return Err(redefined(
-                                *pos,
-                                format!("cannot extend the inline table `{name}`"),
-                                entry.key_pos,
-                            ));
+                            return Err(redefined(*pos, format!("cannot extend the inline table `{name}`"), entry.key_pos));
                         }
                         Value::Table(_) => i,
                         Value::Array(a) if a.of_tables => i,
                         other => {
-                            return Err(redefined(
-                                *pos,
-                                format!("`{name}` is already {}, not a table", other.type_name()),
-                                entry.key_pos,
-                            ));
+                            return Err(redefined(*pos, format!("`{name}` is already {}, not a table", other.type_name()), entry.key_pos));
                         }
                     }
                 }
@@ -1017,13 +887,7 @@ fn open_table(root: &mut Table, key: &Key, array: bool, header_pos: Pos) -> Resu
                     table.entries.push(Entry {
                         key: name.clone(),
                         key_pos: *pos,
-                        item: Item {
-                            value: Value::Table(Table {
-                                pos: *pos,
-                                ..Table::default()
-                            }),
-                            pos: *pos,
-                        },
+                        item: Item { value: Value::Table(Table { pos: *pos, ..Table::default() }), pos: *pos },
                     });
                     table.entries.len() - 1
                 }
@@ -1031,32 +895,15 @@ fn open_table(root: &mut Table, key: &Key, array: bool, header_pos: Pos) -> Resu
             table = child_table(table, index).expect("checked above");
             continue;
         }
-        let fresh = Table {
-            pos: header_pos,
-            kind: TableKind::Header,
-            entries: Vec::new(),
-        };
+        let fresh = Table { pos: header_pos, kind: TableKind::Header, entries: Vec::new() };
         match existing {
             None => {
                 let value = if array {
-                    Value::Array(Array {
-                        items: vec![Item {
-                            value: Value::Table(fresh),
-                            pos: header_pos,
-                        }],
-                        of_tables: true,
-                    })
+                    Value::Array(Array { items: vec![Item { value: Value::Table(fresh), pos: header_pos }], of_tables: true })
                 } else {
                     Value::Table(fresh)
                 };
-                table.entries.push(Entry {
-                    key: name.clone(),
-                    key_pos: *pos,
-                    item: Item {
-                        value,
-                        pos: header_pos,
-                    },
-                });
+                table.entries.push(Entry { key: name.clone(), key_pos: *pos, item: Item { value, pos: header_pos } });
             }
             Some(i) => {
                 let first = table.entries[i].key_pos;
@@ -1066,29 +913,14 @@ fn open_table(root: &mut Table, key: &Key, array: bool, header_pos: Pos) -> Resu
                         t.pos = header_pos;
                     }
                     (Value::Table(_), false) => {
-                        return Err(redefined(
-                            header_pos,
-                            format!("table [{path}] is defined more than once"),
-                            first,
-                        ));
+                        return Err(redefined(header_pos, format!("table [{path}] is defined more than once"), first));
                     }
-                    (Value::Array(a), true) if a.of_tables => a.items.push(Item {
-                        value: Value::Table(fresh),
-                        pos: header_pos,
-                    }),
+                    (Value::Array(a), true) if a.of_tables => a.items.push(Item { value: Value::Table(fresh), pos: header_pos }),
                     (Value::Array(a), false) if a.of_tables => {
-                        return Err(redefined(
-                            header_pos,
-                            format!("[{path}] is an array of tables; use [[{path}]] to add to it"),
-                            first,
-                        ));
+                        return Err(redefined(header_pos, format!("[{path}] is an array of tables; use [[{path}]] to add to it"), first));
                     }
                     (other, _) => {
-                        return Err(redefined(
-                            header_pos,
-                            format!("`{path}` is already {}", other.type_name()),
-                            first,
-                        ));
+                        return Err(redefined(header_pos, format!("`{path}` is already {}", other.type_name()), first));
                     }
                 }
             }
@@ -1105,33 +937,17 @@ fn insert_dotted(table: &mut Table, key: &Key, item: Item) -> Result<(), ParseEr
             Some(i) => {
                 let first = table.entries[i].key_pos;
                 match &mut table.entries[i].item.value {
-                    Value::Table(t)
-                        if matches!(t.kind, TableKind::Dotted | TableKind::Implicit) =>
-                    {
+                    Value::Table(t) if matches!(t.kind, TableKind::Dotted | TableKind::Implicit) => {
                         t.kind = TableKind::Dotted;
                     }
                     Value::Table(t) if t.kind == TableKind::Inline => {
-                        return Err(redefined(
-                            *pos,
-                            format!("cannot extend the inline table `{name}`"),
-                            first,
-                        ));
+                        return Err(redefined(*pos, format!("cannot extend the inline table `{name}`"), first));
                     }
                     Value::Table(_) => {
-                        return Err(redefined(
-                            *pos,
-                            format!(
-                                "cannot add to table `{name}` with a dotted key; it has its own [header]"
-                            ),
-                            first,
-                        ));
+                        return Err(redefined(*pos, format!("cannot add to table `{name}` with a dotted key; it has its own [header]"), first));
                     }
                     other => {
-                        return Err(redefined(
-                            *pos,
-                            format!("`{name}` is already {}", other.type_name()),
-                            first,
-                        ));
+                        return Err(redefined(*pos, format!("`{name}` is already {}", other.type_name()), first));
                     }
                 }
                 i
@@ -1140,14 +956,7 @@ fn insert_dotted(table: &mut Table, key: &Key, item: Item) -> Result<(), ParseEr
                 table.entries.push(Entry {
                     key: name.clone(),
                     key_pos: *pos,
-                    item: Item {
-                        value: Value::Table(Table {
-                            pos: *pos,
-                            kind: TableKind::Dotted,
-                            entries: Vec::new(),
-                        }),
-                        pos: *pos,
-                    },
+                    item: Item { value: Value::Table(Table { pos: *pos, kind: TableKind::Dotted, entries: Vec::new() }), pos: *pos },
                 });
                 table.entries.len() - 1
             }
@@ -1159,17 +968,9 @@ fn insert_dotted(table: &mut Table, key: &Key, item: Item) -> Result<(), ParseEr
     }
     let (name, pos) = last;
     if let Some(i) = table.index_of(name) {
-        return Err(redefined(
-            *pos,
-            format!("duplicate key `{name}`"),
-            table.entries[i].key_pos,
-        ));
+        return Err(redefined(*pos, format!("duplicate key `{name}`"), table.entries[i].key_pos));
     }
-    table.entries.push(Entry {
-        key: name.clone(),
-        key_pos: *pos,
-        item,
-    });
+    table.entries.push(Entry { key: name.clone(), key_pos: *pos, item });
     Ok(())
 }
 
@@ -1198,15 +999,7 @@ pub fn format_string(s: &str) -> String {
 
 /// A key, bare when possible and quoted otherwise.
 pub fn format_key(key: &str) -> String {
-    if !key.is_empty()
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    {
-        key.to_string()
-    } else {
-        format_string(key)
-    }
+    if !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { key.to_string() } else { format_string(key) }
 }
 
 /// A value in inline form (`"x"`, `[1, 2]`, `{ a = 1 }`).
@@ -1218,18 +1011,10 @@ pub fn format_value(value: &Value) -> String {
             if f.is_nan() {
                 "nan".into()
             } else if f.is_infinite() {
-                if *f > 0.0 {
-                    "inf".into()
-                } else {
-                    "-inf".into()
-                }
+                if *f > 0.0 { "inf".into() } else { "-inf".into() }
             } else {
                 let s = format!("{f:?}");
-                if s.contains(['.', 'e', 'E']) {
-                    s
-                } else {
-                    format!("{s}.0")
-                }
+                if s.contains(['.', 'e', 'E']) { s } else { format!("{s}.0") }
             }
         }
         Value::Boolean(b) => b.to_string(),
@@ -1241,11 +1026,7 @@ pub fn format_value(value: &Value) -> String {
             if t.entries.is_empty() {
                 return "{}".into();
             }
-            let items: Vec<String> = t
-                .entries
-                .iter()
-                .map(|e| format!("{} = {}", format_key(&e.key), format_value(&e.item.value)))
-                .collect();
+            let items: Vec<String> = t.entries.iter().map(|e| format!("{} = {}", format_key(&e.key), format_value(&e.item.value))).collect();
             format!("{{ {} }}", items.join(", "))
         }
     }
@@ -1270,11 +1051,7 @@ fn is_section(value: &Value) -> bool {
 fn write_table(out: &mut String, table: &Table, path: &mut Vec<String>) {
     for e in &table.entries {
         if !is_section(&e.item.value) {
-            out.push_str(&format!(
-                "{} = {}\n",
-                format_key(&e.key),
-                format_value(&e.item.value)
-            ));
+            out.push_str(&format!("{} = {}\n", format_key(&e.key), format_value(&e.item.value)));
         }
     }
     for e in &table.entries {
@@ -1327,10 +1104,7 @@ fn check_not_inline(doc: &Document, table: &[String]) -> Result<(), ParseError> 
         if full.len() <= table.len() && table[..full.len()] == *full {
             return Err(ParseError {
                 pos: Pos::default(),
-                message: format!(
-                    "[{}] is written as an inline value and cannot be edited automatically",
-                    table.join(".")
-                ),
+                message: format!("[{}] is written as an inline value and cannot be edited automatically", table.join(".")),
                 help: Some("edit vanta.toml by hand".into()),
             });
         }
@@ -1351,10 +1125,7 @@ fn entry_spans(doc: &Document, text: &str, target: &[String]) -> Vec<Range<usize
             }
             StatementKind::Table | StatementKind::ArrayTable => {
                 if starts_with_path(&s.table, target) {
-                    let end = doc.statements[n + 1..]
-                        .iter()
-                        .find(|t| t.kind != StatementKind::KeyValue)
-                        .map_or(text.len(), |t| t.span.start);
+                    let end = doc.statements[n + 1..].iter().find(|t| t.kind != StatementKind::KeyValue).map_or(text.len(), |t| t.span.start);
                     spans.push(s.span.start..end);
                 }
             }
@@ -1399,12 +1170,7 @@ pub fn remove_entry(text: &str, table: &[&str], key: &str) -> Result<Option<Stri
 /// `{ version = "0.1.0" }`). An existing line for the key is replaced in
 /// place; a new one goes after the table's last entry, and a missing table is
 /// appended at the end of the document.
-pub fn upsert_entry(
-    text: &str,
-    table: &[&str],
-    key: &str,
-    value: &str,
-) -> Result<String, ParseError> {
+pub fn upsert_entry(text: &str, table: &[&str], key: &str, value: &str) -> Result<String, ParseError> {
     let doc = parse(text)?;
     let table_path = owned(table);
     check_not_inline(&doc, &table_path)?;
@@ -1413,17 +1179,12 @@ pub fn upsert_entry(
     let mut target = table_path.clone();
     target.push(key.to_string());
     let spans = entry_spans(&doc, text, &target);
-    let exact = doc.statements.iter().find(|s| {
-        s.kind == StatementKind::KeyValue && s.table == table_path && s.key == [key.to_string()]
-    });
+    let exact = doc.statements.iter().find(|s| s.kind == StatementKind::KeyValue && s.table == table_path && s.key == [key.to_string()]);
     if let (Some(exact), 1) = (exact, spans.len())
         && spans[0] == exact.span
     {
         let old = &text[exact.span.clone()];
-        let indent: String = old
-            .chars()
-            .take_while(|c| *c == ' ' || *c == '\t')
-            .collect();
+        let indent: String = old.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
         let ending = if old.ends_with("\r\n") {
             "\r\n"
         } else if old.ends_with('\n') {
@@ -1446,10 +1207,7 @@ pub fn upsert_entry(
         out
     };
     let doc = parse(&base)?;
-    let header = doc
-        .statements
-        .iter()
-        .position(|s| s.kind == StatementKind::Table && s.table == table_path);
+    let header = doc.statements.iter().position(|s| s.kind == StatementKind::Table && s.table == table_path);
     let mut out = base.clone();
     match header {
         Some(h) => {
@@ -1460,10 +1218,7 @@ pub fn upsert_entry(
                     break;
                 }
                 insert_at = s.span.end;
-                indent = base[s.span.clone()]
-                    .chars()
-                    .take_while(|c| *c == ' ' || *c == '\t')
-                    .collect();
+                indent = base[s.span.clone()].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
             }
             let mut insertion = String::new();
             if insert_at == base.len() && !base.is_empty() && !base.ends_with('\n') {
@@ -1588,11 +1343,7 @@ mod tests {
         ];
         for (src, (line, column), message) in cases {
             let err = parse(src).expect_err(src);
-            assert_eq!(
-                (err.pos.line, err.pos.column),
-                (*line, *column),
-                "{src:?}: {err}"
-            );
+            assert_eq!((err.pos.line, err.pos.column), (*line, *column), "{src:?}: {err}");
             assert!(err.message.contains(message), "{src:?}: {}", err.message);
         }
     }
@@ -1601,36 +1352,12 @@ mod tests {
     fn writer_round_trip() {
         let mut root = Table::new();
         root.insert("version", Value::Integer(1));
-        let mut pkg = Table {
-            kind: TableKind::Header,
-            ..Table::default()
-        };
+        let mut pkg = Table { kind: TableKind::Header, ..Table::default() };
         pkg.insert("name", Value::String("a \"b\"\n".into()));
-        pkg.insert(
-            "dependencies",
-            Value::Array(Array {
-                items: vec![Item {
-                    value: Value::String("x".into()),
-                    pos: Pos::default(),
-                }],
-                of_tables: false,
-            }),
-        );
-        root.insert(
-            "package",
-            Value::Array(Array {
-                items: vec![Item {
-                    value: Value::Table(pkg),
-                    pos: Pos::default(),
-                }],
-                of_tables: true,
-            }),
-        );
+        pkg.insert("dependencies", Value::Array(Array { items: vec![Item { value: Value::String("x".into()), pos: Pos::default() }], of_tables: false }));
+        root.insert("package", Value::Array(Array { items: vec![Item { value: Value::Table(pkg), pos: Pos::default() }], of_tables: true }));
         let text = to_string(&root);
-        assert_eq!(
-            text,
-            "version = 1\n\n[[package]]\nname = \"a \\\"b\\\"\\n\"\ndependencies = [\"x\"]\n"
-        );
+        assert_eq!(text, "version = 1\n\n[[package]]\nname = \"a \\\"b\\\"\\n\"\ndependencies = [\"x\"]\n");
         let doc = parse(&text).unwrap();
         let pkgs = doc.root.get("package").unwrap().as_array().unwrap();
         let p = pkgs.items[0].as_table().unwrap();
@@ -1640,62 +1367,27 @@ mod tests {
     #[test]
     fn edits_preserve_formatting() {
         let text = "# My project\n[package]\nname = \"x\"  # the name\n\n[dependencies]\n# math\nvector = \"0.1.0\"\n\n[profile.release]\nlto = true\n";
-        let added =
-            upsert_entry(text, &["dependencies"], "local", "{ path = \"../local\" }").unwrap();
+        let added = upsert_entry(text, &["dependencies"], "local", "{ path = \"../local\" }").unwrap();
         assert_eq!(
             added,
             "# My project\n[package]\nname = \"x\"  # the name\n\n[dependencies]\n# math\nvector = \"0.1.0\"\nlocal = { path = \"../local\" }\n\n[profile.release]\nlto = true\n"
         );
-        let replaced = upsert_entry(
-            &added,
-            &["dependencies"],
-            "vector",
-            "{ version = \"0.2.0\" }",
-        )
-        .unwrap();
+        let replaced = upsert_entry(&added, &["dependencies"], "vector", "{ version = \"0.2.0\" }").unwrap();
         assert!(replaced.contains("vector = { version = \"0.2.0\" }\nlocal"));
-        let removed = remove_entry(&replaced, &["dependencies"], "vector")
-            .unwrap()
-            .unwrap();
+        let removed = remove_entry(&replaced, &["dependencies"], "vector").unwrap().unwrap();
         assert_eq!(
             removed,
             "# My project\n[package]\nname = \"x\"  # the name\n\n[dependencies]\n# math\nlocal = { path = \"../local\" }\n\n[profile.release]\nlto = true\n"
         );
-        assert_eq!(
-            remove_entry(&removed, &["dependencies"], "nope").unwrap(),
-            None
-        );
-        let new_table = upsert_entry(
-            "[package]\nname = \"x\"",
-            &["target", "linux", "dependencies"],
-            "a",
-            "\"1\"",
-        )
-        .unwrap();
-        assert_eq!(
-            new_table,
-            "[package]\nname = \"x\"\n\n[target.linux.dependencies]\na = \"1\"\n"
-        );
+        assert_eq!(remove_entry(&removed, &["dependencies"], "nope").unwrap(), None);
+        let new_table = upsert_entry("[package]\nname = \"x\"", &["target", "linux", "dependencies"], "a", "\"1\"").unwrap();
+        assert_eq!(new_table, "[package]\nname = \"x\"\n\n[target.linux.dependencies]\na = \"1\"\n");
         let section = "[dependencies.foo]\nversion = \"1\"\n\n[build]\n";
-        let gone = remove_entry(section, &["dependencies"], "foo")
-            .unwrap()
-            .unwrap();
+        let gone = remove_entry(section, &["dependencies"], "foo").unwrap().unwrap();
         assert_eq!(gone, "[build]\n");
-        let crlf = upsert_entry(
-            "[dependencies]\r\na = \"1\"\r\n",
-            &["dependencies"],
-            "b",
-            "\"2\"",
-        )
-        .unwrap();
+        let crlf = upsert_entry("[dependencies]\r\na = \"1\"\r\n", &["dependencies"], "b", "\"2\"").unwrap();
         assert_eq!(crlf, "[dependencies]\r\na = \"1\"\r\nb = \"2\"\r\n");
-        let empty = upsert_entry(
-            "[dependencies]\n\n[build]\n",
-            &["dependencies"],
-            "b",
-            "\"2\"",
-        )
-        .unwrap();
+        let empty = upsert_entry("[dependencies]\n\n[build]\n", &["dependencies"], "b", "\"2\"").unwrap();
         assert_eq!(empty, "[dependencies]\nb = \"2\"\n\n[build]\n");
         assert!(upsert_entry("dependencies = {}\n", &["dependencies"], "b", "\"2\"").is_err());
     }

@@ -15,9 +15,7 @@ struct Sandbox {
 impl Sandbox {
     fn new(tag: &str) -> Sandbox {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir()
-            .join("vanta-pkg-tests")
-            .join(format!("{tag}-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join("vanta-pkg-tests").join(format!("{tag}-{}-{n}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("home")).unwrap();
         for sub in ["packages", "stdlib", "runtime"] {
@@ -52,11 +50,7 @@ impl Sandbox {
     fn ok(&self, cwd: &str, args: &[&str]) -> String {
         let out = self.run(cwd, args);
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-        assert!(
-            out.status.success(),
-            "vanta {args:?} failed:\n{stderr}\n{}",
-            String::from_utf8_lossy(&out.stdout)
-        );
+        assert!(out.status.success(), "vanta {args:?} failed:\n{stderr}\n{}", String::from_utf8_lossy(&out.stdout));
         stderr
     }
 
@@ -64,10 +58,7 @@ impl Sandbox {
     fn fails(&self, cwd: &str, args: &[&str]) -> String {
         let out = self.run(cwd, args);
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-        assert!(
-            !out.status.success(),
-            "vanta {args:?} unexpectedly succeeded:\n{stderr}"
-        );
+        assert!(!out.status.success(), "vanta {args:?} unexpectedly succeeded:\n{stderr}");
         stderr
     }
 
@@ -83,24 +74,13 @@ impl Sandbox {
 
     /// A library project at `rel` with the given extra manifest text.
     fn library(&self, rel: &str, name: &str, version: &str, extra: &str) {
-        self.write(
-            &format!("{rel}/vanta.toml"),
-            &format!("[package]\nname = \"{name}\"\nversion = \"{version}\"\n{extra}"),
-        );
-        self.write(
-            &format!("{rel}/src/lib.va"),
-            &format!("module {}\n", name.replace('-', "_")),
-        );
+        self.write(&format!("{rel}/vanta.toml"), &format!("[package]\nname = \"{name}\"\nversion = \"{version}\"\n{extra}"));
+        self.write(&format!("{rel}/src/lib.va"), &format!("module {}\n", name.replace('-', "_")));
     }
 
     /// A package version in the fake toolchain's source library (srclib).
     fn srclib(&self, dir: &str, name: &str, version: &str) {
-        self.library(
-            &format!("root/packages/{dir}"),
-            name,
-            version,
-            "description = \"Test package\"\n",
-        );
+        self.library(&format!("root/packages/{dir}"), name, version, "description = \"Test package\"\n");
     }
 }
 
@@ -111,10 +91,7 @@ impl Drop for Sandbox {
 }
 
 fn have_git() -> bool {
-    Command::new("git")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
+    Command::new("git").arg("--version").output().is_ok_and(|o| o.status.success())
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -133,18 +110,11 @@ fn git(dir: &Path, args: &[&str]) -> String {
         ])
         .args(args)
         .current_dir(dir)
-        .env(
-            "GIT_CONFIG_GLOBAL",
-            if cfg!(windows) { "NUL" } else { "/dev/null" },
-        )
+        .env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .expect("run git");
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -152,48 +122,27 @@ fn git(dir: &Path, args: &[&str]) -> String {
 fn new_creates_the_project_layout() {
     let s = Sandbox::new("new");
     s.ok("", &["new", "hello-world"]);
-    for file in [
-        "vanta.toml",
-        "vanta.lock",
-        "README.md",
-        ".gitignore",
-        "src/main.va",
-        "tests/main_test.va",
-        "examples/.gitkeep",
-        "assets/.gitkeep",
-    ] {
+    for file in ["vanta.toml", "vanta.lock", "README.md", ".gitignore", "src/main.va", "tests/main_test.va", "examples/.gitkeep", "assets/.gitkeep"] {
         assert!(s.path("hello-world").join(file).is_file(), "missing {file}");
     }
     assert_eq!(
         s.read("hello-world/src/main.va"),
         "module hello_world\n\nuse std.io\n\nfunc main() -> i32 [\n    io.print(\"Hello from hello-world!\")\n    return 0\n]\n"
     );
-    assert_eq!(
-        s.read("hello-world/tests/main_test.va"),
-        "module hello_world_test\n\ntest \"arithmetic works\" [\n    assert 1 + 1 == 2\n]\n"
-    );
+    assert_eq!(s.read("hello-world/tests/main_test.va"), "module hello_world_test\n\ntest \"arithmetic works\" [\n    assert 1 + 1 == 2\n]\n");
     assert_eq!(
         s.read("hello-world/vanta.toml"),
         "[package]\nname = \"hello-world\"\nversion = \"0.1.0\"\ndescription = \"A Vanta application\"\n\n[build]\nentry = \"src/main.va\"\n\n[dependencies]\n"
     );
     assert_eq!(s.read("hello-world/.gitignore"), "/build/\n");
-    assert!(
-        s.read("hello-world/vanta.lock")
-            .starts_with("# This file is generated by vanta.")
-    );
+    assert!(s.read("hello-world/vanta.lock").starts_with("# This file is generated by vanta."));
     if have_git() {
         assert!(s.path("hello-world/.git").is_dir(), "new should git init");
     }
 
     s.ok("", &["new", "mathlib", "--lib"]);
-    assert_eq!(
-        s.read("mathlib/src/lib.va"),
-        "module mathlib\n\n/// Adds two numbers.\npublic func add(a, b: i32) -> i32 = a + b\n"
-    );
-    assert!(
-        s.read("mathlib/tests/main_test.va")
-            .contains("use mathlib\n\ntest \"add\" [\n    assert mathlib.add(2, 3) == 5\n]")
-    );
+    assert_eq!(s.read("mathlib/src/lib.va"), "module mathlib\n\n/// Adds two numbers.\npublic func add(a, b: i32) -> i32 = a + b\n");
+    assert!(s.read("mathlib/tests/main_test.va").contains("use mathlib\n\ntest \"add\" [\n    assert mathlib.add(2, 3) == 5\n]"));
     assert!(!s.path("mathlib/src/main.va").exists());
 
     let err = s.fails("", &["new", "hello-world"]);
@@ -208,11 +157,7 @@ fn init_uses_the_current_directory() {
     s.write("my-app/src/main.va", "module custom\n");
     s.ok("my-app", &["init"]);
     assert!(s.read("my-app/vanta.toml").contains("name = \"my-app\""));
-    assert_eq!(
-        s.read("my-app/src/main.va"),
-        "module custom\n",
-        "existing files are kept"
-    );
+    assert_eq!(s.read("my-app/src/main.va"), "module custom\n", "existing files are kept");
     let err = s.fails("my-app", &["init"]);
     assert!(err.contains("already exists"), "{err}");
 
@@ -230,19 +175,10 @@ fn add_and_remove_path_dependencies() {
     let manifest_before = s.read("app/vanta.toml");
     s.ok("app", &["add", "--path", "../geometry"]);
     let manifest = s.read("app/vanta.toml");
-    assert!(
-        manifest.contains("[dependencies]\ngeometry = { path = \"../geometry\" }\n"),
-        "{manifest}"
-    );
+    assert!(manifest.contains("[dependencies]\ngeometry = { path = \"../geometry\" }\n"), "{manifest}");
     let lock = s.read("app/vanta.lock");
-    assert!(
-        lock.contains("name = \"geometry\"\nversion = \"0.3.0\"\nsource = \"path+../geometry\"\n"),
-        "{lock}"
-    );
-    assert!(
-        !lock.contains("checksum"),
-        "path packages are not checksummed: {lock}"
-    );
+    assert!(lock.contains("name = \"geometry\"\nversion = \"0.3.0\"\nsource = \"path+../geometry\"\n"), "{lock}");
+    assert!(!lock.contains("checksum"), "path packages are not checksummed: {lock}");
 
     let err = s.fails("app", &["add", "--dev", "--path", "../geometry"]);
     assert!(err.contains("listed in both"), "{err}");
@@ -264,63 +200,27 @@ fn add_and_remove_path_dependencies() {
 fn transitive_path_dependencies_are_ordered() {
     let s = Sandbox::new("transitive");
     s.library("c", "c", "1.0.0", "");
-    s.library(
-        "b",
-        "b",
-        "0.2.0",
-        "[dependencies]\nc = { path = \"../c\", version = \"1\" }\n",
-    );
-    s.library(
-        "app",
-        "app",
-        "0.1.0",
-        "[dependencies]\nb = { path = \"../b\" }\n",
-    );
+    s.library("b", "b", "0.2.0", "[dependencies]\nc = { path = \"../c\", version = \"1\" }\n");
+    s.library("app", "app", "0.1.0", "[dependencies]\nb = { path = \"../b\" }\n");
     let err = s.ok("app", &["install"]);
     assert!(err.contains("2 packages installed"), "{err}");
     let lock = s.read("app/vanta.lock");
-    assert!(
-        lock.contains(
-            "name = \"b\"\nversion = \"0.2.0\"\nsource = \"path+../b\"\ndependencies = [\"c\"]"
-        ),
-        "{lock}"
-    );
+    assert!(lock.contains("name = \"b\"\nversion = \"0.2.0\"\nsource = \"path+../b\"\ndependencies = [\"c\"]"), "{lock}");
     assert!(lock.contains("source = \"path+../c\""), "{lock}");
     let out = s.run("app", &["list", "--plain"]);
     let tree = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        tree.contains("`-- b v0.2.0 (../b)\n    `-- c v1.0.0 (../c)"),
-        "{tree}"
-    );
+    assert!(tree.contains("`-- b v0.2.0 (../b)\n    `-- c v1.0.0 (../c)"), "{tree}");
 
     // A version requirement that the path package does not meet.
-    s.library(
-        "b",
-        "b",
-        "0.2.0",
-        "[dependencies]\nc = { path = \"../c\", version = \"2\" }\n",
-    );
+    s.library("b", "b", "0.2.0", "[dependencies]\nc = { path = \"../c\", version = \"2\" }\n");
     let err = s.fails("app", &["install"]);
     assert!(err.contains("requires `c ^2`, but"), "{err}");
 
     // A cycle.
-    s.library(
-        "c",
-        "c",
-        "1.0.0",
-        "[dependencies]\nb = { path = \"../b\" }\n",
-    );
-    s.library(
-        "b",
-        "b",
-        "0.2.0",
-        "[dependencies]\nc = { path = \"../c\" }\n",
-    );
+    s.library("c", "c", "1.0.0", "[dependencies]\nb = { path = \"../b\" }\n");
+    s.library("b", "b", "0.2.0", "[dependencies]\nc = { path = \"../c\" }\n");
     let err = s.fails("app", &["install"]);
-    assert!(
-        err.contains("dependency cycle: app -> b -> c -> b") || err.contains("dependency cycle"),
-        "{err}"
-    );
+    assert!(err.contains("dependency cycle: app -> b -> c -> b") || err.contains("dependency cycle"), "{err}");
 }
 
 #[test]
@@ -330,40 +230,22 @@ fn srclib_registry_add_picks_the_newest_version() {
     s.srclib("vector-0.2.0", "vector", "0.2.0");
     s.ok("", &["new", "app"]);
     let err = s.ok("app", &["add", "vector"]);
-    assert!(
-        err.contains("Adding  vector v0.2.0 (srclib) to [dependencies]"),
-        "{err}"
-    );
+    assert!(err.contains("Adding  vector v0.2.0 (srclib) to [dependencies]"), "{err}");
     assert!(err.contains("Installing  vector v0.2.0 (srclib)"), "{err}");
-    assert!(
-        s.read("app/vanta.toml")
-            .contains("vector = { version = \"0.2.0\" }")
-    );
+    assert!(s.read("app/vanta.toml").contains("vector = { version = \"0.2.0\" }"));
     let lock = s.read("app/vanta.lock");
-    assert!(
-        lock.contains("source = \"registry+srclib\"\nchecksum = \"sha256:"),
-        "{lock}"
-    );
+    assert!(lock.contains("source = \"registry+srclib\"\nchecksum = \"sha256:"), "{lock}");
 
     s.ok("app", &["add", "vector@0.1"]);
-    assert!(
-        s.read("app/vanta.toml")
-            .contains("vector = { version = \"0.1\" }")
-    );
+    assert!(s.read("app/vanta.toml").contains("vector = { version = \"0.1\" }"));
     assert!(s.read("app/vanta.lock").contains("version = \"0.1.0\""));
 
     let err = s.fails("app", &["add", "nothing"]);
-    assert!(
-        err.contains("package `nothing` was not found in registry `srclib`"),
-        "{err}"
-    );
+    assert!(err.contains("package `nothing` was not found in registry `srclib`"), "{err}");
 
     let out = s.run("app", &["search", "vec"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        stdout.contains("vector") && stdout.contains("v0.2.0") && stdout.contains("Test package"),
-        "{stdout}"
-    );
+    assert!(stdout.contains("vector") && stdout.contains("v0.2.0") && stdout.contains("Test package"), "{stdout}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("no public online registry"));
 }
 
@@ -371,57 +253,27 @@ fn srclib_registry_add_picks_the_newest_version() {
 fn lockfile_is_stable_and_locked_mode_fails_on_changes() {
     let s = Sandbox::new("stable");
     s.srclib("vector", "vector", "0.1.0");
-    s.library(
-        "app",
-        "app",
-        "0.1.0",
-        "[dependencies]\nvector = \"0.1.0\"\n",
-    );
+    s.library("app", "app", "0.1.0", "[dependencies]\nvector = \"0.1.0\"\n");
     let first = s.ok("app", &["install"]);
     assert!(first.contains("Locking"), "{first}");
     let lock = s.read("app/vanta.lock");
-    let modified = fs::metadata(s.path("app/vanta.lock"))
-        .unwrap()
-        .modified()
-        .unwrap();
+    let modified = fs::metadata(s.path("app/vanta.lock")).unwrap().modified().unwrap();
     let second = s.ok("app", &["install"]);
-    assert!(
-        !second.contains("Locking"),
-        "second install must not rewrite the lock: {second}"
-    );
+    assert!(!second.contains("Locking"), "second install must not rewrite the lock: {second}");
     assert_eq!(s.read("app/vanta.lock"), lock);
-    assert_eq!(
-        fs::metadata(s.path("app/vanta.lock"))
-            .unwrap()
-            .modified()
-            .unwrap(),
-        modified
-    );
+    assert_eq!(fs::metadata(s.path("app/vanta.lock")).unwrap().modified().unwrap(), modified);
     s.ok("app", &["install", "--locked"]);
 
     let out = s.run("app", &["--json", "install"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        stdout
-            .lines()
-            .all(|l| l.starts_with('{') && l.ends_with('}')),
-        "{stdout}"
-    );
+    assert!(stdout.lines().all(|l| l.starts_with('{') && l.ends_with('}')), "{stdout}");
     assert!(stdout.contains("\"lock_changed\":false"), "{stdout}");
     assert!(out.stderr.is_empty(), "json mode keeps stderr quiet");
 
     s.library("other", "other", "0.1.0", "");
-    s.library(
-        "app",
-        "app",
-        "0.1.0",
-        "[dependencies]\nvector = \"0.1.0\"\nother = { path = \"../other\" }\n",
-    );
+    s.library("app", "app", "0.1.0", "[dependencies]\nvector = \"0.1.0\"\nother = { path = \"../other\" }\n");
     let err = s.fails("app", &["install", "--locked"]);
-    assert!(
-        err.contains("vanta.lock needs to be updated") && err.contains("--locked"),
-        "{err}"
-    );
+    assert!(err.contains("vanta.lock needs to be updated") && err.contains("--locked"), "{err}");
     assert_eq!(s.read("app/vanta.lock"), lock, "--locked never writes");
 }
 
@@ -429,26 +281,12 @@ fn lockfile_is_stable_and_locked_mode_fails_on_changes() {
 fn checksum_tampering_is_detected() {
     let s = Sandbox::new("tamper");
     s.srclib("vector", "vector", "0.1.0");
-    s.library(
-        "app",
-        "app",
-        "0.1.0",
-        "[dependencies]\nvector = \"0.1.0\"\n",
-    );
+    s.library("app", "app", "0.1.0", "[dependencies]\nvector = \"0.1.0\"\n");
     s.ok("app", &["install"]);
-    s.write(
-        "root/packages/vector/src/lib.va",
-        "module vector\n// injected\n",
-    );
+    s.write("root/packages/vector/src/lib.va", "module vector\n// injected\n");
     let err = s.fails("app", &["install"]);
-    assert!(
-        err.contains("checksum mismatch for `vector v0.1.0`"),
-        "{err}"
-    );
-    assert!(
-        err.contains("vanta.lock expects sha256:") && err.contains("files hash to"),
-        "{err}"
-    );
+    assert!(err.contains("checksum mismatch for `vector v0.1.0`"), "{err}");
+    assert!(err.contains("vanta.lock expects sha256:") && err.contains("files hash to"), "{err}");
     // Updating the package explicitly accepts the new contents.
     let out = s.ok("app", &["update", "vector"]);
     assert!(out.contains("changed since it was locked"), "{out}");
@@ -460,106 +298,54 @@ fn conflicting_requirements_are_reported_with_both_chains() {
     let s = Sandbox::new("conflict");
     s.srclib("vector-0.1.0", "vector", "0.1.0");
     s.srclib("vector-0.2.0", "vector", "0.2.0");
-    s.library(
-        "alpha",
-        "alpha",
-        "1.0.0",
-        "[dependencies]\nvector = \"0.1\"\n",
-    );
-    s.library(
-        "beta",
-        "beta",
-        "1.0.0",
-        "[dependencies]\nvector = \"0.2\"\n",
-    );
-    s.library(
-        "app",
-        "app",
-        "0.1.0",
-        "[dependencies]\nalpha = { path = \"../alpha\" }\nbeta = { path = \"../beta\" }\n",
-    );
+    s.library("alpha", "alpha", "1.0.0", "[dependencies]\nvector = \"0.1\"\n");
+    s.library("beta", "beta", "1.0.0", "[dependencies]\nvector = \"0.2\"\n");
+    s.library("app", "app", "0.1.0", "[dependencies]\nalpha = { path = \"../alpha\" }\nbeta = { path = \"../beta\" }\n");
     let err = s.fails("app", &["install"]);
-    assert!(
-        err.contains("conflicting requirements for package `vector`"),
-        "{err}"
-    );
+    assert!(err.contains("conflicting requirements for package `vector`"), "{err}");
     assert!(err.contains("app -> alpha requires `vector ^0.1`"), "{err}");
     assert!(err.contains("app -> beta requires `vector ^0.2`"), "{err}");
     assert!(err.contains("available in srclib: 0.1.0, 0.2.0"), "{err}");
 
     // When one version satisfies everything, it is found even if the first
     // requirement alone would have chosen a newer one.
-    s.library(
-        "alpha",
-        "alpha",
-        "1.0.0",
-        "[dependencies]\nvector = \">=0.1\"\n",
-    );
-    s.library(
-        "beta",
-        "beta",
-        "1.0.0",
-        "[dependencies]\nvector = \"0.1\"\n",
-    );
+    s.library("alpha", "alpha", "1.0.0", "[dependencies]\nvector = \">=0.1\"\n");
+    s.library("beta", "beta", "1.0.0", "[dependencies]\nvector = \"0.1\"\n");
     s.ok("app", &["install"]);
     let lock = s.read("app/vanta.lock");
-    assert!(
-        lock.contains("name = \"vector\"\nversion = \"0.1.0\""),
-        "{lock}"
-    );
+    assert!(lock.contains("name = \"vector\"\nversion = \"0.1.0\""), "{lock}");
 }
 
 #[test]
 fn vendored_packages_are_used_offline() {
     let s = Sandbox::new("vendor");
     s.srclib("vector", "vector", "0.1.0");
-    s.library(
-        "app",
-        "app",
-        "0.1.0",
-        "[dependencies]\nvector = \"0.1.0\"\n",
-    );
+    s.library("app", "app", "0.1.0", "[dependencies]\nvector = \"0.1.0\"\n");
     s.ok("app", &["vendor"]);
     assert!(s.path("app/vendor/vector-0.1.0/vanta.toml").is_file());
     fs::remove_dir_all(s.path("root/packages/vector")).unwrap();
     s.ok("app", &["install", "--offline", "--locked"]);
     // Tampering with the vendored copy is caught as well.
-    s.write(
-        "app/vendor/vector-0.1.0/src/lib.va",
-        "module vector\n// changed\n",
-    );
+    s.write("app/vendor/vector-0.1.0/src/lib.va", "module vector\n// changed\n");
     let err = s.fails("app", &["install", "--offline"]);
-    assert!(
-        err.contains("checksum mismatch for `vector v0.1.0`"),
-        "{err}"
-    );
+    assert!(err.contains("checksum mismatch for `vector v0.1.0`"), "{err}");
 }
 
 #[test]
 fn configured_directory_registry() {
     let s = Sandbox::new("registry");
     s.library("registry/packages/matrix-0.4.0", "matrix", "0.4.0", "");
-    let sum =
-        vanta::pkg::sha256::package_checksum(&s.path("registry/packages/matrix-0.4.0")).unwrap();
+    let sum = vanta::pkg::sha256::package_checksum(&s.path("registry/packages/matrix-0.4.0")).unwrap();
     s.write("registry/registry.toml", "name = \"corp\"\nprotocol = 1\n");
     s.write(
         "registry/index/matrix.toml",
         &format!("description = \"Matrices\"\n[[version]]\nversion = \"0.4.0\"\nchecksum = \"{sum}\"\npath = \"packages/matrix-0.4.0\"\n"),
     );
-    s.write(
-        "home/config.toml",
-        "[registries.corp]\nindex = \"../registry\"\n",
-    );
+    s.write("home/config.toml", "[registries.corp]\nindex = \"../registry\"\n");
     s.ok("", &["new", "app"]);
     s.ok("app", &["add", "matrix", "--registry", "corp"]);
-    assert!(
-        s.read("app/vanta.toml")
-            .contains("matrix = { version = \"0.4.0\", registry = \"corp\" }")
-    );
-    assert!(
-        s.read("app/vanta.lock")
-            .contains("source = \"registry+corp\"")
-    );
+    assert!(s.read("app/vanta.toml").contains("matrix = { version = \"0.4.0\", registry = \"corp\" }"));
+    assert!(s.read("app/vanta.lock").contains("source = \"registry+corp\""));
 
     // The registry now claims a different checksum for the same version.
     s.write(
@@ -567,10 +353,7 @@ fn configured_directory_registry() {
         &format!("[[version]]\nversion = \"0.4.0\"\nchecksum = \"sha256:{}\"\npath = \"packages/matrix-0.4.0\"\n", "0".repeat(64)),
     );
     let err = s.fails("app", &["install"]);
-    assert!(
-        err.contains("checksum mismatch for `matrix v0.4.0`") && err.contains("registry publishes"),
-        "{err}"
-    );
+    assert!(err.contains("checksum mismatch for `matrix v0.4.0`") && err.contains("registry publishes"), "{err}");
 
     let err = s.fails("app", &["add", "x", "--registry", "nope"]);
     assert!(err.contains("unknown registry `nope`"), "{err}");
@@ -599,34 +382,16 @@ fn git_dependencies_with_tags_and_offline_cache() {
     let out = s.ok("app", &["add", "netlib", "--git", &url, "--tag", "v1.0.0"]);
     assert!(out.contains("Downloading"), "{out}");
     let lock = s.read("app/vanta.lock");
-    assert!(
-        lock.contains(&format!("source = \"git+{url}?tag=v1.0.0#{v1}\"")),
-        "{lock}"
-    );
+    assert!(lock.contains(&format!("source = \"git+{url}?tag=v1.0.0#{v1}\"")), "{lock}");
     assert!(lock.contains("version = \"1.0.0\""), "{lock}");
-    let checkout = s
-        .home()
-        .join("cache/git/checkouts")
-        .join(format!("netlib-{}", &v1[..12]));
+    let checkout = s.home().join("cache/git/checkouts").join(format!("netlib-{}", &v1[..12]));
     assert!(checkout.join("vanta.toml").is_file());
 
     // Offline from the cache, even with the repository gone.
     fs::rename(&repo, s.path("netlib-moved")).unwrap();
     let out = s.ok("app", &["install", "--offline"]);
-    assert!(
-        !out.contains("Downloading") && !out.contains("Fetching"),
-        "{out}"
-    );
-    let err = s.fails(
-        "app",
-        &[
-            "add",
-            "other",
-            "--git",
-            "file:///nonexistent/repo.git",
-            "--offline",
-        ],
-    );
+    assert!(!out.contains("Downloading") && !out.contains("Fetching"), "{out}");
+    let err = s.fails("app", &["add", "other", "--git", "file:///nonexistent/repo.git", "--offline"]);
     assert!(err.contains("not in the git cache"), "{err}");
     fs::rename(s.path("netlib-moved"), &repo).unwrap();
 
@@ -654,12 +419,7 @@ fn git_packages_with_symlinks_are_rejected() {
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "--quiet", "-m", "evil"]);
     let url = format!("file://{}", repo.display());
-    s.library(
-        "app",
-        "app",
-        "0.1.0",
-        &format!("[dependencies]\nevil = {{ git = \"{url}\" }}\n"),
-    );
+    s.library("app", "app", "0.1.0", &format!("[dependencies]\nevil = {{ git = \"{url}\" }}\n"));
     let err = s.fails("app", &["install"]);
     assert!(err.contains("symbolic link"), "{err}");
 }
@@ -667,16 +427,10 @@ fn git_packages_with_symlinks_are_rejected() {
 #[test]
 fn manifest_errors_point_at_the_problem() {
     let s = Sandbox::new("diagnostics");
-    s.write(
-        "app/vanta.toml",
-        "[package]\nname = \"app\"\nverison = \"0.1.0\"\n",
-    );
+    s.write("app/vanta.toml", "[package]\nname = \"app\"\nverison = \"0.1.0\"\n");
     let out = s.run("app", &["install"]);
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        err.contains("error: unknown key `verison` in [package]"),
-        "{err}"
-    );
+    assert!(err.contains("error: unknown key `verison` in [package]"), "{err}");
     assert!(err.contains("vanta.toml:3:1"), "{err}");
     assert!(err.contains("= help: did you mean `version`?"), "{err}");
     assert_eq!(out.status.code(), Some(1));

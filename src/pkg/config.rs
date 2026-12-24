@@ -64,13 +64,7 @@ impl fmt::Display for Origin {
 
 /// Setting sources from highest to lowest priority.
 pub fn precedence() -> &'static [Origin] {
-    &[
-        Origin::Flag,
-        Origin::Env,
-        Origin::Project,
-        Origin::User,
-        Origin::Default,
-    ]
+    &[Origin::Flag, Origin::Env, Origin::Project, Origin::User, Origin::Default]
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,10 +95,7 @@ impl UserConfig {
         let path = config_path();
         match fs::read_to_string(&path) {
             Ok(text) => UserConfig::parse(&text, &path),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(UserConfig {
-                path,
-                ..UserConfig::default()
-            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(UserConfig { path, ..UserConfig::default() }),
             Err(e) => Err(PkgError::io(format!("cannot read `{}`", path.display()), e)),
         }
     }
@@ -117,10 +108,7 @@ impl UserConfig {
         })?;
         let base = path.parent().unwrap_or(Path::new("."));
         let mut diags = Vec::new();
-        let mut config = UserConfig {
-            path: path.to_path_buf(),
-            ..UserConfig::default()
-        };
+        let mut config = UserConfig { path: path.to_path_buf(), ..UserConfig::default() };
         let mut err = |pos: toml::Pos, msg: String, help: Option<String>| {
             let mut d = PkgDiagnostic::new(path, pos, msg);
             d.help = help;
@@ -128,41 +116,28 @@ impl UserConfig {
         };
         let root = &doc.root;
         check_keys(root, &["build", "registries", "net", "cache"], "", &mut err);
-        let section =
-            |key: &str, err: &mut dyn FnMut(toml::Pos, String, Option<String>)| -> Option<Table> {
-                let item = root.get(key)?;
-                match &item.value {
-                    Value::Table(t) => Some(t.clone()),
-                    other => {
-                        err(
-                            item.pos,
-                            format!("`{key}` must be a table, found {}", other.type_name()),
-                            None,
-                        );
-                        None
-                    }
+        let section = |key: &str, err: &mut dyn FnMut(toml::Pos, String, Option<String>)| -> Option<Table> {
+            let item = root.get(key)?;
+            match &item.value {
+                Value::Table(t) => Some(t.clone()),
+                other => {
+                    err(item.pos, format!("`{key}` must be a table, found {}", other.type_name()), None);
+                    None
                 }
-            };
+            }
+        };
         if let Some(build) = section("build", &mut err) {
             check_keys(&build, &["jobs", "cc"], "[build]", &mut err);
             if let Some(item) = build.get("jobs") {
                 match item.as_integer() {
                     Some(n) if n > 0 && n <= 4096 => config.jobs = Some(n as usize),
-                    _ => err(
-                        item.pos,
-                        "`jobs` must be a positive integer".into(),
-                        Some("for example `jobs = 6`".into()),
-                    ),
+                    _ => err(item.pos, "`jobs` must be a positive integer".into(), Some("for example `jobs = 6`".into())),
                 }
             }
             if let Some(item) = build.get("cc") {
                 match item.as_str() {
                     Some(s) if !s.is_empty() => config.cc = Some(s.to_string()),
-                    _ => err(
-                        item.pos,
-                        "`cc` must be a non-empty string".into(),
-                        Some("for example `cc = \"clang\"`".into()),
-                    ),
+                    _ => err(item.pos, "`cc` must be a non-empty string".into(), Some("for example `cc = \"clang\"`".into())),
                 }
             }
         }
@@ -191,19 +166,11 @@ impl UserConfig {
                     continue;
                 }
                 if e.key == "srclib" {
-                    err(
-                        e.key_pos,
-                        "`srclib` is the built-in source library and cannot be redefined".into(),
-                        Some("choose another registry name".into()),
-                    );
+                    err(e.key_pos, "`srclib` is the built-in source library and cannot be redefined".into(), Some("choose another registry name".into()));
                     continue;
                 }
                 let Some(t) = e.item.as_table() else {
-                    err(
-                        e.item.pos,
-                        format!("[registries.{}] must be a table", e.key),
-                        Some("write `[registries.<name>]` with `index = \"...\"`".into()),
-                    );
+                    err(e.item.pos, format!("[registries.{}] must be a table", e.key), Some("write `[registries.<name>]` with `index = \"...\"`".into()));
                     continue;
                 };
                 check_keys(t, &["index"], &format!("[registries.{}]", e.key), &mut err);
@@ -211,57 +178,30 @@ impl UserConfig {
                     Some((Some(index), pos)) => {
                         let index = if super::git::is_remote(index) {
                             if let Err(msg) = super::git::validate_url(index) {
-                                err(
-                                    pos,
-                                    format!("unsupported registry URL: {msg}"),
-                                    Some(super::git::URL_HELP.into()),
-                                );
+                                err(pos, format!("unsupported registry URL: {msg}"), Some(super::git::URL_HELP.into()));
                                 continue;
                             }
                             index.to_string()
                         } else {
                             base.join(index).to_string_lossy().into_owned()
                         };
-                        config.registries.insert(
-                            e.key.clone(),
-                            RegistryConfig {
-                                name: e.key.clone(),
-                                index,
-                            },
-                        );
+                        config.registries.insert(e.key.clone(), RegistryConfig { name: e.key.clone(), index });
                     }
                     Some((None, pos)) => err(pos, "`index` must be a string".into(), None),
-                    None => err(
-                        t.pos,
-                        format!("[registries.{}] is missing `index`", e.key),
-                        Some("add `index = \"<git URL or directory>\"`".into()),
-                    ),
+                    None => err(t.pos, format!("[registries.{}] is missing `index`", e.key), Some("add `index = \"<git URL or directory>\"`".into())),
                 }
             }
         }
-        if diags.is_empty() {
-            Ok(config)
-        } else {
-            Err(PkgError::Diagnostics(diags))
-        }
+        if diags.is_empty() { Ok(config) } else { Err(PkgError::Diagnostics(diags)) }
     }
 }
 
-fn check_keys(
-    table: &Table,
-    known: &[&str],
-    context: &str,
-    err: &mut dyn FnMut(toml::Pos, String, Option<String>),
-) {
+fn check_keys(table: &Table, known: &[&str], context: &str, err: &mut dyn FnMut(toml::Pos, String, Option<String>)) {
     for e in &table.entries {
         if known.contains(&e.key.as_str()) {
             continue;
         }
-        let message = if context.is_empty() {
-            format!("unknown section `{}`", e.key)
-        } else {
-            format!("unknown key `{}` in {context}", e.key)
-        };
+        let message = if context.is_empty() { format!("unknown section `{}`", e.key) } else { format!("unknown key `{}` in {context}", e.key) };
         let help = match did_you_mean(&e.key, known) {
             Some(s) => format!("did you mean `{s}`?"),
             None => format!("expected one of: {}", known.join(", ")),
@@ -299,17 +239,12 @@ fn parse_bool(var: &str, value: &str) -> Result<bool, PkgError> {
     match value.trim().to_ascii_lowercase().as_str() {
         "1" | "true" | "yes" | "on" => Ok(true),
         "" | "0" | "false" | "no" | "off" => Ok(false),
-        _ => Err(PkgError::msg(format!(
-            "`{var}` must be true or false, not `{value}`"
-        ))),
+        _ => Err(PkgError::msg(format!("`{var}` must be true or false, not `{value}`"))),
     }
 }
 
 impl Settings {
-    pub fn resolve(
-        overrides: &Overrides,
-        manifest: Option<&Manifest>,
-    ) -> Result<Settings, PkgError> {
+    pub fn resolve(overrides: &Overrides, manifest: Option<&Manifest>) -> Result<Settings, PkgError> {
         let user = UserConfig::load()?;
         Settings::resolve_with(overrides, manifest, user, |k| env::var(k).ok())
     }
@@ -322,91 +257,41 @@ impl Settings {
         env: impl Fn(&str) -> Option<String>,
     ) -> Result<Settings, PkgError> {
         let offline = if let Some(v) = overrides.offline.filter(|v| *v) {
-            Setting {
-                value: v,
-                origin: Origin::Flag,
-            }
+            Setting { value: v, origin: Origin::Flag }
         } else if let Some(v) = env("VANTA_OFFLINE") {
-            Setting {
-                value: parse_bool("VANTA_OFFLINE", &v)?,
-                origin: Origin::Env,
-            }
+            Setting { value: parse_bool("VANTA_OFFLINE", &v)?, origin: Origin::Env }
         } else if let Some(v) = user.offline {
-            Setting {
-                value: v,
-                origin: Origin::User,
-            }
+            Setting { value: v, origin: Origin::User }
         } else {
-            Setting {
-                value: false,
-                origin: Origin::Default,
-            }
+            Setting { value: false, origin: Origin::Default }
         };
         let jobs = if let Some(j) = overrides.jobs {
-            Setting {
-                value: j,
-                origin: Origin::Flag,
-            }
+            Setting { value: j, origin: Origin::Flag }
         } else if let Some(v) = env("VANTA_JOBS").filter(|v| !v.is_empty()) {
             match v.trim().parse::<usize>() {
-                Ok(n) if n > 0 => Setting {
-                    value: n,
-                    origin: Origin::Env,
-                },
+                Ok(n) if n > 0 => Setting { value: n, origin: Origin::Env },
                 _ => {
-                    return Err(PkgError::msg(format!(
-                        "`VANTA_JOBS` must be a positive integer, not `{v}`"
-                    )));
+                    return Err(PkgError::msg(format!("`VANTA_JOBS` must be a positive integer, not `{v}`")));
                 }
             }
         } else if let Some(j) = user.jobs {
-            Setting {
-                value: j,
-                origin: Origin::User,
-            }
+            Setting { value: j, origin: Origin::User }
         } else {
-            Setting {
-                value: std::thread::available_parallelism().map_or(1, |n| n.get()),
-                origin: Origin::Default,
-            }
+            Setting { value: std::thread::available_parallelism().map_or(1, |n| n.get()), origin: Origin::Default }
         };
         let cc = if let Some(c) = overrides.cc.clone() {
-            Setting {
-                value: c,
-                origin: Origin::Flag,
-            }
+            Setting { value: c, origin: Origin::Flag }
         } else if let Some(c) = env("VANTA_CC").filter(|v| !v.is_empty()) {
-            Setting {
-                value: c,
-                origin: Origin::Env,
-            }
+            Setting { value: c, origin: Origin::Env }
         } else if let Some(c) = manifest.and_then(|m| m.build.cc.clone()) {
-            Setting {
-                value: c,
-                origin: Origin::Project,
-            }
+            Setting { value: c, origin: Origin::Project }
         } else if let Some(c) = user.cc.clone() {
-            Setting {
-                value: c,
-                origin: Origin::User,
-            }
+            Setting { value: c, origin: Origin::User }
         } else {
-            Setting {
-                value: if cfg!(windows) { "clang" } else { "cc" }.to_string(),
-                origin: Origin::Default,
-            }
+            Setting { value: if cfg!(windows) { "clang" } else { "cc" }.to_string(), origin: Origin::Default }
         };
-        let cache_dir = user
-            .cache_dir
-            .clone()
-            .unwrap_or_else(|| crate::paths::vanta_home().join("cache"));
-        Ok(Settings {
-            offline,
-            jobs,
-            cc,
-            cache_dir,
-            user,
-        })
+        let cache_dir = user.cache_dir.clone().unwrap_or_else(|| crate::paths::vanta_home().join("cache"));
+        Ok(Settings { offline, jobs, cc, cache_dir, user })
     }
 }
 
@@ -425,10 +310,7 @@ mod tests {
         assert_eq!(c.cc.as_deref(), Some("clang"));
         assert_eq!(c.offline, Some(true));
         assert_eq!(c.cache_dir, Some(PathBuf::from("/home/u/.vanta/c")));
-        assert_eq!(
-            c.registries["corp"].index,
-            "https://git.example.com/index.git"
-        );
+        assert_eq!(c.registries["corp"].index, "https://git.example.com/index.git");
         assert_eq!(c.registries["local"].index, "/home/u/.vanta/reg");
     }
 
@@ -436,8 +318,7 @@ mod tests {
     fn config_errors() {
         let e = UserConfig::parse("[biuld]\n", Path::new("/c.toml")).unwrap_err();
         assert!(e.to_string().contains("did you mean `build`"), "{e}");
-        let e = UserConfig::parse("[registries.srclib]\nindex = \"x\"\n", Path::new("/c.toml"))
-            .unwrap_err();
+        let e = UserConfig::parse("[registries.srclib]\nindex = \"x\"\n", Path::new("/c.toml")).unwrap_err();
         assert!(e.to_string().contains("built-in"), "{e}");
         let e = UserConfig::parse("[build]\njobs = 0\n", Path::new("/c.toml")).unwrap_err();
         assert!(e.to_string().contains("positive"), "{e}");
@@ -445,57 +326,24 @@ mod tests {
 
     #[test]
     fn precedence_order() {
-        let user = UserConfig {
-            jobs: Some(3),
-            cc: Some("gcc".into()),
-            offline: Some(false),
-            ..UserConfig::default()
-        };
-        let manifest = Manifest::parse(
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[build]\ncc = \"tcc\"\n",
-            Path::new("/p/vanta.toml"),
-        )
-        .unwrap();
+        let user = UserConfig { jobs: Some(3), cc: Some("gcc".into()), offline: Some(false), ..UserConfig::default() };
+        let manifest = Manifest::parse("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[build]\ncc = \"tcc\"\n", Path::new("/p/vanta.toml")).unwrap();
         let none = |_: &str| None;
-        let s = Settings::resolve_with(&Overrides::default(), Some(&manifest), user.clone(), none)
-            .unwrap();
-        assert_eq!(
-            s.cc,
-            Setting {
-                value: "tcc".into(),
-                origin: Origin::Project
-            }
-        );
-        assert_eq!(
-            s.jobs,
-            Setting {
-                value: 3,
-                origin: Origin::User
-            }
-        );
+        let s = Settings::resolve_with(&Overrides::default(), Some(&manifest), user.clone(), none).unwrap();
+        assert_eq!(s.cc, Setting { value: "tcc".into(), origin: Origin::Project });
+        assert_eq!(s.jobs, Setting { value: 3, origin: Origin::User });
         assert_eq!(s.offline.origin, Origin::User);
         let env = |k: &str| match k {
             "VANTA_CC" => Some("zig cc".to_string()),
             "VANTA_OFFLINE" => Some("1".to_string()),
             _ => None,
         };
-        let s = Settings::resolve_with(&Overrides::default(), Some(&manifest), user.clone(), env)
-            .unwrap();
+        let s = Settings::resolve_with(&Overrides::default(), Some(&manifest), user.clone(), env).unwrap();
         assert_eq!(s.cc.origin, Origin::Env);
         assert!(s.offline.value);
-        let flags = Overrides {
-            cc: Some("clang".into()),
-            jobs: Some(1),
-            offline: Some(true),
-        };
+        let flags = Overrides { cc: Some("clang".into()), jobs: Some(1), offline: Some(true) };
         let s = Settings::resolve_with(&flags, Some(&manifest), user, env).unwrap();
-        assert_eq!(
-            s.cc,
-            Setting {
-                value: "clang".into(),
-                origin: Origin::Flag
-            }
-        );
+        assert_eq!(s.cc, Setting { value: "clang".into(), origin: Origin::Flag });
         assert_eq!(s.jobs.origin, Origin::Flag);
         assert_eq!(s.offline.origin, Origin::Flag);
         assert_eq!(precedence()[0], Origin::Flag);

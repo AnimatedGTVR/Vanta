@@ -114,13 +114,26 @@ fn project_for(req: &Request, term: &Term) -> Result<(Project, Option<Manifest>)
         let name = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "main".into());
         let out_dir = dir.join("build");
         let roots = vec![std_root(), Root { prefix: String::new(), dir: dir.clone(), package: name.clone(), entry: None }];
-        return Ok((Project { name: name.clone(), roots, entry: file, package: name, out_dir, display_base: std::env::current_dir().ok(), extra_entries: Vec::new(), link_libs: Vec::new() }, None));
+        return Ok((
+            Project {
+                name: name.clone(),
+                roots,
+                entry: file,
+                package: name,
+                out_dir,
+                display_base: std::env::current_dir().ok(),
+                extra_entries: Vec::new(),
+                link_libs: Vec::new(),
+            },
+            None,
+        ));
     }
     if req.path.extension().is_some_and(|e| e == "va") {
         return Err(fail(format!("file `{}` not found", req.path.display()), None));
     }
     let manifest = Manifest::find(&req.path)?;
-    let options = pkg::resolve::ResolveOptions { offline: req.offline, locked: req.locked, include_dev: req.kind == Kind::Test, target_os: os.clone(), update: None };
+    let options =
+        pkg::resolve::ResolveOptions { offline: req.offline, locked: req.locked, include_dev: req.kind == Kind::Test, target_os: os.clone(), update: None };
     let resolution = pkg::resolve::resolve(&manifest, &options, term)?;
     let package = manifest.package.name.clone();
     let src = manifest.dir.join("src");
@@ -149,7 +162,10 @@ fn project_for(req: &Request, term: &Term) -> Result<(Project, Option<Manifest>)
         return Err(fail(format!("entry file `{}` does not exist", pkg::display_path(&entry)), Some("set `[build] entry` in vanta.toml, or create the file")));
     }
     let out_dir = manifest.output_dir();
-    Ok((Project { name: package.clone(), roots, entry, package, out_dir, display_base: Some(manifest.dir.clone()), extra_entries: extra, link_libs }, Some(manifest)))
+    Ok((
+        Project { name: package.clone(), roots, entry, package, out_dir, display_base: Some(manifest.dir.clone()), extra_entries: extra, link_libs },
+        Some(manifest),
+    ))
 }
 
 /// Runs a build. Diagnostics are returned for the caller to print.
@@ -171,7 +187,18 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     let started = Instant::now();
     let (program, diagnostics, sources) = sema::analyze(&options);
     let tname = target_name(req.target);
-    let mut outcome = Outcome { artifact: None, tests: Vec::new(), diagnostics, sources, name: project.name.clone(), target_name: tname.clone(), up_to_date: false, c_lines: 0, modules: 0, functions: 0 };
+    let mut outcome = Outcome {
+        artifact: None,
+        tests: Vec::new(),
+        diagnostics,
+        sources,
+        name: project.name.clone(),
+        target_name: tname.clone(),
+        up_to_date: false,
+        c_lines: 0,
+        modules: 0,
+        functions: 0,
+    };
     let Some(mut program) = program else {
         return Err(BuildError::Diagnostics(Box::new(outcome)));
     };
@@ -197,7 +224,8 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     let stem = if is_test { format!("{}-test", project.name) } else { project.name.clone() };
     let c_path = dir.join("obj").join(format!("{stem}.c"));
     let cc = find_cc(req, manifest.as_ref(), &os)?;
-    let flags = compile_flags(&req.profile, &os, freestanding, is_lib && req.kind == Kind::SharedLib, !freestanding && req.kind != Kind::StaticLib && !cc.msvc_style);
+    let flags =
+        compile_flags(&req.profile, &os, freestanding, is_lib && req.kind == Kind::SharedLib, !freestanding && req.kind != Kind::StaticLib && !cc.msvc_style);
     let rt_dir = paths::runtime_dir();
     let windows = os == "windows";
     let artifact = match req.kind {
@@ -208,7 +236,16 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     // Cache: the artifact is reused when the C source, flags, compiler and runtime are unchanged.
     let rt_src = fs::read(rt_dir.join("vanta_rt.c")).unwrap_or_default();
     let rt_hdr = fs::read(rt_dir.join("vanta_rt.h")).unwrap_or_default();
-    let key_material = format!("{}\n{}\n{}\n{}\n{:?}\n{}\n{}", cc.path, cc.version, flags.join(" "), link_libs.join(" "), req.kind, sha256::hex_digest(&rt_src), sha256::hex_digest(&rt_hdr));
+    let key_material = format!(
+        "{}\n{}\n{}\n{}\n{:?}\n{}\n{}",
+        cc.path,
+        cc.version,
+        flags.join(" "),
+        link_libs.join(" "),
+        req.kind,
+        sha256::hex_digest(&rt_src),
+        sha256::hex_digest(&rt_hdr)
+    );
     let key = sha256::hex_digest(format!("{key_material}\n{}", out.c_source).as_bytes());
     let stamp = dir.join("obj").join(format!("{stem}.stamp"));
     if artifact.is_file() && fs::read_to_string(&stamp).ok().as_deref() == Some(key.as_str()) {
@@ -228,7 +265,9 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
         return Ok(outcome);
     }
     // Runtime object, cached separately.
-    let rt_key = sha256::hex_digest(format!("{}\n{}\n{}\n{}\n{}", cc.path, cc.version, flags.join(" "), sha256::hex_digest(&rt_src), sha256::hex_digest(&rt_hdr)).as_bytes());
+    let rt_key = sha256::hex_digest(
+        format!("{}\n{}\n{}\n{}\n{}", cc.path, cc.version, flags.join(" "), sha256::hex_digest(&rt_src), sha256::hex_digest(&rt_hdr)).as_bytes(),
+    );
     let rt_obj = dir.join("obj").join(format!("vanta_rt-{}.o", &rt_key[..16]));
     let main_obj = dir.join("obj").join(format!("{stem}.o"));
     let rt_c = rt_dir.join("vanta_rt.c").to_string_lossy().to_string();
@@ -252,7 +291,8 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
         } else {
             None
         };
-        let r1 = run_cc(&cc, &flags, &[c_path.to_string_lossy().to_string()], &["-c".into(), "-o".into(), main_obj.to_string_lossy().to_string()], &rt_dir, term);
+        let r1 =
+            run_cc(&cc, &flags, &[c_path.to_string_lossy().to_string()], &["-c".into(), "-o".into(), main_obj.to_string_lossy().to_string()], &rt_dir, term);
         let r2 = h.map(|h| h.join().unwrap_or_else(|_| Err(fail("the runtime compiler thread failed", None))));
         (r1, r2)
     });
@@ -292,7 +332,10 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
             }
             let o = Command::new(&cc.path).args(&link).output().map_err(|e| fail(format!("cannot run the C compiler `{}`: {e}", cc.path), None))?;
             if !o.status.success() {
-                return Err(fail(format!("linking failed:\n{}", String::from_utf8_lossy(&o.stderr).trim_end()), Some("check the `[target.<os>] link` libraries in vanta.toml")));
+                return Err(fail(
+                    format!("linking failed:\n{}", String::from_utf8_lossy(&o.stderr).trim_end()),
+                    Some("check the `[target.<os>] link` libraries in vanta.toml"),
+                ));
             }
         }
     }
@@ -311,7 +354,9 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
 /// A C header declaring the library's `export` functions.
 fn library_header(name: &str, c: &str) -> String {
     let guard = format!("{}_H", name.to_uppercase().replace('-', "_"));
-    let mut h = format!("/* C interface of the Vanta library `{name}`. Generated; do not edit. */\n#ifndef {guard}\n#define {guard}\n#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\nvoid vt_library_init(void);\n");
+    let mut h = format!(
+        "/* C interface of the Vanta library `{name}`. Generated; do not edit. */\n#ifndef {guard}\n#define {guard}\n#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\nvoid vt_library_init(void);\n"
+    );
     let mut in_decls = false;
     for line in c.lines() {
         if line.starts_with("/* ---- declarations") {
@@ -359,7 +404,13 @@ fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str) -> Result<Cc, B
         if let Ok(o) = Command::new(c).arg("--version").output() {
             if o.status.success() {
                 let version = String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string();
-                let ar = if c.contains("mingw32-gcc") { c.replace("-gcc", "-ar") } else if c.contains("clang") { "llvm-ar".into() } else { "ar".into() };
+                let ar = if c.contains("mingw32-gcc") {
+                    c.replace("-gcc", "-ar")
+                } else if c.contains("clang") {
+                    "llvm-ar".into()
+                } else {
+                    "ar".into()
+                };
                 let ar = if Command::new(&ar).arg("--version").output().is_ok() { ar } else { "ar".into() };
                 // clang targeting MSVC links with link.exe: no GCC-style LTO or `-s`.
                 let triple = Command::new(c).arg("-dumpmachine").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
@@ -380,14 +431,17 @@ fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str) -> Result<Cc, B
 
 fn compile_flags(profile: &Profile, os: &str, freestanding: bool, shared: bool, lto_ok: bool) -> Vec<String> {
     let mut f: Vec<String> = vec!["-std=gnu11".into(), "-fno-strict-aliasing".into(), "-fopenmp-simd".into(), "-w".into()];
-    f.push(format!("-O{}", match profile.optimization {
-        OptLevel::O0 => "0",
-        OptLevel::O1 => "1",
-        OptLevel::O2 => "2",
-        OptLevel::O3 => "3",
-        OptLevel::Size => "s",
-        OptLevel::MinSize => "s",
-    }));
+    f.push(format!(
+        "-O{}",
+        match profile.optimization {
+            OptLevel::O0 => "0",
+            OptLevel::O1 => "1",
+            OptLevel::O2 => "2",
+            OptLevel::O3 => "3",
+            OptLevel::Size => "s",
+            OptLevel::MinSize => "s",
+        }
+    ));
     if profile.debug {
         f.push("-g".into());
     }

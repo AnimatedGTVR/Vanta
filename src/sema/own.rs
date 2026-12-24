@@ -37,8 +37,26 @@ pub fn check_program(p: &mut Program, diags: &mut Diagnostics) {
         let Some(body) = p.funcs[fi].body.take() else { continue };
         let (out, moved) = {
             let f = &p.funcs[fi];
-            let zero_filled: HashSet<LocalId> = f.locals.iter().enumerate().filter(|(_, l)| matches!(p.types.kind(l.ty), super::types::TyKind::Array(..))).map(|(i, _)| LocalId(i as u32)).collect();
-            let mut flow = Flow { locals: &f.locals, file: f.file, diags: Vec::new(), reported: HashSet::new(), loop_breaks: Vec::new(), in_defer: 0, defer_outer: Vec::new(), declared: vec![HashSet::new()], moved_any: HashSet::new(), uninit_decl: HashMap::new(), zero_filled };
+            let zero_filled: HashSet<LocalId> = f
+                .locals
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| matches!(p.types.kind(l.ty), super::types::TyKind::Array(..)))
+                .map(|(i, _)| LocalId(i as u32))
+                .collect();
+            let mut flow = Flow {
+                locals: &f.locals,
+                file: f.file,
+                diags: Vec::new(),
+                reported: HashSet::new(),
+                loop_breaks: Vec::new(),
+                in_defer: 0,
+                defer_outer: Vec::new(),
+                declared: vec![HashSet::new()],
+                moved_any: HashSet::new(),
+                uninit_decl: HashMap::new(),
+                zero_filled,
+            };
             let mut st: State = Some(HashMap::new());
             flow.block(&body, &mut st);
             (flow.diags, flow.moved_any)
@@ -99,7 +117,11 @@ impl Flow<'_> {
         self.use_local(l, span, st);
         if self.in_defer > 0 && self.defer_outer.last().is_some_and(|o| o.contains(&l)) {
             let name = &self.locals[l.0 as usize].name;
-            self.diags.push(Diagnostic::error("V0316", format!("`defer` cannot move `{name}`, which is declared outside it")).at(self.file, span, "moved inside defer").help("deferred code runs when the block ends; it may only borrow outer values"));
+            self.diags.push(
+                Diagnostic::error("V0316", format!("`defer` cannot move `{name}`, which is declared outside it"))
+                    .at(self.file, span, "moved inside defer")
+                    .help("deferred code runs when the block ends; it may only borrow outer values"),
+            );
         }
         self.moved_any.insert(l);
         if let Some(s) = st {
@@ -266,7 +288,20 @@ impl Flow<'_> {
         match &e.kind {
             ExprKind::Local(l) => self.use_local(*l, e.span, st),
             ExprKind::Move(l) => self.move_local(*l, e.span, st),
-            ExprKind::Field(b, _) | ExprKind::Component(b, _) | ExprKind::VariantField(b, _, _) | ExprKind::Deref(b) | ExprKind::RefOf(b) | ExprKind::ArrayToSpan(b) | ExprKind::Unary(_, b) | ExprKind::Cast(b, _) | ExprKind::Widen(b) | ExprKind::WrapSome(b) | ExprKind::WrapOk(b) | ExprKind::WrapErr(b) | ExprKind::Await(b) | ExprKind::ToDyn(b, _, _) => self.expr(b, st),
+            ExprKind::Field(b, _)
+            | ExprKind::Component(b, _)
+            | ExprKind::VariantField(b, _, _)
+            | ExprKind::Deref(b)
+            | ExprKind::RefOf(b)
+            | ExprKind::ArrayToSpan(b)
+            | ExprKind::Unary(_, b)
+            | ExprKind::Cast(b, _)
+            | ExprKind::Widen(b)
+            | ExprKind::WrapSome(b)
+            | ExprKind::WrapOk(b)
+            | ExprKind::WrapErr(b)
+            | ExprKind::Await(b)
+            | ExprKind::ToDyn(b, _, _) => self.expr(b, st),
             ExprKind::Index(a, b) | ExprKind::PtrIndex(a, b) | ExprKind::StrIndex(a, b) | ExprKind::StrConcat(a, b) => {
                 self.expr(a, st);
                 self.expr(b, st);
@@ -296,7 +331,13 @@ impl Flow<'_> {
                     self.expr(x, st);
                 }
             }
-            ExprKind::Call { args, .. } | ExprKind::CallIface { args, .. } | ExprKind::CallDyn { args, .. } | ExprKind::Builtin(_, args) | ExprKind::Array(args) | ExprKind::Variant { fields: args, .. } | ExprKind::Spawn { args, .. } => {
+            ExprKind::Call { args, .. }
+            | ExprKind::CallIface { args, .. }
+            | ExprKind::CallDyn { args, .. }
+            | ExprKind::Builtin(_, args)
+            | ExprKind::Array(args)
+            | ExprKind::Variant { fields: args, .. }
+            | ExprKind::Spawn { args, .. } => {
                 for a in args {
                     self.expr(a, st);
                 }

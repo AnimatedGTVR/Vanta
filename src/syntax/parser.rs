@@ -17,15 +17,7 @@ use crate::diag::{Diagnostic, FileId};
 const MAX_DEPTH: u32 = 200;
 
 pub fn parse(source: &str, lexed: &Lexed, file: FileId) -> (File, Vec<Diagnostic>) {
-    let mut parser = Parser {
-        src: source,
-        tokens: &lexed.tokens,
-        pos: 0,
-        file,
-        errors: Vec::new(),
-        nl_stack: vec![false],
-        depth: 0,
-    };
+    let mut parser = Parser { src: source, tokens: &lexed.tokens, pos: 0, file, errors: Vec::new(), nl_stack: vec![false], depth: 0 };
     let file = parser.file();
     (file, parser.errors)
 }
@@ -43,9 +35,7 @@ struct Parser<'a> {
     depth: u32,
 }
 
-const PRIMITIVE_CONST_TYPES: &[&str] = &[
-    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "bool", "char",
-];
+const PRIMITIVE_CONST_TYPES: &[&str] = &["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "bool", "char"];
 
 impl<'a> Parser<'a> {
     // ----- token helpers -------------------------------------------------
@@ -59,9 +49,7 @@ impl<'a> Parser<'a> {
     }
 
     fn peek_at(&self, n: usize) -> Tk {
-        self.tokens
-            .get(self.pos + n)
-            .map_or(Tk::Eof, |t| t.kind)
+        self.tokens.get(self.pos + n).map_or(Tk::Eof, |t| t.kind)
     }
 
     fn tok_at(&self, n: usize) -> Token {
@@ -94,11 +82,7 @@ impl<'a> Parser<'a> {
     }
 
     fn prev_span(&self) -> Span {
-        if self.pos == 0 {
-            Span::default()
-        } else {
-            self.tokens[self.pos - 1].span
-        }
+        if self.pos == 0 { Span::default() } else { self.tokens[self.pos - 1].span }
     }
 
     fn err_here(&self, message: impl Into<String>, label: impl Into<String>) -> Diagnostic {
@@ -114,36 +98,22 @@ impl<'a> Parser<'a> {
 
     fn expected(&self, what: &str) -> Diagnostic {
         let found = self.peek();
-        let found_text = if matches!(found, Tk::Ident) {
-            format!("`{}`", self.text(self.tok()))
-        } else {
-            found.describe().to_string()
-        };
+        let found_text = if matches!(found, Tk::Ident) { format!("`{}`", self.text(self.tok())) } else { found.describe().to_string() };
         self.err_here(format!("expected {what}, found {found_text}"), format!("expected {what}"))
     }
 
     fn expect(&mut self, kind: Tk, what: &str) -> PResult<Token> {
-        if self.at(kind) {
-            Ok(self.bump())
-        } else {
-            Err(self.expected(what))
-        }
+        if self.at(kind) { Ok(self.bump()) } else { Err(self.expected(what)) }
     }
 
     fn ident(&mut self, what: &str) -> PResult<Ident> {
         if self.at(Tk::Ident) {
             let t = self.bump();
-            Ok(Ident {
-                name: self.text(t).to_string(),
-                span: t.span,
-            })
+            Ok(Ident { name: self.text(t).to_string(), span: t.span })
         } else if self.peek().is_keyword() && !matches!(self.peek(), Tk::True | Tk::False | Tk::None | Tk::Null | Tk::SelfKw) {
             let t = self.tok();
             Err(self
-                .err_here(
-                    format!("expected {what}, found keyword {}", t.kind.describe()),
-                    "reserved keyword",
-                )
+                .err_here(format!("expected {what}, found keyword {}", t.kind.describe()), "reserved keyword")
                 .help("keywords cannot be used as names; choose another name"))
         } else {
             Err(self.expected(what))
@@ -152,12 +122,28 @@ impl<'a> Parser<'a> {
 
     /// Accepts contextual keywords (`init`, `test`, ...) as plain names where a member name is expected.
     fn name_or_keyword(&mut self, what: &str) -> PResult<Ident> {
-        if self.at(Tk::Ident) || matches!(self.peek(), Tk::Init | Tk::Deinit | Tk::Test | Tk::Type | Tk::Spawn | Tk::Await | Tk::Region | Tk::Claim | Tk::Fail | Tk::Defer | Tk::Property | Tk::Assert | Tk::Compile | Tk::Ref | Tk::Own) {
+        if self.at(Tk::Ident)
+            || matches!(
+                self.peek(),
+                Tk::Init
+                    | Tk::Deinit
+                    | Tk::Test
+                    | Tk::Type
+                    | Tk::Spawn
+                    | Tk::Await
+                    | Tk::Region
+                    | Tk::Claim
+                    | Tk::Fail
+                    | Tk::Defer
+                    | Tk::Property
+                    | Tk::Assert
+                    | Tk::Compile
+                    | Tk::Ref
+                    | Tk::Own
+            )
+        {
             let t = self.bump();
-            Ok(Ident {
-                name: self.text(t).to_string(),
-                span: t.span,
-            })
+            Ok(Ident { name: self.text(t).to_string(), span: t.span })
         } else {
             self.ident(what)
         }
@@ -177,10 +163,7 @@ impl<'a> Parser<'a> {
     fn enter(&mut self) -> PResult<()> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
-            return Err(self.err_here(
-                "nesting is too deep",
-                "the parser limit is 200 levels",
-            ));
+            return Err(self.err_here("nesting is too deep", "the parser limit is 200 levels"));
         }
         Ok(())
     }
@@ -241,12 +224,7 @@ impl<'a> Parser<'a> {
     // ----- file and items -----------------------------------------------
 
     fn file(&mut self) -> File {
-        let mut file = File {
-            module: None,
-            doc: None,
-            uses: Vec::new(),
-            items: Vec::new(),
-        };
+        let mut file = File { module: None, doc: None, uses: Vec::new(), items: Vec::new() };
         let doc = self.doc_comments();
         if self.at(Tk::Module) {
             let start = self.bump().span;
@@ -326,12 +304,7 @@ impl<'a> Parser<'a> {
         }
         let span = start.to(self.prev_span());
         self.end_stmt()?;
-        Ok(Use {
-            path,
-            alias,
-            names,
-            span,
-        })
+        Ok(Use { path, alias, names, span })
     }
 
     fn visibility(&mut self) -> Vis {
@@ -370,12 +343,7 @@ impl<'a> Parser<'a> {
                     self.bump();
                     let mut decl = self.type_decl_rest(start)?;
                     decl.is_extern = true;
-                    return Ok(Item {
-                        kind: ItemKind::Type(decl),
-                        vis,
-                        doc,
-                        span: start.to(self.prev_span()),
-                    });
+                    return Ok(Item { kind: ItemKind::Type(decl), vis, doc, span: start.to(self.prev_span()) });
                 }
                 Tk::Extern => {
                     self.bump();
@@ -467,12 +435,7 @@ impl<'a> Parser<'a> {
                 return Err(d);
             }
         };
-        Ok(Item {
-            kind,
-            vis,
-            doc,
-            span: start.to(self.prev_span()),
-        })
+        Ok(Item { kind, vis, doc, span: start.to(self.prev_span()) })
     }
 
     fn compile_item(&mut self) -> PResult<ItemKind> {
@@ -493,12 +456,7 @@ impl<'a> Parser<'a> {
             let cond = self.paren_cond()?;
             let then = self.item_block()?;
             let otherwise = if self.eat(Tk::Else) { self.compile_else_items()? } else { Vec::new() };
-            Ok(vec![Item {
-                kind: ItemKind::CompileWhen { cond, then, otherwise },
-                vis: Vis::Default,
-                doc: None,
-                span: start.to(self.prev_span()),
-            }])
+            Ok(vec![Item { kind: ItemKind::CompileWhen { cond, then, otherwise }, vis: Vis::Default, doc: None, span: start.to(self.prev_span()) }])
         } else {
             self.item_block()
         }
@@ -633,19 +591,7 @@ impl<'a> Parser<'a> {
         if body.is_none() || matches!(body, Some(Body::Expr(_))) {
             self.end_stmt()?;
         }
-        Ok(Func {
-            name,
-            generics,
-            receiver,
-            params,
-            ret,
-            error,
-            contracts,
-            body,
-            tactics,
-            flags,
-            span: start.to(self.prev_span()),
-        })
+        Ok(Func { name, generics, receiver, params, ret, error, contracts, body, tactics, flags, span: start.to(self.prev_span()) })
     }
 
     fn contracts(&mut self) -> PResult<Vec<Contract>> {
@@ -658,11 +604,7 @@ impl<'a> Parser<'a> {
             };
             let start = self.bump().span;
             let cond = self.expr()?;
-            contracts.push(Contract {
-                kind,
-                span: start.to(cond.span),
-                cond,
-            });
+            contracts.push(Contract { kind, span: start.to(cond.span), cond });
         }
         Ok(contracts)
     }
@@ -744,15 +686,7 @@ impl<'a> Parser<'a> {
             self.end_stmt()?;
         }
         let _ = start;
-        Ok(TypeDecl {
-            name,
-            generics,
-            components,
-            contracts,
-            members,
-            kind,
-            is_extern: false,
-        })
+        Ok(TypeDecl { name, generics, components, contracts, members, kind, is_extern: false })
     }
 
     fn members(&mut self) -> PResult<Vec<Member>> {
@@ -835,7 +769,11 @@ impl<'a> Parser<'a> {
                                 set = Some((param, p.block()?));
                             }
                             _ => {
-                                return Err(Diagnostic::error("V0102", format!("expected `get` or `set`, found `{}`", word.name)).at(p.file, word.span, "unknown accessor"));
+                                return Err(Diagnostic::error("V0102", format!("expected `get` or `set`, found `{}`", word.name)).at(
+                                    p.file,
+                                    word.span,
+                                    "unknown accessor",
+                                ));
                             }
                         }
                     }
@@ -856,12 +794,7 @@ impl<'a> Parser<'a> {
             }
             _ => return Err(self.expected("a field, `func`, `init`, `deinit` or `property`")),
         };
-        Ok(Member {
-            vis,
-            doc,
-            kind,
-            span: start.to(self.prev_span()),
-        })
+        Ok(Member { vis, doc, kind, span: start.to(self.prev_span()) })
     }
 
     fn enum_decl(&mut self) -> PResult<EnumDecl> {
@@ -915,13 +848,7 @@ impl<'a> Parser<'a> {
             Ok(())
         })?;
         self.expect(Tk::RBracket, "`]` to close the enum")?;
-        Ok(EnumDecl {
-            name,
-            generics,
-            repr,
-            variants,
-            members,
-        })
+        Ok(EnumDecl { name, generics, repr, variants, members })
     }
 
     fn interface_decl(&mut self) -> PResult<InterfaceDecl> {
@@ -945,11 +872,7 @@ impl<'a> Parser<'a> {
             Ok(())
         })?;
         self.expect(Tk::RBracket, "`]` to close the interface")?;
-        Ok(InterfaceDecl {
-            name,
-            generics,
-            methods,
-        })
+        Ok(InterfaceDecl { name, generics, methods })
     }
 
     fn impl_decl(&mut self) -> PResult<ImplDecl> {
@@ -976,12 +899,7 @@ impl<'a> Parser<'a> {
             Ok(())
         })?;
         self.expect(Tk::RBracket, "`]` to close the implementation")?;
-        Ok(ImplDecl {
-            generics,
-            interface,
-            target,
-            methods,
-        })
+        Ok(ImplDecl { generics, interface, target, methods })
     }
 
     // ----- types ---------------------------------------------------------
@@ -1107,9 +1025,7 @@ impl<'a> Parser<'a> {
         self.leave();
         r?;
         if !self.at(Tk::RBracket) {
-            return Err(Diagnostic::error("V0104", "unclosed block")
-                .at(self.file, open.span, "this `[` is never closed")
-                .help("add `]` to close the block"));
+            return Err(Diagnostic::error("V0104", "unclosed block").at(self.file, open.span, "this `[` is never closed").help("add `]` to close the block"));
         }
         let close = self.bump();
         Ok(Block { stmts, span: open.span.to(close.span) })
@@ -1566,8 +1482,7 @@ impl<'a> Parser<'a> {
                 match value {
                     Ok(v) if v <= u64::MAX as u128 => ExprKind::Int(v),
                     _ => {
-                        return Err(Diagnostic::error("V0105", "integer literal is too large")
-                            .at(self.file, span, "does not fit in 64 bits"));
+                        return Err(Diagnostic::error("V0105", "integer literal is too large").at(self.file, span, "does not fit in 64 bits"));
                     }
                 }
             }
@@ -1681,11 +1596,7 @@ impl<'a> Parser<'a> {
                 }
                 let guard = if p.eat(Tk::When) { Some(p.with_nl(true, |p| p.expr())?) } else { None };
                 p.expect(Tk::Colon, "`:` after the pattern")?;
-                let body = if p.at(Tk::LBracket) && !p.tok().joined() {
-                    ArmBody::Block(p.block()?)
-                } else {
-                    ArmBody::Expr(p.expr()?)
-                };
+                let body = if p.at(Tk::LBracket) && !p.tok().joined() { ArmBody::Block(p.block()?) } else { ArmBody::Expr(p.expr()?) };
                 arms.push(MatchArm { patterns, guard, body, span: arm_start.to(p.prev_span()) });
                 if !p.at_stmt_end() && !p.at(Tk::Comma) {
                     return Err(p.expected("a line break or `,` between match arms"));
@@ -1774,9 +1685,23 @@ impl<'a> Parser<'a> {
 fn is_item_start(kind: Tk) -> bool {
     matches!(
         kind,
-        Tk::Func | Tk::Type | Tk::Enum | Tk::Interface | Tk::Impl | Tk::Alias | Tk::Const | Tk::Var
-            | Tk::Use | Tk::Public | Tk::Private | Tk::Internal | Tk::Extern | Tk::Export | Tk::Compile
-            | Tk::Test | Tk::DocComment
+        Tk::Func
+            | Tk::Type
+            | Tk::Enum
+            | Tk::Interface
+            | Tk::Impl
+            | Tk::Alias
+            | Tk::Const
+            | Tk::Var
+            | Tk::Use
+            | Tk::Public
+            | Tk::Private
+            | Tk::Internal
+            | Tk::Extern
+            | Tk::Export
+            | Tk::Compile
+            | Tk::Test
+            | Tk::DocComment
     )
 }
 

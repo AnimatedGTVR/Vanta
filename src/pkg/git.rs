@@ -54,9 +54,7 @@ pub fn validate_url(url: &str) -> Result<(), String> {
         return match scheme.as_str() {
             "https" | "ssh" | "file" => Ok(()),
             "http" => Err("plain http:// is not allowed; use https://".into()),
-            "git" => Err(
-                "the unauthenticated git:// protocol is not allowed; use https:// or ssh://".into(),
-            ),
+            "git" => Err("the unauthenticated git:// protocol is not allowed; use https:// or ssh://".into()),
             other => Err(format!("the `{other}://` scheme is not allowed")),
         };
     }
@@ -66,10 +64,7 @@ pub fn validate_url(url: &str) -> Result<(), String> {
     if let Some(colon) = url.find(':') {
         let drive_letter = colon == 1 && url.as_bytes()[0].is_ascii_alphabetic();
         if !drive_letter {
-            return Err(format!(
-                "`{}` is neither a URL nor a local path",
-                redact_url(url)
-            ));
+            return Err(format!("`{}` is neither a URL nor a local path", redact_url(url)));
         }
     }
     Ok(())
@@ -96,11 +91,7 @@ pub fn validate_ref(name: &str) -> Result<(), String> {
     if name.starts_with('-') || name.starts_with('/') {
         return Err(format!("`{name}` cannot start with `{}`", &name[..1]));
     }
-    if name.contains("..")
-        || name
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || "~^:?*[\\".contains(c))
-    {
+    if name.contains("..") || name.chars().any(|c| c.is_control() || c.is_whitespace() || "~^:?*[\\".contains(c)) {
         return Err(format!("`{name}` is not a valid git reference name"));
     }
     Ok(())
@@ -110,18 +101,8 @@ pub fn validate_ref(name: &str) -> Result<(), String> {
 /// no repository settings inherited from the caller's environment.
 pub(crate) fn git() -> Command {
     let mut c = Command::new("git");
-    c.env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_ALLOW_PROTOCOL", "https:ssh:file")
-        .env("GCM_INTERACTIVE", "never")
-        .stdin(Stdio::null());
-    for var in [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        "GIT_CEILING_DIRECTORIES",
-    ] {
+    c.env("GIT_TERMINAL_PROMPT", "0").env("GIT_ALLOW_PROTOCOL", "https:ssh:file").env("GCM_INTERACTIVE", "never").stdin(Stdio::null());
+    for var in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES"] {
         c.env_remove(var);
     }
     c
@@ -131,10 +112,7 @@ fn run(mut cmd: Command, url: &str) -> Result<String, PkgError> {
     let output = match cmd.output() {
         Ok(o) => o,
         Err(e) if e.kind() == ErrorKind::NotFound => {
-            return Err(PkgError::msg(
-                "git dependencies need the `git` command, which was not found",
-            )
-            .with_help("install git and make sure it is on your PATH"));
+            return Err(PkgError::msg("git dependencies need the `git` command, which was not found").with_help("install git and make sure it is on your PATH"));
         }
         Err(e) => return Err(PkgError::io("cannot run git", e)),
     };
@@ -142,21 +120,9 @@ fn run(mut cmd: Command, url: &str) -> Result<String, PkgError> {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let detail: Vec<&str> = stderr
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with("hint:"))
-        .collect();
+    let detail: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("hint:")).collect();
     let detail = detail.join("; ").replace(url, &redact_url(url));
-    Err(PkgError::msg(format!(
-        "git failed for {}: {}",
-        redact_url(url),
-        if detail.is_empty() {
-            "unknown error".to_string()
-        } else {
-            detail
-        }
-    )))
+    Err(PkgError::msg(format!("git failed for {}: {}", redact_url(url), if detail.is_empty() { "unknown error".to_string() } else { detail })))
 }
 
 /// The local git cache.
@@ -169,11 +135,7 @@ pub struct GitCache {
 
 impl GitCache {
     pub fn new(cache_dir: &Path, offline: bool) -> GitCache {
-        GitCache {
-            root: cache_dir.join("git"),
-            offline,
-            fetched: HashSet::new(),
-        }
+        GitCache { root: cache_dir.join("git"), offline, fetched: HashSet::new() }
     }
 
     pub fn db_path(&self, url: &str) -> PathBuf {
@@ -188,9 +150,7 @@ impl GitCache {
 
     fn rev_parse(db: &Path, spec: &str) -> Option<String> {
         let mut c = git();
-        c.arg("--git-dir")
-            .arg(db)
-            .args(["rev-parse", "--verify", "--quiet", "--end-of-options"]);
+        c.arg("--git-dir").arg(db).args(["rev-parse", "--verify", "--quiet", "--end-of-options"]);
         c.arg(format!("{spec}^{{commit}}"));
         let out = c.stderr(Stdio::null()).output().ok()?;
         if !out.status.success() {
@@ -203,18 +163,11 @@ impl GitCache {
     fn clone(&mut self, url: &str, db: &Path, label: &str, term: &Term) -> Result<(), PkgError> {
         term.status(Tone::Accent, "Downloading", label);
         let parent = db.parent().expect("db has a parent");
-        fs::create_dir_all(parent)
-            .map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
-        let tmp = parent.join(format!(
-            ".tmp-{}-{}",
-            db.file_name().and_then(OsStr::to_str).unwrap_or("db"),
-            std::process::id()
-        ));
+        fs::create_dir_all(parent).map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
+        let tmp = parent.join(format!(".tmp-{}-{}", db.file_name().and_then(OsStr::to_str).unwrap_or("db"), std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let mut c = git();
-        c.args(["clone", "--bare", "--quiet", "--"])
-            .arg(url)
-            .arg(&tmp);
+        c.args(["clone", "--bare", "--quiet", "--"]).arg(url).arg(&tmp);
         if let Err(e) = run(c, url) {
             let _ = fs::remove_dir_all(&tmp);
             return Err(e);
@@ -230,20 +183,10 @@ impl GitCache {
     }
 
     /// Updates the bare clone: all branches and tags, or one revision by id.
-    fn fetch(
-        &mut self,
-        url: &str,
-        db: &Path,
-        revision: Option<&str>,
-        label: &str,
-        term: &Term,
-    ) -> Result<(), PkgError> {
+    fn fetch(&mut self, url: &str, db: &Path, revision: Option<&str>, label: &str, term: &Term) -> Result<(), PkgError> {
         term.status(Tone::Accent, "Fetching", label);
         let mut c = git();
-        c.arg("--git-dir")
-            .arg(db)
-            .args(["fetch", "--quiet", "--force", "--"])
-            .arg(url);
+        c.arg("--git-dir").arg(db).args(["fetch", "--quiet", "--force", "--"]).arg(url);
         match revision {
             Some(rev) => c.arg(rev),
             None => c.args(["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]),
@@ -258,14 +201,7 @@ impl GitCache {
     /// A `locked` commit that is already cached is returned without touching
     /// the network. Otherwise the repository is cloned or fetched (once per
     /// run) unless offline.
-    pub fn resolve(
-        &mut self,
-        url: &str,
-        reference: &GitRef,
-        locked: Option<&str>,
-        label: &str,
-        term: &Term,
-    ) -> Result<String, PkgError> {
+    pub fn resolve(&mut self, url: &str, reference: &GitRef, locked: Option<&str>, label: &str, term: &Term) -> Result<String, PkgError> {
         let db = self.db_path(url);
         let cached = db.join("HEAD").exists();
         if let Some(commit) = locked
@@ -276,15 +212,12 @@ impl GitCache {
         }
         if !cached {
             if self.offline {
-                return Err(PkgError::msg(format!(
-                    "`{label}` is not in the git cache and the network is disabled (offline)"
-                ))
-                .with_help("run the command once without `--offline` to fetch it"));
+                return Err(PkgError::msg(format!("`{label}` is not in the git cache and the network is disabled (offline)"))
+                    .with_help("run the command once without `--offline` to fetch it"));
             }
             self.clone(url, &db, label, term)?;
         } else if !self.offline && !self.fetched.contains(url) {
-            let rev_known =
-                matches!(reference, GitRef::Rev(r) if Self::rev_parse(&db, r).is_some());
+            let rev_known = matches!(reference, GitRef::Rev(r) if Self::rev_parse(&db, r).is_some());
             if !rev_known {
                 self.fetch(url, &db, None, label, term)?;
             }
@@ -328,57 +261,34 @@ impl GitCache {
         }
         let db = self.db_path(url);
         let mut ls = git();
-        ls.arg("--git-dir")
-            .arg(&db)
-            .args(["ls-tree", "-r", "-z", "--full-tree", commit]);
+        ls.arg("--git-dir").arg(&db).args(["ls-tree", "-r", "-z", "--full-tree", commit]);
         let listing = run(ls, url)?;
         for entry in listing.split('\0').filter(|e| !e.is_empty()) {
             let (meta, path) = entry.split_once('\t').unwrap_or((entry, ""));
             let mode = meta.split(' ').next().unwrap_or("");
             if mode == "120000" {
-                return Err(PkgError::msg(format!(
-                    "package `{name}` contains a symbolic link (`{path}`); packages may not contain links"
-                )));
+                return Err(PkgError::msg(format!("package `{name}` contains a symbolic link (`{path}`); packages may not contain links")));
             }
             if mode == "160000" {
-                return Err(PkgError::msg(format!(
-                    "package `{name}` contains a git submodule (`{path}`), which Vanta does not fetch"
-                )));
+                return Err(PkgError::msg(format!("package `{name}` contains a git submodule (`{path}`), which Vanta does not fetch")));
             }
             let escapes = path.starts_with('/')
                 || path.contains('\\')
-                || path.split('/').any(|c| {
-                    c == ".." || c == "." || c.is_empty() || c.eq_ignore_ascii_case(".git")
-                });
+                || path.split('/').any(|c| c == ".." || c == "." || c.is_empty() || c.eq_ignore_ascii_case(".git"));
             if escapes {
-                return Err(PkgError::msg(format!(
-                    "package `{name}` contains an unsafe path `{path}`"
-                )));
+                return Err(PkgError::msg(format!("package `{name}` contains an unsafe path `{path}`")));
             }
         }
         let parent = dest.parent().expect("checkout has a parent");
-        fs::create_dir_all(parent)
-            .map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
-        let tag = format!(
-            "{}-{}",
-            dest.file_name().and_then(OsStr::to_str).unwrap_or("x"),
-            std::process::id()
-        );
+        fs::create_dir_all(parent).map_err(|e| PkgError::io(format!("cannot create `{}`", parent.display()), e))?;
+        let tag = format!("{}-{}", dest.file_name().and_then(OsStr::to_str).unwrap_or("x"), std::process::id());
         let tmp = parent.join(format!(".tmp-{tag}"));
         let index = parent.join(format!(".index-{tag}"));
         let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp)
-            .map_err(|e| PkgError::io(format!("cannot create `{}`", tmp.display()), e))?;
+        fs::create_dir_all(&tmp).map_err(|e| PkgError::io(format!("cannot create `{}`", tmp.display()), e))?;
         let mut co = git();
         co.env("GIT_INDEX_FILE", &index)
-            .args([
-                "-c",
-                "core.autocrlf=false",
-                "-c",
-                "core.symlinks=false",
-                "-c",
-                "core.hooksPath=",
-            ])
+            .args(["-c", "core.autocrlf=false", "-c", "core.symlinks=false", "-c", "core.hooksPath="])
             .arg("--git-dir")
             .arg(&db)
             .arg("--work-tree")
@@ -410,15 +320,9 @@ mod tests {
 
     #[test]
     fn urls() {
-        for ok in [
-            "https://github.com/x/y",
-            "ssh://git@github.com/x/y.git",
-            "git@github.com:x/y.git",
-            "file:///srv/repo",
-            "/srv/repo",
-            "../repo",
-            "C:\\repos\\x",
-        ] {
+        for ok in
+            ["https://github.com/x/y", "ssh://git@github.com/x/y.git", "git@github.com:x/y.git", "file:///srv/repo", "/srv/repo", "../repo", "C:\\repos\\x"]
+        {
             assert!(validate_url(ok).is_ok(), "{ok}");
         }
         for bad in [

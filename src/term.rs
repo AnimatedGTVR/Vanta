@@ -34,12 +34,7 @@ pub struct OutputOptions {
 
 impl Default for OutputOptions {
     fn default() -> Self {
-        OutputOptions {
-            color: ColorChoice::Auto,
-            verbosity: Verbosity::Normal,
-            json: false,
-            plain: false,
-        }
+        OutputOptions { color: ColorChoice::Auto, verbosity: Verbosity::Normal, json: false, plain: false }
     }
 }
 
@@ -70,9 +65,7 @@ impl OutputOptions {
                         "always" => ColorChoice::Always,
                         "never" => ColorChoice::Never,
                         other => {
-                            return Err(format!(
-                                "invalid value `{other}` for `--color` (expected auto, always or never)"
-                            ));
+                            return Err(format!("invalid value `{other}` for `--color` (expected auto, always or never)"));
                         }
                     }
                 }
@@ -117,16 +110,10 @@ impl Term {
         let color = match options.color {
             ColorChoice::Always => true,
             ColorChoice::Never => false,
-            ColorChoice::Auto => {
-                stderr_tty && !no_color && !dumb && !options.plain && !options.json
-            }
+            ColorChoice::Auto => stderr_tty && !no_color && !dumb && !options.plain && !options.json,
         };
         let unicode = !options.plain && unicode_capable();
-        let width = env::var("COLUMNS")
-            .ok()
-            .and_then(|c| c.parse().ok())
-            .unwrap_or(80usize)
-            .clamp(40, 200);
+        let width = env::var("COLUMNS").ok().and_then(|c| c.parse().ok()).unwrap_or(80usize).clamp(40, 200);
         Term {
             color,
             unicode,
@@ -140,15 +127,7 @@ impl Term {
 
     /// A terminal that never colors: used by tests and the library API.
     pub fn plain() -> Term {
-        Term {
-            color: false,
-            unicode: false,
-            verbosity: Verbosity::Normal,
-            json: false,
-            plain: true,
-            interactive: false,
-            width: 80,
-        }
+        Term { color: false, unicode: false, verbosity: Verbosity::Normal, json: false, plain: true, interactive: false, width: 80 }
     }
 
     pub fn quiet(&self) -> bool {
@@ -171,19 +150,11 @@ impl Term {
             Tone::Bad => "31",
             Tone::Dim => "2",
         };
-        if bold {
-            format!("\x1b[1;{code}m{text}\x1b[0m")
-        } else {
-            format!("\x1b[{code}m{text}\x1b[0m")
-        }
+        if bold { format!("\x1b[1;{code}m{text}\x1b[0m") } else { format!("\x1b[{code}m{text}\x1b[0m") }
     }
 
     pub fn bold(&self, text: &str) -> String {
-        if self.color {
-            format!("\x1b[1m{text}\x1b[0m")
-        } else {
-            text.to_string()
-        }
+        if self.color { format!("\x1b[1m{text}\x1b[0m") } else { text.to_string() }
     }
 
     pub fn dim(&self, text: &str) -> String {
@@ -294,15 +265,9 @@ impl Term {
 fn unicode_capable() -> bool {
     if cfg!(windows) {
         // Windows Terminal, VS Code and modern conhost all render UTF-8.
-        return env::var_os("WT_SESSION").is_some()
-            || env::var("TERM_PROGRAM").is_ok_and(|p| p == "vscode")
-            || env::var_os("VANTA_UNICODE").is_some();
+        return env::var_os("WT_SESSION").is_some() || env::var("TERM_PROGRAM").is_ok_and(|p| p == "vscode") || env::var_os("VANTA_UNICODE").is_some();
     }
-    let locale = env::var("LC_ALL")
-        .or_else(|_| env::var("LC_CTYPE"))
-        .or_else(|_| env::var("LANG"))
-        .unwrap_or_default()
-        .to_ascii_uppercase();
+    let locale = env::var("LC_ALL").or_else(|_| env::var("LC_CTYPE")).or_else(|_| env::var("LANG")).unwrap_or_default().to_ascii_uppercase();
     locale.contains("UTF-8") || locale.contains("UTF8")
 }
 
@@ -327,11 +292,7 @@ pub fn format_size(bytes: u64) -> String {
 /// `0.84s`, `12ms`.
 pub fn format_duration(duration: std::time::Duration) -> String {
     let secs = duration.as_secs_f64();
-    if secs >= 0.01 {
-        format!("{secs:.2}s")
-    } else {
-        format!("{:.1}ms", secs * 1000.0)
-    }
+    if secs >= 0.01 { format!("{secs:.2}s") } else { format!("{:.1}ms", secs * 1000.0) }
 }
 
 /// A minimal JSON value for stable, machine-readable output lines.

@@ -55,11 +55,7 @@ pub fn vanta_home() -> PathBuf {
     if let Some(home) = env::var_os("VANTA_HOME").filter(|h| !h.is_empty()) {
         return PathBuf::from(home);
     }
-    let home = if cfg!(windows) {
-        env::var_os("USERPROFILE")
-    } else {
-        env::var_os("HOME")
-    };
+    let home = if cfg!(windows) { env::var_os("USERPROFILE") } else { env::var_os("HOME") };
     match home {
         Some(home) => PathBuf::from(home).join(".vanta"),
         None => env::temp_dir().join("vanta-home"),
@@ -78,9 +74,5 @@ pub fn host_os() -> &'static str {
 }
 
 pub fn host_arch() -> &'static str {
-    if cfg!(target_arch = "aarch64") {
-        "aarch64"
-    } else {
-        "x86_64"
-    }
+    if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" }
 }

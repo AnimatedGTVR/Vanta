@@ -396,7 +396,13 @@ fn diag_json(d: &Diagnostic, text: &str) -> Option<Json> {
     for h in &d.help {
         message.push_str(&format!("\nhelp: {h}"));
     }
-    Some(obj(vec![("range", range(text, label.span.start, label.span.end)), ("severity", n(severity)), ("code", s(d.code)), ("source", s("vanta")), ("message", Json::Str(message))]))
+    Some(obj(vec![
+        ("range", range(text, label.span.start, label.span.end)),
+        ("severity", n(severity)),
+        ("code", s(d.code)),
+        ("source", s("vanta")),
+        ("message", Json::Str(message)),
+    ]))
 }
 
 impl Server {
@@ -478,7 +484,12 @@ impl Server {
                 ItemKind::Test { name, .. } => (crate::syntax::ast::Ident { name: format!("test {name}"), span: item.span }, 12),
                 _ => continue,
             };
-            out.push(obj(vec![("name", Json::Str(name.name.clone())), ("kind", n(kind)), ("range", range(text, item.span.start, item.span.end)), ("selectionRange", range(text, name.span.start, name.span.end))]));
+            out.push(obj(vec![
+                ("name", Json::Str(name.name.clone())),
+                ("kind", n(kind)),
+                ("range", range(text, item.span.start, item.span.end)),
+                ("selectionRange", range(text, name.span.start, name.span.end)),
+            ]));
         }
         Json::Arr(out)
     }
@@ -528,7 +539,14 @@ impl Server {
 }
 
 fn publish(out: &mut impl Write, uri: &str, diagnostics: Vec<Json>) {
-    send(out, &obj(vec![("jsonrpc", s("2.0")), ("method", s("textDocument/publishDiagnostics")), ("params", obj(vec![("uri", s(uri)), ("diagnostics", Json::Arr(diagnostics))]))]));
+    send(
+        out,
+        &obj(vec![
+            ("jsonrpc", s("2.0")),
+            ("method", s("textDocument/publishDiagnostics")),
+            ("params", obj(vec![("uri", s(uri)), ("diagnostics", Json::Arr(diagnostics))])),
+        ]),
+    );
 }
 
 pub fn run() -> i32 {
@@ -604,7 +622,14 @@ pub fn run() -> i32 {
             _ => {
                 // Unknown requests get "method not found"; notifications are ignored.
                 if id != Json::Null {
-                    send(&mut out, &obj(vec![("jsonrpc", s("2.0")), ("id", id.clone()), ("error", obj(vec![("code", Json::Num(-32601.0)), ("message", s("method not supported"))]))]));
+                    send(
+                        &mut out,
+                        &obj(vec![
+                            ("jsonrpc", s("2.0")),
+                            ("id", id.clone()),
+                            ("error", obj(vec![("code", Json::Num(-32601.0)), ("message", s("method not supported"))])),
+                        ]),
+                    );
                 }
             }
         }

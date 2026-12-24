@@ -162,7 +162,11 @@ pub fn analyze(options: &Options) -> (Option<Program>, Diagnostics, SourceMap) {
                     if path.starts_with("std.") && !has_std {
                         d = d.help("the standard library was not found; set VANTA_ROOT to the toolchain directory");
                     } else {
-                        d = d.help(format!("module `{path}` is looked up as `{}.va` or a `{}/` directory under the source root and dependencies", path.replace('.', "/"), path.replace('.', "/")));
+                        d = d.help(format!(
+                            "module `{path}` is looked up as `{}.va` or a `{}/` directory under the source root and dependencies",
+                            path.replace('.', "/"),
+                            path.replace('.', "/")
+                        ));
                     }
                     diags.push(d);
                 }
@@ -200,15 +204,7 @@ pub fn analyze(options: &Options) -> (Option<Program>, Diagnostics, SourceMap) {
     for m in loaded_modules.drain(..) {
         let doc = m.files.iter().find_map(|(_, f)| f.doc.clone());
         let (files, asts): (Vec<_>, Vec<_>) = m.files.into_iter().unzip();
-        program.modules.push(ModuleDef {
-            name: m.name,
-            package: m.package,
-            files,
-            asts,
-            items: HashMap::new(),
-            imports: HashMap::new(),
-            doc,
-        });
+        program.modules.push(ModuleDef { name: m.name, package: m.package, files, asts, items: HashMap::new(), imports: HashMap::new(), doc });
     }
     if let Some(core) = program.modules.iter().position(|m| m.name == "std.core") {
         program.prelude = Some(ModuleId(core as u32));
@@ -279,10 +275,7 @@ fn clone_sources(map: &SourceMap) -> SourceMap {
 }
 
 fn file_of(files: &[(FileId, ast::File)], u: &ast::Use) -> Option<FileId> {
-    files
-        .iter()
-        .find(|(_, f)| f.uses.iter().any(|x| std::ptr::eq(x, u)))
-        .map(|(id, _)| *id)
+    files.iter().find(|(_, f)| f.uses.iter().any(|x| std::ptr::eq(x, u))).map(|(id, _)| *id)
 }
 
 impl Program {
@@ -378,11 +371,7 @@ impl Program {
             TyKind::Param(p) => self.params[p.0 as usize].name.clone(),
             TyKind::Func(ps, r) => {
                 let ps: Vec<String> = ps.iter().map(|p| self.ty_name(*p)).collect();
-                if *r == VOID {
-                    format!("func({})", ps.join(", "))
-                } else {
-                    format!("func({}) -> {}", ps.join(", "), self.ty_name(*r))
-                }
+                if *r == VOID { format!("func({})", ps.join(", ")) } else { format!("func({}) -> {}", ps.join(", "), self.ty_name(*r)) }
             }
             TyKind::Dyn(i) => format!("dyn[{}]", self.ifaces[i.0 as usize].name),
             TyKind::Task(t) => format!("task[{}]", self.ty_name(*t)),

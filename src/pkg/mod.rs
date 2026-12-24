@@ -48,13 +48,7 @@ pub struct PkgDiagnostic {
 
 impl PkgDiagnostic {
     pub fn new(file: &Path, pos: toml::Pos, message: impl Into<String>) -> PkgDiagnostic {
-        PkgDiagnostic {
-            file: file.to_path_buf(),
-            line: pos.line,
-            column: pos.column,
-            message: message.into(),
-            help: None,
-        }
+        PkgDiagnostic { file: file.to_path_buf(), line: pos.line, column: pos.column, message: message.into(), help: None }
     }
 
     pub fn with_help(mut self, help: impl Into<String>) -> PkgDiagnostic {
@@ -79,51 +73,23 @@ impl PkgDiagnostic {
     }
 
     pub fn render_with_source(&self, term: &Term, source: Option<&str>) -> String {
-        let mut out = format!(
-            "{}: {}\n",
-            term.paint(crate::term::Tone::Bad, true, "error"),
-            term.bold(&self.message)
-        );
+        let mut out = format!("{}: {}\n", term.paint(crate::term::Tone::Bad, true, "error"), term.bold(&self.message));
         let number = self.line.to_string();
         let pad = " ".repeat(number.len());
-        out.push_str(&format!(
-            "{pad}{} {}:{}:{}\n",
-            term.paint(crate::term::Tone::Accent, true, "-->"),
-            display_path(&self.file),
-            self.line,
-            self.column
-        ));
+        out.push_str(&format!("{pad}{} {}:{}:{}\n", term.paint(crate::term::Tone::Accent, true, "-->"), display_path(&self.file), self.line, self.column));
         let bar = term.paint(crate::term::Tone::Accent, true, "|");
         if let Some(text) = source.and_then(|s| s.lines().nth(self.line.saturating_sub(1))) {
             let text = text.trim_end();
             let column = self.column.max(1);
             let before: String = text.chars().take(column - 1).collect();
-            let width = text
-                .chars()
-                .skip(column - 1)
-                .take_while(|c| !c.is_whitespace() && !matches!(c, '=' | ',' | ']' | '}'))
-                .count()
-                .max(1);
-            let indent: String = before
-                .chars()
-                .map(|c| if c == '\t' { '\t' } else { ' ' })
-                .collect();
+            let width = text.chars().skip(column - 1).take_while(|c| !c.is_whitespace() && !matches!(c, '=' | ',' | ']' | '}')).count().max(1);
+            let indent: String = before.chars().map(|c| if c == '\t' { '\t' } else { ' ' }).collect();
             out.push_str(&format!("{pad} {bar}\n"));
-            out.push_str(&format!(
-                "{} {bar} {text}\n",
-                term.paint(crate::term::Tone::Accent, true, &number)
-            ));
-            out.push_str(&format!(
-                "{pad} {bar} {indent}{}\n",
-                term.paint(crate::term::Tone::Bad, true, &"^".repeat(width))
-            ));
+            out.push_str(&format!("{} {bar} {text}\n", term.paint(crate::term::Tone::Accent, true, &number)));
+            out.push_str(&format!("{pad} {bar} {indent}{}\n", term.paint(crate::term::Tone::Bad, true, &"^".repeat(width))));
         }
         if let Some(help) = &self.help {
-            out.push_str(&format!(
-                "{pad} {} {}: {help}\n",
-                term.paint(crate::term::Tone::Accent, true, "="),
-                term.bold("help")
-            ));
+            out.push_str(&format!("{pad} {} {}: {help}\n", term.paint(crate::term::Tone::Accent, true, "="), term.bold("help")));
         }
         out
     }
@@ -133,32 +99,20 @@ impl PkgDiagnostic {
 #[derive(Debug)]
 pub enum PkgError {
     /// Bad command-line usage (exit code 2).
-    Usage {
-        message: String,
-        help: Option<String>,
-    },
+    Usage { message: String, help: Option<String> },
     /// Problems in a manifest, config or lock file, with locations.
     Diagnostics(Vec<PkgDiagnostic>),
     /// Any other failure (exit code 1).
-    Failed {
-        message: String,
-        help: Option<String>,
-    },
+    Failed { message: String, help: Option<String> },
 }
 
 impl PkgError {
     pub fn msg(message: impl Into<String>) -> PkgError {
-        PkgError::Failed {
-            message: message.into(),
-            help: None,
-        }
+        PkgError::Failed { message: message.into(), help: None }
     }
 
     pub fn usage(message: impl Into<String>) -> PkgError {
-        PkgError::Usage {
-            message: message.into(),
-            help: None,
-        }
+        PkgError::Usage { message: message.into(), help: None }
     }
 
     pub fn io(context: impl fmt::Display, error: io::Error) -> PkgError {
@@ -167,14 +121,8 @@ impl PkgError {
 
     pub fn with_help(self, text: impl Into<String>) -> PkgError {
         match self {
-            PkgError::Usage { message, .. } => PkgError::Usage {
-                message,
-                help: Some(text.into()),
-            },
-            PkgError::Failed { message, .. } => PkgError::Failed {
-                message,
-                help: Some(text.into()),
-            },
+            PkgError::Usage { message, .. } => PkgError::Usage { message, help: Some(text.into()) },
+            PkgError::Failed { message, .. } => PkgError::Failed { message, help: Some(text.into()) },
             other => other,
         }
     }
@@ -217,11 +165,7 @@ impl PkgError {
                 if let Some(help) = help
                     && !term.json
                 {
-                    eprintln!(
-                        "  {} {}: {help}",
-                        term.paint(crate::term::Tone::Accent, true, "="),
-                        term.bold("help")
-                    );
+                    eprintln!("  {} {}: {help}", term.paint(crate::term::Tone::Accent, true, "="), term.bold("help"));
                 }
             }
         }
@@ -236,14 +180,7 @@ impl fmt::Display for PkgError {
                     if i > 0 {
                         writeln!(f)?;
                     }
-                    write!(
-                        f,
-                        "{}:{}:{}: {}",
-                        display_path(&d.file),
-                        d.line,
-                        d.column,
-                        d.message
-                    )?;
+                    write!(f, "{}:{}:{}: {}", display_path(&d.file), d.line, d.column, d.message)?;
                     if let Some(help) = &d.help {
                         write!(f, " (help: {help})")?;
                     }
@@ -276,10 +213,7 @@ pub fn display_path(path: &Path) -> String {
 
 /// Names that cannot be packages: the standard library prefix, the toolchain
 /// itself, and file names Windows reserves.
-const RESERVED_NAMES: &[&str] = &[
-    "std", "vanta", "srclib", "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "lpt1",
-    "lpt2", "lpt3",
-];
+const RESERVED_NAMES: &[&str] = &["std", "vanta", "srclib", "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "lpt1", "lpt2", "lpt3"];
 
 /// Checks a package name: `[a-z][a-z0-9_-]*`, at most 64 bytes, not reserved.
 pub fn validate_name(name: &str) -> Result<(), String> {
@@ -296,25 +230,15 @@ pub fn validate_identifier(name: &str) -> Result<(), String> {
         return Err("package names cannot be empty".into());
     }
     if name.len() > 64 {
-        return Err(format!(
-            "`{name}` is {} characters long; names are limited to 64",
-            name.len()
-        ));
+        return Err(format!("`{name}` is {} characters long; names are limited to 64", name.len()));
     }
     let mut chars = name.chars();
     let first = chars.next().unwrap_or('a');
     if !first.is_ascii_lowercase() {
-        return Err(format!(
-            "`{name}` must start with a lowercase ASCII letter (a-z)"
-        ));
+        return Err(format!("`{name}` must start with a lowercase ASCII letter (a-z)"));
     }
-    if let Some(bad) = name
-        .chars()
-        .find(|c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_' || *c == '-'))
-    {
-        return Err(format!(
-            "`{name}` contains `{bad}`; names may only use a-z, 0-9, `_` and `-`"
-        ));
+    if let Some(bad) = name.chars().find(|c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_' || *c == '-')) {
+        return Err(format!("`{name}` contains `{bad}`; names may only use a-z, 0-9, `_` and `-`"));
     }
     Ok(())
 }
@@ -340,9 +264,7 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
     for i in 1..=a.len() {
         for j in 1..=b.len() {
             let cost = usize::from(a[i - 1] != b[j - 1]);
-            let mut best = (d[i - 1][j] + 1)
-                .min(d[i][j - 1] + 1)
-                .min(d[i - 1][j - 1] + cost);
+            let mut best = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
             if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
                 best = best.min(d[i - 2][j - 2] + 1);
             }
@@ -355,12 +277,7 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
 /// The closest candidate to `word`, if it is close enough to be a likely typo.
 pub fn did_you_mean<'a>(word: &str, candidates: &[&'a str]) -> Option<&'a str> {
     let limit = (word.chars().count() / 3).max(1);
-    candidates
-        .iter()
-        .map(|c| (edit_distance(word, c), *c))
-        .filter(|(d, _)| *d <= limit)
-        .min_by_key(|(d, _)| *d)
-        .map(|(_, c)| c)
+    candidates.iter().map(|c| (edit_distance(word, c), *c)).filter(|(d, _)| *d <= limit).min_by_key(|(d, _)| *d).map(|(_, c)| c)
 }
 
 /// Removes credentials from a URL before it is printed or stored:
@@ -398,11 +315,7 @@ pub fn relative_path(base: &Path, to: &Path) -> PathBuf {
     if base.first() != target.first() {
         return to.to_path_buf();
     }
-    let common = base
-        .iter()
-        .zip(target.iter())
-        .take_while(|(a, b)| a == b)
-        .count();
+    let common = base.iter().zip(target.iter()).take_while(|(a, b)| a == b).count();
     let mut out = PathBuf::new();
     for _ in common..base.len() {
         out.push("..");
@@ -418,10 +331,7 @@ pub fn relative_path(base: &Path, to: &Path) -> PathBuf {
 
 /// `/`-separated form of a relative path, used in lockfiles and checksums.
 pub fn slash_path(path: &Path) -> String {
-    let parts: Vec<String> = path
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
+    let parts: Vec<String> = path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     parts.join("/")
 }
 
@@ -472,45 +382,24 @@ mod tests {
     fn suggestions() {
         assert_eq!(edit_distance("kitten", "sitting"), 3);
         assert_eq!(edit_distance("biuld", "build"), 1);
-        assert_eq!(
-            did_you_mean("verison", &["name", "version", "license"]),
-            Some("version")
-        );
+        assert_eq!(did_you_mean("verison", &["name", "version", "license"]), Some("version"));
         assert_eq!(did_you_mean("zzzzzz", &["name", "version"]), None);
     }
 
     #[test]
     fn redaction() {
-        assert_eq!(
-            redact_url("https://user:secret@github.com/x/y"),
-            "https://***@github.com/x/y"
-        );
-        assert_eq!(
-            redact_url("https://token@github.com/x/y"),
-            "https://***@github.com/x/y"
-        );
+        assert_eq!(redact_url("https://user:secret@github.com/x/y"), "https://***@github.com/x/y");
+        assert_eq!(redact_url("https://token@github.com/x/y"), "https://***@github.com/x/y");
         assert_eq!(redact_url("ssh://git:pw@host/x"), "ssh://git:***@host/x");
         assert_eq!(redact_url("ssh://git@host/x"), "ssh://git@host/x");
         assert_eq!(redact_url("git@github.com:x/y"), "git@github.com:x/y");
-        assert_eq!(
-            redact_url("https://github.com/a@b"),
-            "https://github.com/a@b"
-        );
+        assert_eq!(redact_url("https://github.com/a@b"), "https://github.com/a@b");
     }
 
     #[test]
     fn relative_paths() {
-        assert_eq!(
-            relative_path(Path::new("/a/b/c"), Path::new("/a/d")),
-            PathBuf::from("../../d")
-        );
-        assert_eq!(
-            relative_path(Path::new("/a"), Path::new("/a/b")),
-            PathBuf::from("b")
-        );
-        assert_eq!(
-            relative_path(Path::new("/a"), Path::new("/a")),
-            PathBuf::from(".")
-        );
+        assert_eq!(relative_path(Path::new("/a/b/c"), Path::new("/a/d")), PathBuf::from("../../d"));
+        assert_eq!(relative_path(Path::new("/a"), Path::new("/a/b")), PathBuf::from("b"));
+        assert_eq!(relative_path(Path::new("/a"), Path::new("/a")), PathBuf::from("."));
     }
 }

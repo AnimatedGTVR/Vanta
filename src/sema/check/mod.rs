@@ -55,8 +55,6 @@ pub(crate) struct Scope {
 
 pub(crate) struct ValueBlock {
     pub ty: Option<TyId>,
-    pub span: Span,
-    pub is_region: bool,
 }
 
 pub(crate) struct LocalInfo {
@@ -71,7 +69,6 @@ pub(crate) struct LocalInfo {
 }
 
 pub(crate) struct FnState {
-    pub id: FuncId,
     pub module: ModuleId,
     pub file: FileId,
     pub locals: Vec<Local>,
@@ -96,7 +93,6 @@ pub(crate) struct FnState {
     /// Inside a `by parallel` region body: outer locals are read-only.
     pub parallel_scope: Option<usize>,
     pub effects: Effects,
-    pub returns_value: bool,
 }
 
 pub(crate) struct Checker<'p> {
@@ -145,10 +141,6 @@ impl<'p> Checker<'p> {
         let file = self.file();
         self.diags.push(Diagnostic::warning(code, message).at(file, span, label));
         self.diags.list.last_mut().unwrap()
-    }
-
-    pub fn collector(&mut self) -> Collector<'_> {
-        Collector::new(self.p, self.diags)
     }
 
     pub fn resolve_type(&mut self, t: &ast::TypeExpr) -> TyId {
@@ -306,7 +298,11 @@ impl<'p> Checker<'p> {
         let Some(body) = body else {
             if !def.is_extern && def.kind != FuncKind::InterfaceMethod {
                 let file = def.file;
-                self.diags.push(Diagnostic::error("V0102", format!("function `{}` has no body", def.name)).at(file, def.span, "missing body").help("add a body: `[ ... ]` or `= expression`; use `extern func` for functions defined in C"));
+                self.diags.push(
+                    Diagnostic::error("V0102", format!("function `{}` has no body", def.name))
+                        .at(file, def.span, "missing body")
+                        .help("add a body: `[ ... ]` or `= expression`; use `extern func` for functions defined in C"),
+                );
             }
             return;
         };
@@ -314,9 +310,13 @@ impl<'p> Checker<'p> {
             return;
         }
         let type_scope = self.type_scope_for(id);
-        let owner = def.owner.or_else(|| def.self_ty.and_then(|t| match self.p.types.kind(t) { TyKind::Adt(a, _) => Some(*a), _ => None }));
+        let owner = def.owner.or_else(|| {
+            def.self_ty.and_then(|t| match self.p.types.kind(t) {
+                TyKind::Adt(a, _) => Some(*a),
+                _ => None,
+            })
+        });
         self.f = Some(FnState {
-            id,
             module: def.module,
             file: def.file,
             locals: Vec::new(),
@@ -339,7 +339,6 @@ impl<'p> Checker<'p> {
             borrows: Vec::new(),
             parallel_scope: None,
             effects: Effects::default(),
-            returns_value: false,
         });
         // `self` is local 0 for methods and initializers.
         if def.kind == FuncKind::Init {
@@ -349,7 +348,8 @@ impl<'p> Checker<'p> {
             self.fs().self_local = Some(l);
         } else if let (Some(mode), Some(ty)) = (def.receiver, def.self_ty) {
             let l = self.declare_local("self", ty, def.span, Some(mode));
-            let explicit_mut = matches!(def.kind, FuncKind::Deinit | FuncKind::Setter) || matches!(&fast, FuncAst::Func(f) if matches!(f.receiver, Some((ParamMode::Mut, _))));
+            let explicit_mut =
+                matches!(def.kind, FuncKind::Deinit | FuncKind::Setter) || matches!(&fast, FuncAst::Func(f) if matches!(f.receiver, Some((ParamMode::Mut, _))));
             self.fs().info[l.0 as usize].declared_mut = explicit_mut;
             self.fs().self_local = Some(l);
         }
@@ -489,7 +489,11 @@ impl<'p> Checker<'p> {
         let mut assigned = HashSet::new();
         stmt::collect_assigned_fields(block, self_l, &mut assigned);
         for (i, f) in def.fields.iter().enumerate() {
-            if f.default.is_none() && !assigned.contains(&(i as u32)) && !self.p.types.is_numeric(f.ty) && !matches!(self.p.types.kind(f.ty), TyKind::Bool | TyKind::Optional(_) | TyKind::Ptr(_)) {
+            if f.default.is_none()
+                && !assigned.contains(&(i as u32))
+                && !self.p.types.is_numeric(f.ty)
+                && !matches!(self.p.types.kind(f.ty), TyKind::Bool | TyKind::Optional(_) | TyKind::Ptr(_))
+            {
                 let (n, fspan) = (f.name.clone(), f.span);
                 let file = def.file;
                 let d = self.err("V0212", span, format!("`init` does not initialize field `{n}`"), "field left uninitialized");
@@ -507,8 +511,8 @@ impl<'p> Checker<'p> {
             let m = def.module;
             let file_count = self.asts[m.0 as usize].len();
             let mut found = None;
-            for fi in 0..file_count {
-                for item in &self.asts[m.0 as usize][fi].items {
+            for (fi, file_ast) in self.asts[m.0 as usize].iter().enumerate().take(file_count) {
+                for item in &file_ast.items {
                     match &item.kind {
                         ItemKind::Const { name, value, .. } if name.name == def.name && !def.mutable => found = Some((fi, Some(value.clone()))),
                         ItemKind::Var { name, value, .. } if name.name == def.name && def.mutable => found = Some((fi, value.clone())),
@@ -544,7 +548,6 @@ impl<'p> Checker<'p> {
 
     pub fn empty_state(&self, m: ModuleId, file: FileId) -> FnState {
         FnState {
-            id: FuncId(u32::MAX),
             module: m,
             file,
             locals: Vec::new(),
@@ -567,7 +570,6 @@ impl<'p> Checker<'p> {
             borrows: Vec::new(),
             parallel_scope: None,
             effects: Effects::default(),
-            returns_value: false,
         }
     }
 
@@ -868,8 +870,28 @@ pub fn visit_stmt(s: &Stmt, f: &mut dyn FnMut(&Expr)) {
 pub fn visit_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     f(e);
     match &e.kind {
-        ExprKind::Field(b, _) | ExprKind::Component(b, _) | ExprKind::VariantField(b, _, _) | ExprKind::Deref(b) | ExprKind::RefOf(b) | ExprKind::ArrayToSpan(b) | ExprKind::Unary(_, b) | ExprKind::Cast(b, _) | ExprKind::Widen(b) | ExprKind::WrapSome(b) | ExprKind::WrapOk(b) | ExprKind::WrapErr(b) | ExprKind::Try(b) | ExprKind::Await(b) | ExprKind::ToDyn(b, _, _) | ExprKind::ArrayRepeat(b, _) => visit_expr(b, f),
-        ExprKind::Index(a, b) | ExprKind::PtrIndex(a, b) | ExprKind::StrIndex(a, b) | ExprKind::Binary(_, a, b) | ExprKind::Coalesce(a, b) | ExprKind::StrConcat(a, b) => {
+        ExprKind::Field(b, _)
+        | ExprKind::Component(b, _)
+        | ExprKind::VariantField(b, _, _)
+        | ExprKind::Deref(b)
+        | ExprKind::RefOf(b)
+        | ExprKind::ArrayToSpan(b)
+        | ExprKind::Unary(_, b)
+        | ExprKind::Cast(b, _)
+        | ExprKind::Widen(b)
+        | ExprKind::WrapSome(b)
+        | ExprKind::WrapOk(b)
+        | ExprKind::WrapErr(b)
+        | ExprKind::Try(b)
+        | ExprKind::Await(b)
+        | ExprKind::ToDyn(b, _, _)
+        | ExprKind::ArrayRepeat(b, _) => visit_expr(b, f),
+        ExprKind::Index(a, b)
+        | ExprKind::PtrIndex(a, b)
+        | ExprKind::StrIndex(a, b)
+        | ExprKind::Binary(_, a, b)
+        | ExprKind::Coalesce(a, b)
+        | ExprKind::StrConcat(a, b) => {
             visit_expr(a, f);
             visit_expr(b, f);
         }
@@ -882,7 +904,13 @@ pub fn visit_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
                 visit_expr(hi, f);
             }
         }
-        ExprKind::Call { args, .. } | ExprKind::CallIface { args, .. } | ExprKind::CallDyn { args, .. } | ExprKind::Builtin(_, args) | ExprKind::Array(args) | ExprKind::Spawn { args, .. } | ExprKind::Variant { fields: args, .. } => {
+        ExprKind::Call { args, .. }
+        | ExprKind::CallIface { args, .. }
+        | ExprKind::CallDyn { args, .. }
+        | ExprKind::Builtin(_, args)
+        | ExprKind::Array(args)
+        | ExprKind::Spawn { args, .. }
+        | ExprKind::Variant { fields: args, .. } => {
             for a in args {
                 visit_expr(a, f);
             }

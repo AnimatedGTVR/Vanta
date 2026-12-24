@@ -65,7 +65,11 @@ fn run_example(src: &Path) -> Result<(), String> {
     };
     let got = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
     if !output.status.success() || got != expected {
-        return Err(format!("{name}: exit {:?}\n--- expected\n{expected}--- got\n{got}--- stderr\n{}", output.status.code(), String::from_utf8_lossy(&output.stderr)));
+        return Err(format!(
+            "{name}: exit {:?}\n--- expected\n{expected}--- got\n{got}--- stderr\n{}",
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr)
+        ));
     }
     Ok(())
 }
@@ -73,7 +77,8 @@ fn run_example(src: &Path) -> Result<(), String> {
 #[test]
 fn examples_produce_expected_output() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("vanta.toml").is_file()).collect();
+    let mut dirs: Vec<PathBuf> =
+        std::fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("vanta.toml").is_file()).collect();
     dirs.sort();
     assert!(dirs.len() >= 10, "expected at least 10 examples, found {}", dirs.len());
     let failures: Vec<String> = dirs.iter().filter_map(|d| run_example(d).err()).collect();
