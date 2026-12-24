@@ -1,0 +1,39 @@
+/// `task t = spawn f(args)` runs `f` on its own OS thread; `await t` waits for
+/// it and returns its result. Arguments are copied or moved into the task, so
+/// a task cannot borrow the spawning function's locals.
+module multithreaded
+
+use std.io
+
+/// Counts the primes in [lo, hi) by trial division.
+func count_primes(lo: i64, hi: i64) -> i64 [
+    count: i64 = 0
+    n = lo
+    while (n < hi) [
+        when (n >= 2) [
+            prime = true
+            d: i64 = 2
+            while (d * d <= n) [
+                when (n % d == 0) [
+                    prime = false
+                    break
+                ]
+                d += 1
+            ]
+            when (prime) [ count += 1 ]
+        ]
+        n += 1
+    ]
+    return count
+]
+
+func main() -> i32 [
+    task a = spawn count_primes(0, 250000)
+    task b = spawn count_primes(250000, 500000)
+    task c = spawn count_primes(500000, 750000)
+    task d = spawn count_primes(750000, 1000000)
+    total = await a + await b + await c + await d
+    io.print(total)
+    io.print(count_primes(0, 1000000) == total)
+    return 0
+]

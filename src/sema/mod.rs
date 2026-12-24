@@ -248,6 +248,15 @@ pub fn analyze(options: &Options) -> (Option<Program>, Diagnostics, SourceMap) {
             }
         }
     }
+    // Freestanding programs may have a `main` (called from `vt_start`) without requiring one.
+    if !diags.has_errors() && !options.require_main && program.entry.is_none() {
+        if let Some((Symbol::Func(f), _)) = program.modules[entry_module.0 as usize].items.get("main") {
+            let def = &program.funcs[f.0 as usize];
+            if def.params.is_empty() && def.generics.is_empty() && matches!(program.types.kind(def.ret), TyKind::Void | TyKind::Int(IntTy::I32)) {
+                program.entry = Some(*f);
+            }
+        }
+    }
     let _ = extra_indices;
     let sources = std::mem::take(&mut program.sources);
     if diags.has_errors() {

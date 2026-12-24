@@ -224,7 +224,11 @@ impl<'p> Gen<'p> {
             return n.clone();
         }
         let def = &self.p.funcs[f.0 as usize];
-        let name = if (def.is_extern || def.is_export) && gargs.is_empty() {
+        let name = if def.is_extern && gargs.is_empty() {
+            // A private C name bound to the foreign symbol with an asm label, so a
+            // declaration never conflicts with the prototype in a C header.
+            format!("vt_x{}_{}", f.0, sanitize(def.symbol.as_deref().unwrap_or(&def.name)))
+        } else if def.is_export && gargs.is_empty() {
             def.symbol.clone().unwrap_or_else(|| def.name.clone())
         } else {
             let base = sanitize(&def.path.replace('.', "_"));
@@ -237,7 +241,8 @@ impl<'p> Gen<'p> {
             // Declare the C prototype.
             let subst = self.subst_for(f, &gargs);
             let proto = self.prototype(&def, &name, &subst, true);
-            let _ = writeln!(self.protos_out, "{proto};");
+            let symbol = def.symbol.clone().unwrap_or_else(|| def.name.clone());
+            let _ = writeln!(self.protos_out, "{proto} __asm__({});", c_string(symbol.as_bytes()));
         } else {
             let subst = self.subst_for(f, &gargs);
             let proto = self.prototype(&def, &name, &subst, false);

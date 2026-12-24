@@ -1,0 +1,23 @@
+use std.io
+
+const N: usize = 20000000
+
+var composite: bool[20000000]
+
+func main() -> i32 [
+    count = 0
+    i: usize = 2
+    while (i < N) [
+        when (!composite[i]) [
+            count += 1
+            j = i * i
+            while (j < N) [
+                composite[j] = true
+                j += i
+            ]
+        ]
+        i += 1
+    ]
+    io.print(count)
+    return 0
+]

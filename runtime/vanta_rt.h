@@ -42,6 +42,16 @@ typedef struct {
 } vt_test_case;
 
 /* ---- panics ---- */
+#if defined(VT_FREESTANDING)
+/* Without an operating system there is nowhere to report a panic: it traps. */
+static inline VT_NORETURN void vt_panic_cstr(const char *msg, const char *file, int line) { (void)msg; (void)file; (void)line; __builtin_trap(); }
+static inline VT_NORETURN void vt_panic_str(vt_str msg, const char *file, int line) { (void)msg; (void)file; (void)line; __builtin_trap(); }
+static inline VT_NORETURN void vt_panic_unreachable(const char *file, int line) { (void)file; (void)line; __builtin_trap(); }
+static inline VT_NORETURN void vt_panic_overflow(const char *what, const char *file, int line) { (void)what; (void)file; (void)line; __builtin_trap(); }
+static inline VT_NORETURN void vt_panic_bounds(size_t index, size_t len, const char *file, int line) { (void)index; (void)len; (void)file; (void)line; __builtin_trap(); }
+static inline VT_NORETURN void vt_assert_fail(const char *cond, vt_str msg, const char *file, int line) { (void)cond; (void)msg; (void)file; (void)line; __builtin_trap(); }
+static inline VT_NORETURN void vt_contract_fail(const char *clause, const char *file, int line) { (void)clause; (void)file; (void)line; __builtin_trap(); }
+#else
 VT_NORETURN VT_COLD void vt_panic_cstr(const char *msg, const char *file, int line);
 VT_NORETURN VT_COLD void vt_panic_str(vt_str msg, const char *file, int line);
 VT_NORETURN VT_COLD void vt_panic_unreachable(const char *file, int line);
@@ -49,6 +59,7 @@ VT_NORETURN VT_COLD void vt_panic_overflow(const char *what, const char *file, i
 VT_NORETURN VT_COLD void vt_panic_bounds(size_t index, size_t len, const char *file, int line);
 VT_NORETURN VT_COLD void vt_assert_fail(const char *cond, vt_str msg, const char *file, int line);
 VT_NORETURN VT_COLD void vt_contract_fail(const char *clause, const char *file, int line);
+#endif
 
 /* Functions that Vanta code reaches through `extern` declarations are only
  * declared here for the runtime itself; generated code declares them from

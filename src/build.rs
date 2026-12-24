@@ -197,7 +197,7 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     let stem = if is_test { format!("{}-test", project.name) } else { project.name.clone() };
     let c_path = dir.join("obj").join(format!("{stem}.c"));
     let cc = find_cc(req, manifest.as_ref(), &os)?;
-    let flags = compile_flags(&req.profile, &os, freestanding, is_lib && req.kind == Kind::SharedLib);
+    let flags = compile_flags(&req.profile, &os, freestanding, is_lib && req.kind == Kind::SharedLib, !freestanding && req.kind != Kind::StaticLib);
     let rt_dir = paths::runtime_dir();
     let windows = os == "windows";
     let artifact = match req.kind {
@@ -374,7 +374,7 @@ fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str) -> Result<Cc, B
     Err(fail(format!("no C compiler found (tried {})", candidates.join(", ")), Some(help)))
 }
 
-fn compile_flags(profile: &Profile, os: &str, freestanding: bool, shared: bool) -> Vec<String> {
+fn compile_flags(profile: &Profile, os: &str, freestanding: bool, shared: bool, lto_ok: bool) -> Vec<String> {
     let mut f: Vec<String> = vec!["-std=gnu11".into(), "-fno-strict-aliasing".into(), "-fopenmp-simd".into(), "-w".into()];
     f.push(format!("-O{}", match profile.optimization {
         OptLevel::O0 => "0",
@@ -387,11 +387,13 @@ fn compile_flags(profile: &Profile, os: &str, freestanding: bool, shared: bool) 
     if profile.debug {
         f.push("-g".into());
     }
-    if profile.lto && !profile.debug {
+    // LTO objects are compiler-specific bytecode: use it only when Vanta links
+    // the final executable or shared library itself.
+    if profile.lto && !profile.debug && lto_ok {
         f.push("-flto".into());
     }
     if freestanding {
-        f.extend(["-ffreestanding".into(), "-DVT_FREESTANDING=1".into(), "-fno-builtin".into()]);
+        f.extend(["-ffreestanding".into(), "-DVT_FREESTANDING=1".into(), "-fno-builtin".into(), "-fno-stack-protector".into()]);
     } else if os != "windows" {
         f.push("-pthread".into());
     }

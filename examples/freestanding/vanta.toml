@@ -1,0 +1,7 @@
+[package]
+name = "freestanding"
+version = "0.1.0"
+description = "A checksum routine with no operating system or C library"
+
+[build]
+target = "freestanding"

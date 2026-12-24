@@ -1,0 +1,7 @@
+1 + 2 * 3 = 7
+(1 + 2) * 3 = 9
+-(4 - 10) / 2 = 3
+2 * (3 + 4) * 5 - 1 = 69
+7 / (3 - 3) = error: division by zero
+12 + x = error: unexpected character x
+(1 + 2 = error: the expression ends too early

@@ -1,0 +1,135 @@
+/// A calculator for `+ - * /`, parentheses and unary minus.
+/// Shows enums with payloads, error results with `try`, and `match`.
+module calculator
+
+use std.io
+
+enum CalcError [
+    UnexpectedEnd
+    UnexpectedChar(char)
+    DivideByZero
+    TooLarge
+]
+
+type Parser [
+    text: str
+    pos: usize = 0
+
+    func peek() -> u8 [
+        when (pos < text.len()) [ return text.bytes()[pos] ]
+        return 0
+    ]
+
+    func skip_spaces(mut self) [
+        while (self.peek() == ' ' as u8) [ self.pos += 1 ]
+    ]
+
+    func number(mut self) -> i64 ! CalcError [
+        value: i64 = 0
+        start = self.pos
+        while (self.peek() >= '0' as u8 && self.peek() <= '9' as u8) [
+            digit = (self.peek() - '0' as u8) as i64
+            when (value > (9223372036854775807 - digit) / 10) [ fail CalcError.TooLarge ]
+            value = value * 10 + digit
+            self.pos += 1
+        ]
+        when (self.pos == start) [
+            when (self.pos >= text.len()) [ fail CalcError.UnexpectedEnd ]
+            fail CalcError.UnexpectedChar(self.peek() as char)
+        ]
+        return value
+    ]
+
+    func factor(mut self) -> i64 ! CalcError [
+        self.skip_spaces()
+        c = self.peek()
+        when (c == '-' as u8) [
+            self.pos += 1
+            v = try self.factor()
+            return -v
+        ]
+        when (c == '(' as u8) [
+            self.pos += 1
+            v = try self.expr()
+            self.skip_spaces()
+            when (self.peek() != ')' as u8) [
+                when (self.pos >= text.len()) [ fail CalcError.UnexpectedEnd ]
+                fail CalcError.UnexpectedChar(self.peek() as char)
+            ]
+            self.pos += 1
+            return v
+        ]
+        return try self.number()
+    ]
+
+    func term(mut self) -> i64 ! CalcError [
+        left = try self.factor()
+        while (true) [
+            self.skip_spaces()
+            op = self.peek()
+            when (op != '*' as u8 && op != '/' as u8) [ break ]
+            self.pos += 1
+            right = try self.factor()
+            when (op == '*' as u8) [
+                left = left * right
+            ] else [
+                when (right == 0) [ fail CalcError.DivideByZero ]
+                left = left / right
+            ]
+        ]
+        return left
+    ]
+
+    func expr(mut self) -> i64 ! CalcError [
+        left = try self.term()
+        while (true) [
+            self.skip_spaces()
+            op = self.peek()
+            when (op != '+' as u8 && op != '-' as u8) [ break ]
+            self.pos += 1
+            right = try self.term()
+            when (op == '+' as u8) [
+                left = left + right
+            ] else [
+                left = left - right
+            ]
+        ]
+        return left
+    ]
+]
+
+func evaluate(text: str) -> i64 ! CalcError [
+    p = Parser(text: text)
+    v = try p.expr()
+    p.skip_spaces()
+    when (p.pos < text.len()) [ fail CalcError.UnexpectedChar(p.peek() as char) ]
+    return v
+]
+
+func show(text: str) [
+    io.write(text)
+    io.write(" = ")
+    match evaluate(text) [
+        ok(v): io.print(v)
+        err(e): match e [
+            UnexpectedEnd: io.print("error: the expression ends too early")
+            UnexpectedChar(c): [
+                io.write("error: unexpected character ")
+                io.print(c)
+            ]
+            DivideByZero: io.print("error: division by zero")
+            TooLarge: io.print("error: number too large")
+        ]
+    ]
+]
+
+func main() -> i32 [
+    show("1 + 2 * 3")
+    show("(1 + 2) * 3")
+    show("-(4 - 10) / 2")
+    show("2 * (3 + 4) * 5 - 1")
+    show("7 / (3 - 3)")
+    show("12 + x")
+    show("(1 + 2")
+    return 0
+]
