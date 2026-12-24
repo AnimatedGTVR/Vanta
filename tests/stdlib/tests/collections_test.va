@@ -1,0 +1,238 @@
+module tests.collections_test
+
+use std.collections
+use std.collections [List, Map, Set, Search, MapGetOr, Hash]
+
+test "List push, pop, len, is_empty, capacity" [
+    l = List[i32]()
+    assert l.is_empty(), "new list is empty"
+    each i in 0..100 [
+        l.push(i as i32)
+    ]
+    assert l.len() == 100, "length after pushes"
+    assert l.capacity() >= 100, "capacity grows"
+    assert (l.pop() ?? -1) == 99, "pop returns the last element"
+    assert l.len() == 99, "pop shrinks"
+    e = List[i32]()
+    assert e.pop() is none, "pop on empty"
+    w = List[u8].with_capacity(10)
+    assert w.capacity() >= 10 && w.len() == 0, "with_capacity"
+    w.reserve(50)
+    assert w.capacity() >= 50, "reserve"
+]
+
+test "List get, first, last, index and set" [
+    l = collections.list_of[i32]([10, 20, 30])
+    when (l.get(1) is some(v)) [
+        assert v == 20, "get"
+    ] else [
+        assert false, "get(1) missing"
+    ]
+    assert l.get(3) is none, "get out of range"
+    assert l.first() is some(_) && l.last() is some(_), "first and last"
+    when (l.last() is some(v)) [
+        assert v == 30, "last"
+    ]
+    assert l[0] == 10, "index"
+    l[0] = 11
+    assert l[0] == 11, "assign through index"
+    l.set(2, 33)
+    assert l[2] == 33, "set"
+    e = List[i32]()
+    assert e.first() is none && e.last() is none, "first/last of empty"
+]
+
+test "List insert, remove, swap_remove" [
+    l = collections.list_of[i32]([1, 2, 3])
+    l.insert(0, 0)
+    l.insert(4, 4)
+    l.insert(2, 9)
+    // 0 1 9 2 3 4
+    assert l.len() == 6 && l[2] == 9 && l[5] == 4, "insert"
+    assert l.remove(2) == 9, "remove returns the element"
+    assert l[2] == 2, "remove shifts down"
+    assert l.swap_remove(0) == 0, "swap_remove returns the element"
+    assert l[0] == 4, "swap_remove moves the last element"
+]
+
+test "List clear, truncate, reverse" [
+    l = collections.list_of[i32]([1, 2, 3, 4, 5])
+    l.reverse()
+    assert l[0] == 5 && l[4] == 1, "reverse"
+    l.truncate(2)
+    assert l.len() == 2 && l[1] == 4, "truncate"
+    l.truncate(10)
+    assert l.len() == 2, "truncate longer is a no-op"
+    l.clear()
+    assert l.is_empty(), "clear"
+]
+
+test "List contains and index_of" [
+    l = collections.list_of[i32]([3, 1, 4, 1, 5])
+    assert l.contains(4), "contains"
+    assert !l.contains(9), "does not contain"
+    assert (l.index_of(1) ?? 99) == 1, "first index"
+    assert l.index_of(7) is none, "missing index"
+    assert collections.contains(l.as_span(), 5), "free contains"
+    assert (collections.index_in(l.as_span(), 5) ?? 0) == 4, "free index_in"
+]
+
+test "List of strings owns and drops its elements" [
+    l = List[String]()
+    l.push(String.from("a"))
+    l.push(String.from("b"))
+    l.push(String.from("c"))
+    l.set(1, String.from("B"))
+    first = l.remove(0)
+    assert first.as_str() == "a", "removed string"
+    l.insert(0, String.from("z"))
+    last = l.pop() ?? String.from("?")
+    assert last.as_str() == "c", "popped string"
+    assert l[0].as_str() == "z" && l[1].as_str() == "B", "remaining strings"
+    n: usize = 0
+    each ref s in l [
+        n += s.len()
+    ]
+    assert n == 2, "iterate by reference"
+    l.truncate(1)
+    l.clear()
+]
+
+test "List as_span and as_mut_span" [
+    l = collections.list_of[i32]([5, 3, 8, 1])
+    [
+        s = l.as_span()
+        assert s.len() == 4, "span length"
+    ]
+    m = l.as_mut_span()
+    m[0] = 50
+    assert l[0] == 50, "write through the mutable span"
+    t = 0
+    each x in l [
+        t += x
+    ]
+    assert t == 62, "each over a list"
+]
+
+test "sort orders a span" [
+    l = collections.list_of[i32]([5, -3, 8, 1, 0, 8, 2])
+    collections.sort(l.as_mut_span())
+    each i in 1..l.len() [
+        assert l[i - 1] <= l[i], "ascending"
+    ]
+    xs = [2.5, -1.0, 0.0]
+    collections.sort(xs[0..3])
+    assert xs[0] == -1.0 && xs[2] == 2.5, "floats sort"
+    one = [1]
+    collections.sort(one[0..1])
+    assert one[0] == 1, "single element"
+]
+
+test "Hash implementations agree with equality" [
+    assert (42 as i32).hash() == (42 as i32).hash(), "i32"
+    assert (42 as i32).hash() != (43 as i32).hash(), "different i32"
+    assert (7 as u8).hash() == (7 as u8).hash() && (7 as u8).equals(7), "u8"
+    assert (7 as u16).equals(7) && (7 as u32).equals(7) && (7 as u64).equals(7), "unsigned"
+    assert (7 as usize).equals(7) && (7 as isize).equals(7), "pointer-sized"
+    assert (-7 as i8).equals(-7) && (-7 as i16).equals(-7) && (-7 as i64).equals(-7), "signed"
+    assert (7 as u16).hash() == (7 as u32).hash(), "same value hashes the same across widths"
+    assert true.hash() != false.hash() && true.equals(true), "bool"
+    assert 'x'.hash() == 'x'.hash() && 'x'.equals('x'), "char"
+    assert "abc".hash() == String.from("abc").hash(), "str and String agree"
+    assert String.from("a").equals(String.from("a")), "String equality"
+    assert !"a".equals("b"), "str inequality"
+    assert collections.hash_bytes("".bytes()) == 14695981039346656037, "FNV-1a offset basis"
+    assert collections.hash_bytes("a".bytes()) == 0xaf63dc4c8601ec8c, "FNV-1a of a"
+    assert collections.hash_u64(1) != collections.hash_u64(2), "mixer"
+]
+
+test "Map insert, get, get_or, contains, len" [
+    m = Map[String, i32]()
+    assert m.is_empty(), "new map is empty"
+    assert m.insert(String.from("one"), 1) is none, "first insert"
+    assert m.insert(String.from("two"), 2) is none, "second insert"
+    assert (m.insert(String.from("one"), 11) ?? 0) == 1, "replace returns the old value"
+    assert m.len() == 2, "length"
+    assert m.get_or(String.from("one"), 0) == 11, "get_or present"
+    assert m.get_or(String.from("three"), -1) == -1, "get_or missing"
+    when (m.get(String.from("two")) is some(v)) [
+        assert v == 2, "get"
+    ] else [
+        assert false, "get(two) missing"
+    ]
+    assert m.get(String.from("zzz")) is none, "get missing"
+    assert m.contains(String.from("two")), "contains"
+    assert !m.contains(String.from("zzz")), "does not contain"
+]
+
+test "Map remove, clear, keys, values, values_mut" [
+    m = Map[i64, String]()
+    each i in 0..1000 [
+        m.insert(i as i64, to_string(i))
+    ]
+    assert m.len() == 1000, "1000 entries"
+    each i in 0..1000 [
+        when (i % 2 == 0) [
+            r = m.remove(i as i64)
+            assert r is some(_), "removed"
+        ]
+    ]
+    assert m.remove(0) is none, "remove missing"
+    assert m.len() == 500, "500 left"
+    each i in 0..1000 [
+        assert m.contains(i as i64) == (i % 2 == 1), "membership after removals"
+    ]
+    when (m.get(501) is some(v)) [
+        assert v.as_str() == "501", "value survives moves"
+    ]
+    assert m.keys().len() == 500 && m.values().len() == 500, "keys and values"
+    total: i64 = 0
+    each k in m.keys() [
+        total += k
+    ]
+    assert total == 250000, "sum of odd keys below 1000"
+    c = Map[i32, i32]()
+    c.insert(1, 10)
+    c.insert(2, 20)
+    vm = c.values_mut()
+    vm[0] = vm[0] + 1
+    assert c.get_or(1, 0) + c.get_or(2, 0) == 31, "values_mut"
+    m.clear()
+    assert m.is_empty() && m.keys().len() == 0, "clear"
+    m.insert(5, String.from("five"))
+    assert m.len() == 1 && m.contains(5), "usable after clear"
+]
+
+test "Map with string keys survives growth and tombstones" [
+    m = Map[String, usize]()
+    each round in 0..3 [
+        each i in 0..200 [
+            m.insert(to_string(i), (i + round) as usize)
+        ]
+        each i in 0..150 [
+            m.remove(to_string(i))
+        ]
+    ]
+    assert m.len() == 50, "50 left"
+    assert m.get_or(String.from("199"), 0) == 201, "latest value"
+]
+
+test "Set insert, contains, remove, items, clear" [
+    s = Set[String]()
+    assert s.is_empty(), "new set is empty"
+    assert s.insert(String.from("x")), "first insert"
+    assert !s.insert(String.from("x")), "duplicate insert"
+    assert s.insert(String.from("y")), "second value"
+    assert s.len() == 2, "length"
+    assert s.contains(String.from("y")), "contains"
+    assert s.remove(String.from("x")), "remove present"
+    assert !s.remove(String.from("x")), "remove missing"
+    assert s.items().len() == 1, "items"
+    s.clear()
+    assert s.len() == 0, "clear"
+    n = Set[i32]()
+    each i in 0..10 [
+        n.insert((i % 3) as i32)
+    ]
+    assert n.len() == 3, "integer set dedups"
+]

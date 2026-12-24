@@ -1,0 +1,154 @@
+module tests.fs_test
+
+use std.fs
+use std.fs [File, IOError]
+use std.env
+use std.path
+use std.process
+use std.system
+use std.collections [List]
+
+// A fresh path in the temporary directory, unique to this process.
+func scratch(name: str) -> String [
+    base = env.get("TMPDIR") ?? String.from("/tmp")
+    when (system.is_windows()) [
+        base = env.get("TEMP") ?? String.from(".")
+    ]
+    leaf = concat("vanta_stdlib_", to_string(process.id()).as_str())
+    leaf.push("_")
+    leaf.push(name)
+    return path.join(base.as_str(), leaf.as_str())
+]
+
+test "write_file, read_file, append_file" [
+    p = scratch("text.txt")
+    fs.write_file(p.as_str(), "hello\n").unwrap()
+    fs.append_file(p.as_str(), "world\n").unwrap()
+    text = fs.read_file(p.as_str()).unwrap()
+    assert text.as_str() == "hello\nworld\n", "contents"
+    fs.write_file(p.as_str(), "x").unwrap()
+    assert fs.read_file(p.as_str()).unwrap().as_str() == "x", "write_file truncates"
+    fs.remove(p.as_str()).unwrap()
+]
+
+test "write_bytes and read_bytes" [
+    p = scratch("bytes.bin")
+    data = [0 as u8, 255, 10, 13, 0]
+    fs.write_bytes(p.as_str(), data[0..5]).unwrap()
+    back = fs.read_bytes(p.as_str()).unwrap()
+    assert back.len() == 5 && back[1] == 255 && back[4] == 0, "binary round trip"
+    r = fs.read_file(p.as_str())
+    assert r is err(IOError.InvalidData), "read_file rejects invalid UTF-8"
+    fs.remove(p.as_str()).unwrap()
+]
+
+test "missing file is NotFound" [
+    r = fs.read_file("/definitely/not/here.txt")
+    assert r is err(IOError.NotFound), "read_file"
+    assert File.open("/definitely/not/here.txt") is err(IOError.NotFound), "File.open"
+    assert fs.remove(scratch("nope").as_str()) is err(IOError.NotFound), "remove"
+    assert fs.read_bytes("/definitely/not/here.txt") is err(IOError.NotFound), "read_bytes"
+    when (r is err(e)) [
+        assert to_string(e).as_str() == "not found", "Display"
+    ]
+]
+
+test "paths with a NUL byte are InvalidInput" [
+    assert fs.read_file("a\0b") is err(IOError.InvalidInput), "NUL in path"
+    assert !fs.exists("a\0b"), "exists is false"
+]
+
+test "error_from_status maps runtime codes" [
+    assert fs.error_from_status(1) is IOError.NotFound, "1"
+    assert fs.error_from_status(2) is IOError.PermissionDenied, "2"
+    assert fs.error_from_status(3) is IOError.AlreadyExists, "3"
+    assert fs.error_from_status(4) is IOError.InvalidInput, "4"
+    assert fs.error_from_status(1028) is IOError.Other(28), "OS code"
+    assert to_string(IOError.Other(5)).as_str() == "operating system error 5", "Display Other"
+    assert to_string(IOError.PermissionDenied).as_str() == "permission denied", "Display"
+    assert to_string(IOError.AlreadyExists).as_str() == "already exists", "Display"
+    assert to_string(IOError.InvalidInput).as_str() == "invalid input", "Display"
+    assert to_string(IOError.InvalidData).as_str() == "invalid data", "Display"
+]
+
+test "File create, write, size, sync, read, close" [
+    p = scratch("file.txt")
+    f = File.create(p.as_str()).unwrap()
+    assert f.raw_handle() >= 0, "raw handle"
+    n = f.write("abcdef".bytes()).unwrap()
+    assert n == 6, "write count"
+    f.write_str("gh").unwrap()
+    f.write_all("ij".bytes()).unwrap()
+    f.sync().unwrap()
+    assert f.size().unwrap() == 10, "size"
+    f.close().unwrap()
+    g = File.open(p.as_str()).unwrap()
+    buf: u8[4]
+    got = g.read(buf[0..4]).unwrap()
+    assert got == 4 && buf[3] == 100, "partial read"
+    rest = g.read_to_string().unwrap()
+    assert rest.as_str() == "efghij", "read the rest"
+    assert g.read(buf[0..4]).unwrap() == 0, "end of file"
+    fs.remove(p.as_str()).unwrap()
+]
+
+test "File.create_new, append, open_read_write, read_all" [
+    p = scratch("modes.txt")
+    a = File.create_new(p.as_str()).unwrap()
+    a.write_str("one").unwrap()
+    a.close().unwrap()
+    assert File.create_new(p.as_str()) is err(IOError.AlreadyExists), "create_new refuses an existing file"
+    b = File.append(p.as_str()).unwrap()
+    b.write_str("two").unwrap()
+    b.close().unwrap()
+    c = File.open_read_write(p.as_str()).unwrap()
+    c.write_str("ONE").unwrap()
+    c.close().unwrap()
+    d = File.open(p.as_str()).unwrap()
+    all = d.read_all().unwrap()
+    assert utf8_str(all.as_span()) is some(_), "utf-8"
+    assert all.len() == 6 && all[0] == 79 && all[3] == 116, "ONEtwo"
+    assert File.open_read_write(scratch("missing").as_str()) is err(IOError.NotFound), "open_read_write needs the file"
+    fs.remove(p.as_str()).unwrap()
+]
+
+test "exists, is_file, is_dir" [
+    p = scratch("kind.txt")
+    assert !fs.exists(p.as_str()), "missing"
+    fs.write_file(p.as_str(), "").unwrap()
+    assert fs.exists(p.as_str()) && fs.is_file(p.as_str()) && !fs.is_dir(p.as_str()), "file"
+    d = scratch("kind_dir")
+    fs.create_dir(d.as_str()).unwrap()
+    assert fs.is_dir(d.as_str()) && !fs.is_file(d.as_str()), "directory"
+    fs.remove(p.as_str()).unwrap()
+    fs.remove_dir(d.as_str()).unwrap()
+    assert !fs.exists(d.as_str()), "removed"
+]
+
+test "rename replaces the target" [
+    a = scratch("ren_a.txt")
+    b = scratch("ren_b.txt")
+    fs.write_file(a.as_str(), "A").unwrap()
+    fs.write_file(b.as_str(), "B").unwrap()
+    fs.rename(a.as_str(), b.as_str()).unwrap()
+    assert !fs.exists(a.as_str()), "source gone"
+    assert fs.read_file(b.as_str()).unwrap().as_str() == "A", "target replaced"
+    assert fs.rename(a.as_str(), b.as_str()) is err(IOError.NotFound), "rename missing"
+    fs.remove(b.as_str()).unwrap()
+]
+
+test "create_dir, create_dir_all, remove_dir errors" [
+    top = scratch("tree")
+    deep = path.join(top.as_str(), "a/b/c")
+    fs.create_dir_all(deep.as_str()).unwrap()
+    assert fs.is_dir(deep.as_str()), "nested directories"
+    fs.create_dir_all(deep.as_str()).unwrap()
+    assert fs.create_dir(deep.as_str()) is err(IOError.AlreadyExists), "create_dir on an existing directory"
+    assert fs.remove_dir(top.as_str()).is_err(), "remove_dir on a non-empty directory"
+    // Clean up from the leaf.
+    fs.remove_dir(deep.as_str()).unwrap()
+    fs.remove_dir(path.join(top.as_str(), "a/b").as_str()).unwrap()
+    fs.remove_dir(path.join(top.as_str(), "a").as_str()).unwrap()
+    fs.remove_dir(top.as_str()).unwrap()
+    assert fs.create_dir(path.join(scratch("no_parent").as_str(), "x").as_str()) is err(IOError.NotFound), "missing parent"
+]

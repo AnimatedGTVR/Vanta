@@ -1,0 +1,28 @@
+module tests.process_test
+
+use std.process
+use std.fs [IOError]
+
+test "run returns the exit status" [
+    assert process.run("true", []).unwrap() == 0, "true"
+    assert process.run("false", []).unwrap() == 1, "false"
+    assert process.run("sh", ["-c", "exit 7"]).unwrap() == 7, "explicit status"
+    assert process.run("sh", ["-c", "test \"$1\" = 'a b'", "sh", "a b"]).unwrap() == 0, "arguments are passed unsplit"
+]
+
+test "run reports a signal as 128 + n" [
+    assert process.run("sh", ["-c", "kill -TERM $$"]).unwrap() == 143, "SIGTERM"
+]
+
+test "run of a missing program is NotFound" [
+    assert process.run("vanta-no-such-program-xyz", []) is err(IOError.NotFound), "missing"
+    assert process.run("a\0b", []) is err(IOError.InvalidInput), "NUL in program"
+]
+
+test "id is the process id" [
+    assert process.id() > 0, "positive"
+]
+
+test "exit ends the process" [
+    process.exit(0)
+]

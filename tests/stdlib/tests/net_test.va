@@ -1,0 +1,58 @@
+module tests.net_test
+
+use std.net [TcpListener, TcpStream, NetError]
+
+test "listen, connect, accept, exchange data" [
+    l = TcpListener.bind("127.0.0.1", 0).unwrap()
+    port = l.local_port().unwrap()
+    assert port > 0, "an assigned port"
+    c = TcpStream.connect("127.0.0.1", port).unwrap()
+    c.set_nodelay(true).unwrap()
+    assert c.local_port().unwrap() > 0, "client port"
+    s = l.accept().unwrap()
+    c.write_str("ping").unwrap()
+    c.shutdown_write().unwrap()
+    buf: u8[16]
+    total: usize = 0
+    while (true) [
+        n = s.read(buf[total..16]).unwrap()
+        when (n == 0) [
+            break
+        ]
+        total += n
+    ]
+    assert (utf8_str(buf[0..total]) ?? "") == "ping", "server received"
+    n = s.write("pong".bytes()).unwrap()
+    assert n == 4, "write count"
+    s.write_all("!".bytes()).unwrap()
+    got: usize = 0
+    while (got < 5) [
+        k = c.read(buf[got..16]).unwrap()
+        when (k == 0) [
+            break
+        ]
+        got += k
+    ]
+    assert (utf8_str(buf[0..got]) ?? "") == "pong!", "client received"
+]
+
+test "connection refused and unknown host" [
+    l = TcpListener.bind("127.0.0.1", 0).unwrap()
+    port = l.local_port().unwrap()
+    // Close the listener so nothing accepts on that port.
+    _closed = l
+    r = TcpStream.connect("127.0.0.1", 1)
+    assert r is err(NetError.ConnectionRefused), "refused"
+    assert TcpStream.connect("no-such-host.invalid", 80) is err(NetError.HostNotFound), "host not found"
+    assert TcpStream.connect("", 80) is err(NetError.InvalidInput), "empty host"
+    when (r is err(e)) [
+        assert to_string(e).as_str() == "connection refused", "Display"
+    ]
+    assert port > 0, "port"
+]
+
+test "binding a used port fails" [
+    a = TcpListener.bind("127.0.0.1", 0).unwrap()
+    port = a.local_port().unwrap()
+    assert TcpListener.bind("127.0.0.1", port) is err(NetError.AddressInUse), "address in use"
+]

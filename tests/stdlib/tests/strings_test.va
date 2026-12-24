@@ -1,0 +1,118 @@
+module tests.strings_test
+
+use std.strings
+use std.strings [ParseError]
+
+test "find, find_from, rfind, contains, count" [
+    assert (strings.find("hello world", "o") ?? 99) == 4, "find"
+    assert (strings.find("hello", "") ?? 99) == 0, "empty pattern"
+    assert strings.find("hello", "xyz") is none, "not found"
+    assert strings.find("ab", "abc") is none, "pattern longer than text"
+    assert (strings.find_from("hello world", "o", 5) ?? 99) == 7, "find_from"
+    assert strings.find_from("abc", "c", 10) is none, "start past the end"
+    assert (strings.rfind("abcabc", "bc") ?? 99) == 4, "rfind"
+    assert strings.rfind("abc", "x") is none, "rfind missing"
+    assert strings.contains("héllo", "él"), "contains multibyte"
+    assert !strings.contains("abc", "d"), "does not contain"
+    assert strings.count("aaaa", "aa") == 2, "non-overlapping count"
+    assert strings.count("abc", "") == 0, "empty pattern counts 0"
+]
+
+test "starts_with and ends_with" [
+    assert strings.starts_with("prefix-body", "prefix"), "starts_with"
+    assert !strings.starts_with("pre", "prefix"), "shorter text"
+    assert strings.ends_with("file.txt", ".txt"), "ends_with"
+    assert !strings.ends_with("file.txt", ".md"), "wrong suffix"
+    assert strings.starts_with("x", "") && strings.ends_with("x", ""), "empty affixes"
+]
+
+test "trim, trim_start, trim_end and character classes" [
+    assert strings.trim("  hi \t\n") == "hi", "trim"
+    assert strings.trim_start("  hi ") == "hi ", "trim_start"
+    assert strings.trim_end("  hi ") == "  hi", "trim_end"
+    assert strings.trim("   ") == "", "only spaces"
+    assert strings.is_space(32) && strings.is_space(10) && !strings.is_space(65), "is_space"
+    assert strings.is_digit(48) && !strings.is_digit(65), "is_digit"
+    assert strings.is_alpha(97) && strings.is_alpha(90) && !strings.is_alpha(49), "is_alpha"
+]
+
+test "split, split_whitespace and lines" [
+    parts = strings.split("a,b,,c", ",")
+    assert parts.len() == 4, "four pieces"
+    assert parts[2].as_str() == "" && parts[3].as_str() == "c", "empty piece kept"
+    one = strings.split("abc", "")
+    assert one.len() == 1 && one[0].as_str() == "abc", "empty separator"
+    multi = strings.split("a::b", "::")
+    assert multi.len() == 2 && multi[1].as_str() == "b", "multi-byte separator"
+    words = strings.split_whitespace("  the quick\tbrown \n fox ")
+    assert words.len() == 4 && words[3].as_str() == "fox", "split_whitespace"
+    ls = strings.lines("x\r\ny\n\nz\n")
+    assert ls.len() == 4, "four lines"
+    assert ls[0].as_str() == "x" && ls[2].as_str() == "" && ls[3].as_str() == "z", "line contents"
+    assert strings.lines("").len() == 0, "no lines in empty text"
+]
+
+test "join and join_str" [
+    parts = strings.split("a b c", " ")
+    assert strings.join(parts.as_span(), ", ").as_str() == "a, b, c", "join"
+    assert strings.join_str(["x", "y"], "-").as_str() == "x-y", "join_str"
+    assert strings.join_str([], "-").as_str() == "", "join nothing"
+]
+
+test "case conversion, repeat, replace, char_count" [
+    assert strings.to_upper("abcZ1é").as_str() == "ABCZ1é", "to_upper is ASCII-only"
+    assert strings.to_lower("ABC-x").as_str() == "abc-x", "to_lower"
+    assert strings.equal_ignore_case("HeLLo", "hello"), "equal_ignore_case"
+    assert !strings.equal_ignore_case("hello", "help!"), "not equal"
+    assert strings.repeat("ab", 3).as_str() == "ababab", "repeat"
+    assert strings.repeat("ab", 0).as_str() == "", "repeat zero times"
+    assert strings.replace("a-b-c", "-", "+").as_str() == "a+b+c", "replace"
+    assert strings.replace("aaa", "a", "bb").as_str() == "bbbbbb", "replace grows"
+    assert strings.replace("abc", "", "x").as_str() == "abc", "empty pattern"
+    assert strings.char_count("héllo") == 5, "char_count"
+]
+
+test "parse_int accepts signs and the full range" [
+    assert strings.parse_int("0").unwrap() == 0, "zero"
+    assert strings.parse_int("-42").unwrap() == -42, "negative"
+    assert strings.parse_int("+42").unwrap() == 42, "plus sign"
+    assert strings.parse_int("9223372036854775807").unwrap() == 9223372036854775807, "max"
+    assert strings.parse_int("-9223372036854775808").unwrap() == -9223372036854775807 - 1, "min"
+]
+
+test "parse_int errors" [
+    assert strings.parse_int("") is err(ParseError.Empty), "empty"
+    assert strings.parse_int("-") is err(ParseError.Empty), "sign only"
+    assert strings.parse_int("12a") is err(ParseError.InvalidDigit), "letter"
+    assert strings.parse_int(" 1") is err(ParseError.InvalidDigit), "space"
+    assert strings.parse_int("9223372036854775808") is err(ParseError.Overflow), "too big"
+    assert strings.parse_int("-9223372036854775809") is err(ParseError.Overflow), "too small"
+    r = strings.parse_int("x")
+    when (r is err(e)) [
+        assert to_string(e).as_str() == "invalid character in number", "Display"
+    ]
+]
+
+test "parse_uint" [
+    assert strings.parse_uint("18446744073709551615").unwrap() == 18446744073709551615, "max"
+    assert strings.parse_uint("18446744073709551616") is err(ParseError.Overflow), "overflow"
+    assert strings.parse_uint("-1") is err(ParseError.InvalidDigit), "negative"
+    assert strings.parse_uint("") is err(ParseError.Empty), "empty"
+]
+
+test "parse_float" [
+    assert strings.parse_float("2.5").unwrap() == 2.5, "decimal"
+    assert strings.parse_float("-1e3").unwrap() == -1000.0, "exponent"
+    v = strings.parse_float("inf").unwrap()
+    assert v > 1.0e308, "infinity"
+    assert strings.parse_float("") is err(ParseError.Empty), "empty"
+    assert strings.parse_float("1.5x") is err(ParseError.InvalidDigit), "trailing junk"
+    assert strings.parse_float(" 1.5") is err(ParseError.InvalidDigit), "leading space"
+    assert strings.parse_float("abc") is err(ParseError.InvalidDigit), "not a number"
+]
+
+test "from_int, from_uint, from_float" [
+    assert strings.from_int(-17).as_str() == "-17", "from_int"
+    assert strings.from_uint(18446744073709551615).as_str() == "18446744073709551615", "from_uint"
+    assert strings.from_float(0.5).as_str() == "0.5", "from_float"
+]

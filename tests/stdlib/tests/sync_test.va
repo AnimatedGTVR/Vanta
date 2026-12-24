@@ -1,0 +1,76 @@
+module tests.sync_test
+
+use std.sync [Mutex, AtomicI64, AtomicUsize, AtomicBool]
+
+func bump(counter: AtomicI64, lock: Mutex, total: AtomicUsize, n: i32) -> i32 [
+    i = 0
+    while (i < n) [
+        counter.add(1)
+        lock.lock()
+        total.add(2)
+        lock.unlock()
+        i += 1
+    ]
+    return n
+]
+
+test "tasks share a mutex and atomics" [
+    c = AtomicI64(0)
+    m = Mutex()
+    t = AtomicUsize(0)
+    task a = spawn bump(c, m, t, 20000)
+    task b = spawn bump(c, m, t, 20000)
+    task d = spawn bump(c, m, t, 20000)
+    done = await a + await b + await d
+    assert done == 60000, "results"
+    assert c.load() == 60000, "atomic counter"
+    assert t.load() == 120000, "counter under the mutex"
+]
+
+test "AtomicI64 operations" [
+    a = AtomicI64(5)
+    assert a.load() == 5, "load"
+    a.store(10)
+    assert a.add(3) == 10 && a.load() == 13, "add returns the previous value"
+    assert a.sub(4) == 13 && a.load() == 9, "sub"
+    assert a.swap(1) == 9 && a.load() == 1, "swap"
+    assert a.compare_exchange(1, 2), "cas succeeds"
+    assert !a.compare_exchange(1, 3), "cas fails"
+    assert a.load() == 2, "value after cas"
+    m = AtomicI64(9223372036854775807)
+    m.add(1)
+    assert m.load() == -9223372036854775807 - 1, "add wraps"
+]
+
+test "AtomicUsize operations" [
+    a = AtomicUsize(1)
+    assert a.add(4) == 1 && a.load() == 5, "add"
+    assert a.sub(2) == 5 && a.load() == 3, "sub"
+    a.store(8)
+    assert a.swap(9) == 8, "swap"
+    assert a.compare_exchange(9, 0) && a.load() == 0, "cas"
+    assert !a.compare_exchange(9, 1), "cas fails"
+]
+
+test "AtomicBool operations" [
+    f = AtomicBool(false)
+    assert !f.load(), "initial"
+    assert f.compare_exchange(false, true) && f.load(), "cas"
+    assert !f.compare_exchange(false, true), "cas fails"
+    assert f.swap(false) && !f.load(), "swap"
+    f.store(true)
+    assert f.load(), "store"
+    g = AtomicBool(true)
+    assert g.load(), "initial true"
+]
+
+test "Mutex try_lock" [
+    m = Mutex()
+    assert m.try_lock(), "free lock"
+    assert !m.try_lock(), "already held"
+    m.unlock()
+    assert m.try_lock(), "free again"
+    m.unlock()
+    m.lock()
+    m.unlock()
+]
