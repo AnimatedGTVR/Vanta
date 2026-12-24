@@ -342,6 +342,7 @@ fn report_error(e: BuildError, term: &Term) -> i32 {
 }
 
 fn do_build(f: &Flags, kind: Kind, term: &Term) -> Result<build::Outcome, i32> {
+    term.header("");
     let req = request(f, kind, false, term).ok_or(2)?;
     let started = Instant::now();
     let label = match req.path.extension() {
@@ -451,6 +452,7 @@ fn signal_name(signal: Option<i32>) -> String {
 fn cmd_check(args: &[String], term: &Term) -> i32 {
     let Some(f) = parse_flags(args, term) else { return 2 };
     let Some(req) = request(&f, Kind::Executable, true, term) else { return 2 };
+    term.header("");
     let started = Instant::now();
     term.status(Tone::Accent, "Checking", &req.path.display().to_string());
     match build::build(&req, term) {

@@ -453,8 +453,6 @@ pointer (unsafe), `p.offset(n)` moves it (unsafe), `p.is_null()` tests it.
   keep declaration order). Do not rely on declaration order.
 * `extern type Name [ ... ]` keeps declaration order and C alignment, for
   structures shared with C.
-* The generated C contains static assertions that its layout matches the
-  compiler's computed size and alignment.
 
 ## Enumerations
 

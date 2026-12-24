@@ -173,7 +173,12 @@ impl Term {
         } else {
             " VANTA ".to_string()
         };
-        eprintln!("{badge}  {}", self.bold(subtitle));
+        let version = self.bold(concat!("v", env!("CARGO_PKG_VERSION")));
+        if subtitle.is_empty() {
+            eprintln!("{badge} {version}");
+        } else {
+            eprintln!("{badge} {version}  {}", self.dim(subtitle));
+        }
         eprintln!();
     }
 

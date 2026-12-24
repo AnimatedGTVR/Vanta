@@ -120,4 +120,5 @@ jobs:
           notes="docs/release-notes/${GITHUB_REF_NAME}.md"
           test -f "$notes"
           title="$(head -1 "$notes" | sed 's/^# //')"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$title" --notes-file "$notes" dist/*
+          tail -n +2 "$notes" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" dist/*
