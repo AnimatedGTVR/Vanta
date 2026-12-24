@@ -3,9 +3,13 @@ name: Release
 # Runs when a version tag is pushed. Every archive is built from the tag,
 # tested, installed into a clean directory and smoke-tested before anything is
 # published. An existing release is never overwritten.
+#
+# Pushes to release/** branches run everything except publishing, as a dry
+# run of the release.
 on:
   push:
     tags: ['v*']
+    branches: ['release/**']
 
 permissions:
   contents: read
@@ -30,6 +34,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Tag matches the crate version
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
@@ -87,7 +92,8 @@ jobs:
           persist-credentials: false
       - run: |
           mkdir dist
-          git archive --format=tar.gz --prefix="vanta-${GITHUB_REF_NAME#v}-src/" -o "dist/vanta-${GITHUB_REF_NAME#v}-src.tar.gz" "$GITHUB_REF_NAME"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          git archive --format=tar.gz --prefix="vanta-$version-src/" -o "dist/vanta-$version-src.tar.gz" HEAD
       - uses: actions/upload-artifact@v4
         with:
           name: vanta-src
@@ -96,6 +102,7 @@ jobs:
 
   publish:
     name: Publish the GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, source]
     runs-on: ubuntu-24.04
     permissions:
