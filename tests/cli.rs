@@ -141,8 +141,8 @@ fn library_builds() {
     assert!(o.status.success(), "{}", text(&o));
     let target = if cfg!(windows) { "x86_64-windows" } else { "x86_64-linux" };
     let out = p.join("build").join(target).join("debug");
-    let stat = if cfg!(windows) { "mathlib.lib" } else { "libmathlib.a" };
-    assert!(out.join(stat).is_file(), "no static library in {}", out.display());
+    // MinGW-w64 and Unix toolchains name it libmathlib.a; MSVC-style clang names it mathlib.lib.
+    assert!(out.join("libmathlib.a").is_file() || out.join("mathlib.lib").is_file(), "no static library in {}", out.display());
     assert!(out.join("mathlib.h").is_file());
     let o = vanta(&p, &["build", "--shared"]);
     assert!(o.status.success(), "{}", text(&o));

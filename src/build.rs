@@ -197,7 +197,7 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     let stem = if is_test { format!("{}-test", project.name) } else { project.name.clone() };
     let c_path = dir.join("obj").join(format!("{stem}.c"));
     let cc = find_cc(req, manifest.as_ref(), &os)?;
-    let flags = compile_flags(&req.profile, &os, freestanding, is_lib && req.kind == Kind::SharedLib, !freestanding && req.kind != Kind::StaticLib);
+    let flags = compile_flags(&req.profile, &os, freestanding, is_lib && req.kind == Kind::SharedLib, !freestanding && req.kind != Kind::StaticLib && !cc.msvc_style);
     let rt_dir = paths::runtime_dir();
     let windows = os == "windows";
     let artifact = match req.kind {
@@ -280,7 +280,7 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
             if req.kind == Kind::SharedLib {
                 link.push("-shared".into());
             }
-            if req.profile.strip && !req.profile.debug {
+            if req.profile.strip && !req.profile.debug && !cc.msvc_style {
                 link.push("-s".into());
             }
             if !windows {
@@ -350,7 +350,8 @@ fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str) -> Result<Cc, B
     } else if os == "linux" && host != "linux" {
         candidates.push("x86_64-linux-gnu-gcc".into());
     } else if host == "windows" {
-        candidates.extend(["clang".to_string(), "gcc".to_string()]);
+        // MinGW-w64 GCC first: it matches the GNU toolchain used on Linux.
+        candidates.extend(["gcc".to_string(), "clang".to_string()]);
     } else {
         candidates.extend(["cc".to_string(), "gcc".to_string(), "clang".to_string()]);
     }
@@ -360,7 +361,10 @@ fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str) -> Result<Cc, B
                 let version = String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string();
                 let ar = if c.contains("mingw32-gcc") { c.replace("-gcc", "-ar") } else if c.contains("clang") { "llvm-ar".into() } else { "ar".into() };
                 let ar = if Command::new(&ar).arg("--version").output().is_ok() { ar } else { "ar".into() };
-                return Ok(Cc { path: c.clone(), version, ar, msvc_style: false });
+                // clang targeting MSVC links with link.exe: no GCC-style LTO or `-s`.
+                let triple = Command::new(c).arg("-dumpmachine").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+                let msvc_style = triple.contains("msvc");
+                return Ok(Cc { path: c.clone(), version, ar, msvc_style });
             }
         }
     }

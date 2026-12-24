@@ -1,16 +1,22 @@
-name: Vanta CI
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
 jobs:
-  rust:
-    runs-on: ubuntu-latest
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -20,5 +26,64 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo run -- run examples/hello.vanta
+      - name: Vanta sources are formatted
+        run: |
+          cargo build --quiet
+          ./target/debug/vanta fmt --check stdlib examples tests/compiler/run tests/stdlib
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: C compiler
+        shell: bash
+        run: gcc --version
+      - run: cargo build --locked
+      - run: cargo test --locked
+      - name: Standard library tests
+        shell: bash
+        run: ./target/debug/vanta test tests/stdlib
+      - name: Native executables (debug and release)
+        shell: bash
+        run: |
+          for e in hello calculator regions multithreaded c_interop; do
+            (cd "examples/$e" && ../../target/debug/vanta run --quiet > out.txt && diff --strip-trailing-cr out.txt expected_output.txt)
+            (cd "examples/$e" && ../../target/debug/vanta run --release --quiet > out.txt && diff --strip-trailing-cr out.txt expected_output.txt)
+          done
+
+  sanitizers:
+    name: Generated code under ASan and UBSan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build
+      - name: Run the golden programs with sanitizers
+        run: ./scripts/sanitize.sh
+
+  cross:
+    name: Cross-compile Windows executables from Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      - run: cargo build
+      - name: Build examples for x86_64-windows
+        run: |
+          for e in hello calculator regions multithreaded c_interop; do
+            (cd "examples/$e" && ../../target/debug/vanta build --target x86_64-windows --release)
+            file "examples/$e/build/x86_64-windows/release/$e.exe" | grep -q 'PE32+ executable'
+          done
