@@ -404,7 +404,11 @@ impl<'g, 'p> FnGen<'g, 'p> {
             StmtKind::Assign(place, value) => {
                 let ty = self.t(place.ty);
                 let v = self.owned(value);
-                if self.g.p.needs_drop(ty) {
+                // A write through a raw pointer (`p[i] = v`) does not drop the
+                // previous contents: raw memory may be uninitialized, so the
+                // unsafe code that owns it decides when values are dropped.
+                let raw_write = matches!(place.kind, ExprKind::PtrIndex(..));
+                if self.g.p.needs_drop(ty) && !raw_write {
                     let ct = self.g.cty(ty);
                     let df = self.g.drop_fn(ty);
                     if let ExprKind::Local(l) = place.kind {
@@ -537,7 +541,15 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 self.loop_pragmas(tactics, body, None);
                 self.line("for (;;) {");
                 self.indent += 1;
+                let si = self.scopes.iter().rposition(|s| matches!(s.kind, SKind::Stmt)).unwrap_or(self.scopes.len() - 1);
+                let before = self.scopes[si].exits.len();
                 let cond = self.expr(c);
+                // Temporaries of the condition belong to one iteration: drop the
+                // previous iteration's before evaluating it again. (They stay
+                // registered on the statement for `break`, `return` and the
+                // final failed test.)
+                let fresh: Vec<Exit> = self.scopes[si].exits[before..].to_vec();
+                self.emit_scope_exits(&fresh);
                 self.line(&format!("if (!({cond})) break;"));
                 self.scopes.push(Scope { kind: SKind::Loop { brk: brk.clone(), cont: cont.clone() }, exits: Vec::new() });
                 self.block(body);
@@ -1544,7 +1556,9 @@ impl<'g, 'p> FnGen<'g, 'p> {
             Builtin::Unwrap => {
                 let at = self.t(args[0].ty);
                 let ac = self.g.cty(at);
-                let v = self.borrowed(&args[0]);
+                // A fresh owned value hands its payload to the result of
+                // `unwrap`, so it must not also be dropped as a temporary.
+                let v = if is_place(&args[0]) { self.borrowed(&args[0]) } else { self.owned(&args[0]) };
                 let o = self.g.fresh("u");
                 match self.g.p.types.kind(at).clone() {
                     TyKind::Optional(_) => format!("({{ {ac} {o} = {v}; if (!{o}.some) vt_panic_cstr(\"unwrap of `none`\", __FILE__, __LINE__); {o}.value; }})"),
@@ -1708,6 +1722,12 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 for (i, prm) in def.params.iter().enumerate() {
                     let t = self.g.p.types.subst(prm.ty, &sub);
                     let ct = self.g.cty(t);
+                    if spawn_shares(self.g.p, prm.mode, t) {
+                        // The task borrows the caller's value (see below).
+                        fields.push(format!("{ct} *a{i};"));
+                        call_args.push(format!("a->a{i}"));
+                        continue;
+                    }
                     fields.push(format!("{ct} a{i};"));
                     call_args.push(match self.g.pass_of(prm.mode, t) {
                         Pass::Ptr => format!("&a->a{i}"),
@@ -1727,7 +1747,7 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 let mut drops = String::new();
                 for (i, prm) in def.params.iter().enumerate() {
                     let t = self.g.p.types.subst(prm.ty, &sub);
-                    if prm.mode != ParamMode::Own && self.g.p.needs_drop(t) {
+                    if prm.mode != ParamMode::Own && self.g.p.needs_drop(t) && !spawn_shares(self.g.p, prm.mode, t) {
                         let df = self.g.drop_fn(t);
                         let _ = write!(drops, " {df}(&a->a{i});");
                     }
@@ -1740,6 +1760,26 @@ impl<'g, 'p> FnGen<'g, 'p> {
         };
         let mut inits = Vec::new();
         for (i, a) in args.iter().enumerate() {
+            let prm_ty = self.g.p.types.subst(def.params[i].ty, &sub);
+            if spawn_shares(self.g.p, def.params[i].mode, prm_ty) {
+                // A borrowed value that owns resources is shared with the task
+                // by address: copying it would free its resources twice. The
+                // task handle is declared after the value, so it is joined
+                // before the value is dropped. A fresh value gets a temporary
+                // that lives until the end of the enclosing block.
+                let v = if is_place(a) {
+                    let p = self.lvalue(a);
+                    format!("(&{p})")
+                } else {
+                    let ty = self.t(a.ty);
+                    let v = self.expr(a);
+                    let t = self.temp(ty);
+                    self.push_exit_current(Exit::Drop { lv: t.clone(), ty, flag: None });
+                    format!("({t} = {v}, &{t})")
+                };
+                inits.push(format!(".a{i} = {v}"));
+                continue;
+            }
             let v = self.owned(a);
             inits.push(format!(".a{i} = {v}"));
         }
@@ -1857,15 +1897,19 @@ impl<'g, 'p> FnGen<'g, 'p> {
     }
 
     fn pat_binds(&mut self, p: &Pattern, path: &str, ty: TyId, out: &mut Vec<String>) {
+        // A `ref[T]` value (for example the payload of a `ref[T]?`) is a pointer in C.
+        let tt = self.t(ty);
+        let src_is_ref = matches!(self.g.p.types.kind(tt), TyKind::Ref(_));
         let ty = self.g.p.strip_ref(ty);
         match p {
             Pattern::Bind(l) => {
                 let lt = self.t(self.def.locals[l.0 as usize].ty);
                 let n = self.local_name(*l);
-                if matches!(self.g.p.types.kind(lt), TyKind::Ref(_)) {
-                    out.push(format!("{n} = &{path}"));
-                } else {
-                    out.push(format!("{n} = {path}"));
+                let local_is_ref = matches!(self.g.p.types.kind(lt), TyKind::Ref(_));
+                match (local_is_ref, src_is_ref) {
+                    (true, false) => out.push(format!("{n} = &{path}")),
+                    (false, true) => out.push(format!("{n} = *{path}")),
+                    _ => out.push(format!("{n} = {path}")),
                 }
             }
             Pattern::Some(inner) => {
@@ -2022,4 +2066,10 @@ fn collect_used_block(b: &Block, out: &mut Vec<LocalId>) {
             _ => {}
         }
     }
+}
+
+/// Whether a spawned task receives this argument by address instead of by
+/// copy: read-only borrows of values that own resources.
+fn spawn_shares(p: &crate::sema::Program, mode: ParamMode, ty: TyId) -> bool {
+    mode == ParamMode::Borrow && p.needs_drop(ty)
 }

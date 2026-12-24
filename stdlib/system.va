@@ -1,0 +1,60 @@
+/// Facts about the platform the program was compiled for and runs on.
+module std.system
+
+extern "vt_system_cpu_count" func rt_cpu_count() -> usize
+
+/// The target operating system: `"linux"`, `"windows"`, `"macos"` or
+/// `"none"` for freestanding builds; chosen at compile time.
+public func os() -> str [
+    compile when (target.os == "linux") [
+        return "linux"
+    ] else [
+        compile when (target.os == "windows") [
+            return "windows"
+        ] else [
+            compile when (target.os == "macos") [
+                return "macos"
+            ] else [
+                compile when (target.os == "none") [
+                    return "none"
+                ] else [
+                    return "unknown"
+                ]
+            ]
+        ]
+    ]
+]
+
+/// The target CPU architecture: `"x86_64"` or `"aarch64"`; chosen at
+/// compile time.
+public func arch() -> str [
+    compile when (target.arch == "x86_64") [
+        return "x86_64"
+    ] else [
+        compile when (target.arch == "aarch64") [
+            return "aarch64"
+        ] else [
+            return "unknown"
+        ]
+    ]
+]
+
+/// Whether the target is a Windows system.
+public func is_windows() -> bool = os() == "windows"
+
+/// The line ending conventional on the target: `"\r\n"` on Windows, `"\n"`
+/// elsewhere.
+public func line_ending() -> str [
+    compile when (target.os == "windows") [
+        return "\r\n"
+    ] else [
+        return "\n"
+    ]
+]
+
+/// Number of logical CPUs available to the process (at least 1).
+public func cpu_count() -> usize [
+    unsafe [
+        return rt_cpu_count()
+    ]
+]

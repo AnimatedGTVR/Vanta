@@ -1,0 +1,250 @@
+/// Locks and atomic counters for sharing data between tasks.
+///
+/// What is and is not safe in 0.1:
+/// - Every value here is a handle to heap memory owned by the value. Its
+///   methods take a read-only `self`, so a task started with
+///   `spawn work(counter)` borrows the caller's `Mutex` or atomic and can use
+///   it while the caller does too. That sharing is the intended use.
+/// - The compiler does not check that a borrowed value outlives the tasks
+///   using it. `await` every task before the shared value goes out of scope.
+/// - The compiler does not prove data-race freedom. Data reached through raw
+///   pointers, or written by several tasks, must be protected by a `Mutex`
+///   or by using atomics; nothing enforces this.
+/// - `Mutex` is a plain lock: it does not own the data it protects, is not
+///   reentrant, and must be unlocked by the task that locked it.
+module std.sync
+
+use std.memory
+
+extern "vt_sync_mutex_new" func rt_mutex_new() -> ptr[u8]
+extern "vt_sync_mutex_lock" func rt_mutex_lock(m: ptr[u8])
+extern "vt_sync_mutex_try_lock" func rt_mutex_try_lock(m: ptr[u8]) -> bool
+extern "vt_sync_mutex_unlock" func rt_mutex_unlock(m: ptr[u8])
+extern "vt_sync_mutex_free" func rt_mutex_free(m: ptr[u8])
+
+extern "vt_sync_atomic_load" func rt_load(p: ptr[i64]) -> i64
+extern "vt_sync_atomic_store" func rt_store(p: ptr[i64], v: i64)
+extern "vt_sync_atomic_add" func rt_add(p: ptr[i64], v: i64) -> i64
+extern "vt_sync_atomic_swap" func rt_swap(p: ptr[i64], v: i64) -> i64
+extern "vt_sync_atomic_cas" func rt_cas(p: ptr[i64], expected: i64, desired: i64) -> bool
+
+extern "vt_sync_atomic_load_u" func rt_load_u(p: ptr[usize]) -> usize
+extern "vt_sync_atomic_store_u" func rt_store_u(p: ptr[usize], v: usize)
+extern "vt_sync_atomic_add_u" func rt_add_u(p: ptr[usize], v: usize) -> usize
+extern "vt_sync_atomic_sub_u" func rt_sub_u(p: ptr[usize], v: usize) -> usize
+extern "vt_sync_atomic_swap_u" func rt_swap_u(p: ptr[usize], v: usize) -> usize
+extern "vt_sync_atomic_cas_u" func rt_cas_u(p: ptr[usize], expected: usize, desired: usize) -> bool
+
+/// A mutual-exclusion lock (`pthread_mutex_t` on POSIX, `SRWLOCK` on
+/// Windows).
+public type Mutex [
+    handle: ptr[u8] = null
+
+    /// A new, unlocked mutex.
+    init() [
+        unsafe [
+            self.handle = rt_mutex_new()
+        ]
+    ]
+
+    deinit [
+        unsafe [
+            rt_mutex_free(self.handle)
+        ]
+    ]
+
+    /// Blocks until the lock is acquired. Locking a mutex the current task
+    /// already holds deadlocks (or is undefined behavior on some systems).
+    public func lock() [
+        unsafe [
+            rt_mutex_lock(self.handle)
+        ]
+    ]
+
+    /// Acquires the lock if it is free and returns whether it did.
+    public func try_lock() -> bool [
+        unsafe [
+            return rt_mutex_try_lock(self.handle)
+        ]
+    ]
+
+    /// Releases the lock. Only the holder may call this.
+    public func unlock() [
+        unsafe [
+            rt_mutex_unlock(self.handle)
+        ]
+    ]
+]
+
+/// A 64-bit signed integer with sequentially consistent atomic operations.
+public type AtomicI64 [
+    cell: ptr[i64] = null
+
+    /// A new atomic holding `value`.
+    init(value: i64) [
+        unsafe [
+            self.cell = memory.alloc[i64](1)
+            self.cell[0] = value
+        ]
+    ]
+
+    deinit [
+        unsafe [
+            memory.free[i64](self.cell, 1)
+        ]
+    ]
+
+    /// The current value.
+    public func load() -> i64 [
+        unsafe [
+            return rt_load(self.cell)
+        ]
+    ]
+
+    /// Replaces the value.
+    public func store(value: i64) [
+        unsafe [
+            rt_store(self.cell, value)
+        ]
+    ]
+
+    /// Adds `delta` (wrapping on overflow) and returns the previous value.
+    public func add(delta: i64) -> i64 [
+        unsafe [
+            return rt_add(self.cell, delta)
+        ]
+    ]
+
+    /// Subtracts `delta` (wrapping on overflow) and returns the previous
+    /// value.
+    public func sub(delta: i64) -> i64 [
+        unsafe [
+            return rt_add(self.cell, 0 -% delta)
+        ]
+    ]
+
+    /// Stores `value` and returns the previous value.
+    public func swap(value: i64) -> i64 [
+        unsafe [
+            return rt_swap(self.cell, value)
+        ]
+    ]
+
+    /// Stores `desired` if the value equals `expected`; returns whether it
+    /// did.
+    public func compare_exchange(expected: i64, desired: i64) -> bool [
+        unsafe [
+            return rt_cas(self.cell, expected, desired)
+        ]
+    ]
+]
+
+/// A `usize` with sequentially consistent atomic operations.
+public type AtomicUsize [
+    cell: ptr[usize] = null
+
+    /// A new atomic holding `value`.
+    init(value: usize) [
+        unsafe [
+            self.cell = memory.alloc[usize](1)
+            self.cell[0] = value
+        ]
+    ]
+
+    deinit [
+        unsafe [
+            memory.free[usize](self.cell, 1)
+        ]
+    ]
+
+    /// The current value.
+    public func load() -> usize [
+        unsafe [
+            return rt_load_u(self.cell)
+        ]
+    ]
+
+    /// Replaces the value.
+    public func store(value: usize) [
+        unsafe [
+            rt_store_u(self.cell, value)
+        ]
+    ]
+
+    /// Adds `delta` (wrapping on overflow) and returns the previous value.
+    public func add(delta: usize) -> usize [
+        unsafe [
+            return rt_add_u(self.cell, delta)
+        ]
+    ]
+
+    /// Subtracts `delta` (wrapping on overflow) and returns the previous
+    /// value.
+    public func sub(delta: usize) -> usize [
+        unsafe [
+            return rt_sub_u(self.cell, delta)
+        ]
+    ]
+
+    /// Stores `value` and returns the previous value.
+    public func swap(value: usize) -> usize [
+        unsafe [
+            return rt_swap_u(self.cell, value)
+        ]
+    ]
+
+    /// Stores `desired` if the value equals `expected`; returns whether it
+    /// did.
+    public func compare_exchange(expected: usize, desired: usize) -> bool [
+        unsafe [
+            return rt_cas_u(self.cell, expected, desired)
+        ]
+    ]
+]
+
+/// A boolean flag with sequentially consistent atomic operations.
+public type AtomicBool [
+    inner: AtomicI64 = AtomicI64(0)
+
+    /// A new flag holding `value`.
+    init(value: bool) [
+        when (value) [
+            self.inner.store(1)
+        ]
+    ]
+
+    /// The current value.
+    public func load() -> bool = self.inner.load() != 0
+
+    /// Replaces the value.
+    public func store(value: bool) [
+        when (value) [
+            self.inner.store(1)
+        ] else [
+            self.inner.store(0)
+        ]
+    ]
+
+    /// Stores `value` and returns the previous value.
+    public func swap(value: bool) -> bool [
+        v: i64 = 0
+        when (value) [
+            v = 1
+        ]
+        return self.inner.swap(v) != 0
+    ]
+
+    /// Stores `desired` if the value equals `expected`; returns whether it
+    /// did.
+    public func compare_exchange(expected: bool, desired: bool) -> bool [
+        e: i64 = 0
+        d: i64 = 0
+        when (expected) [
+            e = 1
+        ]
+        when (desired) [
+            d = 1
+        ]
+        return self.inner.compare_exchange(e, d)
+    ]
+]

@@ -1,0 +1,23 @@
+module tests.system_test
+
+use std.system
+use std.thread
+
+test "os, arch and line ending" [
+    os = system.os()
+    assert os == "linux" || os == "windows" || os == "macos", "known os"
+    a = system.arch()
+    assert a == "x86_64" || a == "aarch64", "known arch"
+    assert system.is_windows() == (os == "windows"), "is_windows"
+    when (system.is_windows()) [
+        assert system.line_ending() == "\r\n", "CRLF"
+    ] else [
+        assert system.line_ending() == "\n", "LF"
+    ]
+]
+
+test "cpu_count" [
+    n = system.cpu_count()
+    assert n >= 1, "at least one"
+    assert thread.cpu_count() == n, "thread.cpu_count agrees"
+]

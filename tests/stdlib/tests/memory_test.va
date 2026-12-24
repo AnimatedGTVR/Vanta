@@ -1,0 +1,97 @@
+module tests.memory_test
+
+use std.memory
+use std.memory [Buffer]
+
+test "alloc, write, read and free raw memory" [
+    unsafe [
+        p = memory.alloc[i64](4)
+        each i in 0..4 [
+            p[i] = (i * 10) as i64
+        ]
+        assert p[3] == 30, "value written through the pointer"
+        q = memory.alloc[i64](4)
+        memory.copy[i64](q, p, 4)
+        assert q[2] == 20, "copy moved the values"
+        memory.free[i64](p, 4)
+        memory.free[i64](q, 4)
+    ]
+]
+
+test "copy overlapping ranges" [
+    unsafe [
+        p = memory.alloc[u8](5)
+        each i in 0..5 [
+            p[i] = i as u8
+        ]
+        memory.copy[u8](p.offset(1), p, 4)
+        assert p[0] == 0 && p[1] == 0 && p[4] == 3, "memmove semantics"
+        memory.free[u8](p, 5)
+    ]
+]
+
+test "copy_span copies the shorter length" [
+    dst: i32[3]
+    src = [7, 8, 9, 10]
+    n = memory.copy_span(dst[0..3], src[0..4])
+    assert n == 3, "three copied"
+    assert dst[2] == 9, "values copied"
+]
+
+test "replace returns the old value" [
+    x = 5
+    old = memory.replace(x, 6)
+    assert old == 5 && x == 6, "integers"
+    s = String.from("first")
+    prev = memory.replace(s, String.from("second"))
+    assert prev.as_str() == "first", "old string returned"
+    assert s.as_str() == "second", "new string stored"
+]
+
+test "swap exchanges values" [
+    a = String.from("a")
+    b = String.from("b")
+    memory.swap(a, b)
+    assert a.as_str() == "b" && b.as_str() == "a", "strings swapped"
+    x = 1
+    y = 2
+    memory.swap(x, y)
+    assert x == 2 && y == 1, "integers swapped"
+]
+
+test "Buffer.filled, get, set, fill and len" [
+    b = Buffer.filled(4, 1)
+    assert b.len() == 4, "length"
+    assert !b.is_empty(), "not empty"
+    b.set(2, 9)
+    assert (b.get(2) ?? 0) == 9, "set then get"
+    assert b.get(4) is none, "get past the end"
+    assert b[2] == 9, "index"
+    b.fill(3)
+    t = 0
+    each v in b [
+        t += v
+    ]
+    assert t == 12, "fill and iterate"
+]
+
+test "Buffer.from, as_span and as_mut_span" [
+    b = Buffer[u8].from([1 as u8, 2, 3])
+    [
+        s = b.as_span()
+        assert s.len() == 3 && s[1] == 2, "span view"
+    ]
+    m = b.as_mut_span()
+    m[0] = 42
+    assert b[0] == 42, "written through the mutable span"
+    e = Buffer[u8]()
+    assert e.is_empty() && e.as_span().len() == 0, "empty buffer"
+    z = Buffer[u8].from(e.as_span())
+    assert z.len() == 0, "from an empty span"
+]
+
+test "Buffer.get checks bounds" [
+    b = Buffer.filled(2, 0)
+    assert b.get(1) is some(_), "last index"
+    assert b.get(2) is none, "one past the end"
+]

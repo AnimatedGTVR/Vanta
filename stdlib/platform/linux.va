@@ -1,0 +1,39 @@
+/// Raw Linux system calls. PLATFORM-SPECIFIC: these items exist only when
+/// compiling for Linux; on other targets the module is empty. Prefer the
+/// portable modules (`std.process`, `std.thread`, ...) when they suffice.
+module std.platform.linux
+
+compile when (target.os == "linux") [
+    extern "getpid" func c_getpid() -> i32
+    extern "getppid" func c_getppid() -> i32
+    extern "getuid" func c_getuid() -> u32
+    extern "geteuid" func c_geteuid() -> u32
+
+    /// The process ID (`getpid(2)`).
+    public func getpid() -> i32 [
+        unsafe [
+            return c_getpid()
+        ]
+    ]
+
+    /// The parent's process ID (`getppid(2)`).
+    public func getppid() -> i32 [
+        unsafe [
+            return c_getppid()
+        ]
+    ]
+
+    /// The real user ID (`getuid(2)`).
+    public func getuid() -> u32 [
+        unsafe [
+            return c_getuid()
+        ]
+    ]
+
+    /// The effective user ID (`geteuid(2)`).
+    public func geteuid() -> u32 [
+        unsafe [
+            return c_geteuid()
+        ]
+    ]
+]

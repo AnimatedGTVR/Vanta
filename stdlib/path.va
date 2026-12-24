@@ -1,0 +1,176 @@
+/// File path manipulation on plain strings; nothing here touches the file
+/// system.
+///
+/// Both `/` and `\` are accepted as separators on every platform, and a
+/// leading drive such as `C:` or `C:\` is recognized, so Windows paths can
+/// be taken apart on Linux and the other way round. New separators written
+/// by `join` are `\` when compiling for Windows and `/` elsewhere.
+module std.path
+
+use std.strings
+
+compile when (target.os == "windows") [
+    /// The separator `join` inserts: `\` on Windows.
+    public const SEPARATOR: str = "\\"
+] else [
+    /// The separator `join` inserts: `/` outside Windows.
+    public const SEPARATOR: str = "/"
+]
+
+/// Whether `b` is `/` or `\`.
+public func is_separator(b: u8) -> bool = b == 47 || b == 92
+
+func is_letter(b: u8) -> bool = (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+
+// Length of the root prefix: `/`, `\`, `C:`, `C:\` or nothing.
+func root_len(p: str) -> usize [
+    b = p.bytes()
+    when (b.len() >= 2 && is_letter(b[0]) && b[1] == 58) [
+        when (b.len() >= 3 && is_separator(b[2])) [
+            return 3
+        ]
+        return 2
+    ]
+    when (b.len() >= 1 && is_separator(b[0])) [
+        return 1
+    ]
+    return 0
+]
+
+// `p` without trailing separators, but never shorter than its root.
+func trim_trailing(p: str) -> str [
+    b = p.bytes()
+    root = root_len(p)
+    n = b.len()
+    while (n > root && is_separator(b[n - 1])) [
+        n -= 1
+    ]
+    return p[0..n]
+]
+
+// Position just after the last separator in `p`, or 0.
+func after_last_separator(p: str) -> usize [
+    b = p.bytes()
+    i = b.len()
+    while (i > 0) [
+        when (is_separator(b[i - 1])) [
+            return i
+        ]
+        i -= 1
+    ]
+    return 0
+]
+
+/// Whether `p` starts at a root: `/` or `\`, or a drive followed by a
+/// separator (`C:\`, `C:/`). A bare drive (`C:file`) is not absolute.
+public func is_absolute(p: str) -> bool [
+    b = p.bytes()
+    when (b.len() >= 1 && is_separator(b[0])) [
+        return true
+    ]
+    return b.len() >= 3 && is_letter(b[0]) && b[1] == 58 && is_separator(b[2])
+]
+
+/// `a` and `b` joined with one separator. If `b` is absolute, the result is
+/// `b`. If either is empty, the result is the other.
+public func join(a: str, b: str) -> String [
+    when (a.len() == 0 || is_absolute(b)) [
+        return String.from(b)
+    ]
+    out = String.from(a)
+    when (b.len() == 0) [
+        return out
+    ]
+    ab = a.bytes()
+    when (!is_separator(ab[ab.len() - 1])) [
+        out.push(SEPARATOR)
+    ]
+    out.push(b)
+    return out
+]
+
+/// The last component of `p`, ignoring trailing separators: `"b.txt"` for
+/// `"a/b.txt"`. Empty when `p` is empty or only a root.
+public func file_name(p: str) -> str [
+    t = trim_trailing(p)
+    root = root_len(t)
+    when (t.len() == root) [
+        return ""
+    ]
+    start = after_last_separator(t)
+    when (start < root) [
+        start = root
+    ]
+    return t[start..]
+]
+
+/// The extension of the file name, without the dot: `"gz"` for
+/// `"a.tar.gz"`. `none` when the name has no dot, or only a leading one
+/// (`".profile"`).
+public func extension(p: str) -> str? [
+    name = file_name(p)
+    when (strings.rfind(name, ".") is some(i)) [
+        when (i > 0) [
+            return name[i + 1..]
+        ]
+    ]
+    return none
+]
+
+/// The file name without its extension: `"a.tar"` for `"dir/a.tar.gz"`.
+public func stem(p: str) -> str [
+    name = file_name(p)
+    when (strings.rfind(name, ".") is some(i)) [
+        when (i > 0) [
+            return name[0..i]
+        ]
+    ]
+    return name
+]
+
+/// `p` without its last component: `"a/b"` for `"a/b/c"`, `"/"` for `"/a"`.
+/// `none` when `p` has no separator outside its root (`"a"`, `"/"`, `""`).
+public func parent(p: str) -> str? [
+    t = trim_trailing(p)
+    root = root_len(t)
+    when (t.len() == root) [
+        return none
+    ]
+    start = after_last_separator(t)
+    when (start <= root) [
+        when (root == 0 || start == 0) [
+            return none
+        ]
+        return t[0..root]
+    ]
+    // Drop the separator(s) before the last component.
+    end = start
+    b = t.bytes()
+    while (end > root && is_separator(b[end - 1])) [
+        end -= 1
+    ]
+    return t[0..end]
+]
+
+/// `p` with its extension replaced by `ext` (given without a dot). An
+/// empty `ext` removes the extension.
+public func with_extension(p: str, ext: str) -> String [
+    name = file_name(p)
+    keep = p.len()
+    when (strings.rfind(name, ".") is some(i)) [
+        when (i > 0) [
+            // `name` ends where the trimmed path ends.
+            name_start = trim_trailing(p).len() - name.len()
+            keep = name_start + i
+        ]
+    ]
+    when (name.len() > 0 && keep == p.len()) [
+        keep = trim_trailing(p).len()
+    ]
+    out = String.from(p[0..keep])
+    when (ext.len() > 0) [
+        out.push(".")
+        out.push(ext)
+    ]
+    return out
+]

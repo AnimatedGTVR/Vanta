@@ -1,0 +1,56 @@
+module tests.math_test
+
+use std.math
+
+func near(a: f64, b: f64) -> bool = math.abs(a - b) < 0.000000001
+
+test "abs, min, max, clamp, sign" [
+    assert math.abs(-4) == 4 && math.abs(4) == 4, "integer abs"
+    assert math.abs(-2.5) == 2.5, "float abs"
+    u: u32 = 7
+    assert math.abs(u) == 7, "unsigned abs"
+    assert math.min(3, 9) == 3 && math.max(3, 9) == 9, "min and max"
+    assert math.min(-1.5, 2.0) == -1.5, "float min"
+    assert math.max('a', 'z') == 'z', "char max"
+    assert math.clamp(15, 0, 10) == 10 && math.clamp(-5, 0, 10) == 0 && math.clamp(5, 0, 10) == 5, "clamp"
+    assert math.sign(-3.5) == -1.0 && math.sign(0.0) == 0.0 && math.sign(7) == 1, "sign"
+    assert math.sign(-7) == -1, "negative integer sign"
+]
+
+test "constants and classification" [
+    assert near(math.PI * 2.0, math.TAU), "TAU"
+    assert near(math.log(math.E), 1.0), "E"
+    assert near(math.SQRT2 * math.SQRT2, 2.0), "SQRT2"
+    assert near(math.exp(math.LN2), 2.0) && near(math.exp(math.LN10), 10.0), "LN2 and LN10"
+    assert math.is_infinite(math.INF) && math.is_infinite(-math.INF), "INF"
+    assert math.is_nan(math.nan()) && !math.is_nan(1.0), "NaN"
+    assert math.is_finite(1.0) && !math.is_finite(math.INF) && !math.is_finite(math.nan()), "is_finite"
+]
+
+test "roots, powers and logarithms" [
+    assert math.sqrt(16.0) == 4.0, "sqrt"
+    assert math.is_nan(math.sqrt(-1.0)), "sqrt of a negative"
+    assert near(math.cbrt(27.0), 3.0), "cbrt"
+    assert math.pow(2.0, 10.0) == 1024.0, "pow"
+    assert near(math.exp(0.0), 1.0), "exp"
+    assert near(math.log2(8.0), 3.0) && near(math.log10(1000.0), 3.0), "log2 and log10"
+    assert near(math.hypot(3.0, 4.0), 5.0), "hypot"
+]
+
+test "trigonometry" [
+    assert near(math.sin(math.PI / 2.0), 1.0), "sin"
+    assert near(math.cos(0.0), 1.0), "cos"
+    assert near(math.tan(math.PI / 4.0), 1.0), "tan"
+    assert near(math.asin(1.0), math.PI / 2.0) && near(math.acos(1.0), 0.0), "asin and acos"
+    assert near(math.atan(1.0), math.PI / 4.0), "atan"
+    assert near(math.atan2(1.0, -1.0), 3.0 * math.PI / 4.0), "atan2 quadrant"
+    assert near(math.sinh(0.0), 0.0) && near(math.cosh(0.0), 1.0) && near(math.tanh(0.0), 0.0), "hyperbolic"
+    assert near(math.to_degrees(math.PI), 180.0) && near(math.to_radians(90.0), math.PI / 2.0), "angle conversion"
+]
+
+test "rounding" [
+    assert math.floor(-1.5) == -2.0 && math.ceil(-1.5) == -1.0, "floor and ceil"
+    assert math.round(2.5) == 3.0 && math.round(-2.5) == -3.0, "round half away from zero"
+    assert math.trunc(-1.7) == -1.0, "trunc"
+    assert near(math.fmod(7.5, 2.0), 1.5), "fmod"
+]

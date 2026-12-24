@@ -1,0 +1,46 @@
+module tests.time_test
+
+use std.time
+use std.time [Duration, Instant]
+
+test "Duration constructors and conversions" [
+    assert Duration.nanoseconds(1500).as_nanos() == 1500, "nanoseconds"
+    assert Duration.micros(3).as_nanos() == 3000, "micros"
+    assert Duration.millis(2500).as_secs() == 2, "millis to secs"
+    assert Duration.seconds(2).as_millis() == 2000, "seconds to millis"
+    assert Duration.millis(7).as_micros() == 7000, "as_micros"
+    assert Duration.millis(1500).as_secs_f64() == 1.5, "as_secs_f64"
+    assert Duration.from_secs_f64(0.25).as_millis() == 250, "from_secs_f64"
+    assert Duration.from_secs_f64(-1.0).as_nanos() == 0, "negative clamps to zero"
+    assert Duration.from_secs_f64(1.0e30).as_nanos() == 18446744073709551615, "huge saturates"
+    assert Duration.seconds(18446744073709551615).as_nanos() == 18446744073709551615, "seconds saturate"
+]
+
+test "Duration add, sub and Display" [
+    d = Duration.seconds(2).add(Duration.millis(500))
+    assert d.as_millis() == 2500, "add"
+    assert d.sub(Duration.seconds(1)).as_millis() == 1500, "sub"
+    assert Duration.seconds(1).sub(Duration.seconds(5)).as_nanos() == 0, "sub saturates at zero"
+    big = Duration.nanoseconds(18446744073709551615)
+    assert big.add(Duration.seconds(1)).as_nanos() == 18446744073709551615, "add saturates"
+    assert to_string(d).as_str() == "2.5s", "Display"
+]
+
+test "Instant, elapsed, since and sleep" [
+    t = Instant.now()
+    time.sleep(Duration.millis(20))
+    e = t.elapsed()
+    assert e.as_millis() >= 20, "slept at least 20 ms"
+    assert e.as_secs() < 10, "but not absurdly long"
+    later = Instant.now()
+    assert later.since(t).as_nanos() >= e.as_nanos(), "monotonic"
+    assert t.since(later).as_nanos() == 0, "since a later instant is zero"
+]
+
+test "unix time" [
+    s = time.unix_seconds()
+    assert s > 1700000000, "after 2023"
+    ms = time.unix_millis()
+    assert ms / 1000 >= s && ms / 1000 <= s + 1, "millis agree with seconds"
+    assert time.unix_nanos() / 1000000000 >= s, "nanos agree"
+]

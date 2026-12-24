@@ -1,0 +1,354 @@
+/// Files and directories.
+///
+/// Paths are UTF-8 `str` values. On Windows they are converted to UTF-16 and
+/// passed to the wide-character (`W`) system calls, so any Unicode path
+/// works; on POSIX systems the bytes are passed through unchanged. A path
+/// containing a NUL byte is rejected with `IOError.InvalidInput`.
+module std.fs
+
+use std.collections [List]
+use std.path
+
+extern "vt_fs_open" func rt_open(path: ptr[u8], n: usize, mode: i32, out: ptr[isize]) -> i32
+extern "vt_fs_read" func rt_read(h: isize, buf: ptr[u8], cap: usize, got: ptr[usize]) -> i32
+extern "vt_fs_write" func rt_write(h: isize, buf: ptr[u8], len: usize, wrote: ptr[usize]) -> i32
+extern "vt_fs_close" func rt_close(h: isize) -> i32
+extern "vt_fs_sync" func rt_sync(h: isize) -> i32
+extern "vt_fs_size" func rt_size(h: isize, out: ptr[u64]) -> i32
+extern "vt_fs_kind" func rt_kind(path: ptr[u8], n: usize) -> i32
+extern "vt_fs_remove_file" func rt_remove_file(path: ptr[u8], n: usize) -> i32
+extern "vt_fs_remove_dir" func rt_remove_dir(path: ptr[u8], n: usize) -> i32
+extern "vt_fs_create_dir" func rt_create_dir(path: ptr[u8], n: usize) -> i32
+extern "vt_fs_rename" func rt_rename(from: ptr[u8], fnlen: usize, to: ptr[u8], tolen: usize) -> i32
+
+/// Why a file system operation failed.
+public enum IOError [
+    /// The file or directory does not exist (or a parent directory is missing).
+    NotFound
+    /// The operating system refused access.
+    PermissionDenied
+    /// The file or directory already exists.
+    AlreadyExists
+    /// The path or an argument is not acceptable (for example it contains a
+    /// NUL byte, or names a directory where a file is needed).
+    InvalidInput
+    /// The data read is not valid for the request (for example `read_file`
+    /// found bytes that are not UTF-8).
+    InvalidData
+    /// Another operating-system error: `errno` on POSIX, `GetLastError()` on
+    /// Windows.
+    Other(i32)
+]
+
+impl Display for IOError [
+    func fmt(self, mut f: Formatter) [
+        match self [
+            NotFound: f.write("not found")
+            PermissionDenied: f.write("permission denied")
+            AlreadyExists: f.write("already exists")
+            InvalidInput: f.write("invalid input")
+            InvalidData: f.write("invalid data")
+            Other(code): [
+                f.write("operating system error ")
+                f.write_int(code as i64)
+            ]
+        ]
+    ]
+]
+
+/// Converts a runtime status code (see runtime/vanta_rt.c) to an `IOError`.
+/// Status 0 means success and is not passed here.
+public func error_from_status(status: i32) -> IOError [
+    when (status == 1) [
+        return IOError.NotFound
+    ] else when (status == 2) [
+        return IOError.PermissionDenied
+    ] else when (status == 3) [
+        return IOError.AlreadyExists
+    ] else when (status == 4) [
+        return IOError.InvalidInput
+    ] else when (status >= 1000) [
+        return IOError.Other(status - 1000)
+    ]
+    return IOError.Other(status)
+]
+
+func check(status: i32) -> void ! IOError [
+    when (status != 0) [
+        fail error_from_status(status)
+    ]
+]
+
+const MODE_READ: i32 = 0
+const MODE_WRITE: i32 = 1
+const MODE_APPEND: i32 = 2
+const MODE_CREATE_NEW: i32 = 3
+const MODE_READ_WRITE: i32 = 4
+
+/// An open file. It is closed when the value goes out of scope; call
+/// `close` to see errors from closing.
+public type File [
+    handle: isize = -1
+
+    init() []
+
+    deinit [
+        when (self.handle != -1) [
+            unsafe [
+                rt_close(self.handle)
+            ]
+        ]
+    ]
+
+    static func with_mode(path: str, mode: i32) -> File ! IOError [
+        h: isize = -1
+        status: i32 = 0
+        unsafe [
+            status = rt_open(path.as_ptr(), path.len(), mode, addr(h))
+        ]
+        try check(status)
+        f = File()
+        f.handle = h
+        return f
+    ]
+
+    /// Opens an existing file for reading.
+    public static func open(path: str) -> File ! IOError = try File.with_mode(path, MODE_READ)
+
+    /// Creates a file for writing, or truncates it if it exists.
+    public static func create(path: str) -> File ! IOError = try File.with_mode(path, MODE_WRITE)
+
+    /// Creates a file for writing; fails with `AlreadyExists` if it exists.
+    public static func create_new(path: str) -> File ! IOError = try File.with_mode(path, MODE_CREATE_NEW)
+
+    /// Opens a file for appending, creating it if needed. Every write goes
+    /// to the end of the file.
+    public static func append(path: str) -> File ! IOError = try File.with_mode(path, MODE_APPEND)
+
+    /// Opens an existing file for reading and writing, starting at offset 0.
+    public static func open_read_write(path: str) -> File ! IOError = try File.with_mode(path, MODE_READ_WRITE)
+
+    /// The operating-system handle: a file descriptor on POSIX, a `HANDLE`
+    /// on Windows. It stays owned by the `File`.
+    public func raw_handle() -> isize = self.handle
+
+    /// Reads up to `buf.len()` bytes into `buf` and returns how many were
+    /// read; 0 means the end of the file.
+    public func read(mut self, mut buf: span[u8]) -> usize ! IOError [
+        when (buf.len() == 0) [
+            return 0
+        ]
+        got: usize = 0
+        status: i32 = 0
+        unsafe [
+            status = rt_read(self.handle, buf.as_ptr(), buf.len(), addr(got))
+        ]
+        try check(status)
+        return got
+    ]
+
+    /// Reads from the current position to the end of the file.
+    public func read_all(mut self) -> List[u8] ! IOError [
+        out = List[u8]()
+        chunk: u8[8192]
+        while (true) [
+            n = try self.read(chunk[0..8192])
+            when (n == 0) [
+                break
+            ]
+            each b in chunk[0..n] [
+                out.push(b)
+            ]
+        ]
+        return out
+    ]
+
+    /// Reads the rest of the file as UTF-8 text; `InvalidData` if it is not.
+    public func read_to_string(mut self) -> String ! IOError [
+        bytes = try self.read_all()
+        when (utf8_str(bytes.as_span()) is some(text)) [
+            return String.from(text)
+        ]
+        fail IOError.InvalidData
+    ]
+
+    /// Writes some of `data` and returns how many bytes were written.
+    public func write(mut self, data: span[u8]) -> usize ! IOError [
+        when (data.len() == 0) [
+            return 0
+        ]
+        wrote: usize = 0
+        status: i32 = 0
+        unsafe [
+            status = rt_write(self.handle, data.as_ptr(), data.len(), addr(wrote))
+        ]
+        try check(status)
+        return wrote
+    ]
+
+    /// Writes all of `data`.
+    public func write_all(mut self, data: span[u8]) -> void ! IOError [
+        done: usize = 0
+        while (done < data.len()) [
+            n = try self.write(data[done..])
+            when (n == 0) [
+                fail IOError.Other(0)
+            ]
+            done += n
+        ]
+    ]
+
+    /// Writes all of `text`.
+    public func write_str(mut self, text: str) -> void ! IOError [
+        try self.write_all(text.bytes())
+    ]
+
+    /// The size of the file in bytes.
+    public func size(self) -> u64 ! IOError [
+        n: u64 = 0
+        status: i32 = 0
+        unsafe [
+            status = rt_size(self.handle, addr(n))
+        ]
+        try check(status)
+        return n
+    ]
+
+    /// Waits until written data has reached the storage device.
+    public func sync(mut self) -> void ! IOError [
+        status: i32 = 0
+        unsafe [
+            status = rt_sync(self.handle)
+        ]
+        try check(status)
+    ]
+
+    /// Closes the file and reports any error from closing.
+    public func close(own self) -> void ! IOError [
+        h = self.handle
+        self.handle = -1
+        status: i32 = 0
+        unsafe [
+            status = rt_close(h)
+        ]
+        try check(status)
+    ]
+]
+
+// ----- Whole-file helpers -----------------------------------------------------
+
+/// The contents of the file at `path` as UTF-8 text. Fails with
+/// `InvalidData` if the file is not valid UTF-8.
+public func read_file(path: str) -> String ! IOError [
+    f = try File.open(path)
+    return try f.read_to_string()
+]
+
+/// The contents of the file at `path` as bytes.
+public func read_bytes(path: str) -> List[u8] ! IOError [
+    f = try File.open(path)
+    return try f.read_all()
+]
+
+/// Writes `text` to the file at `path`, creating or truncating it.
+public func write_file(path: str, text: str) -> void ! IOError [
+    f = try File.create(path)
+    try f.write_all(text.bytes())
+    try f.close()
+]
+
+/// Writes `data` to the file at `path`, creating or truncating it.
+public func write_bytes(path: str, data: span[u8]) -> void ! IOError [
+    f = try File.create(path)
+    try f.write_all(data)
+    try f.close()
+]
+
+/// Appends `text` to the file at `path`, creating it if needed.
+public func append_file(path: str, text: str) -> void ! IOError [
+    f = try File.append(path)
+    try f.write_all(text.bytes())
+    try f.close()
+]
+
+// ----- Paths --------------------------------------------------------------------
+
+func kind(p: str) -> i32 [
+    k: i32 = 0
+    unsafe [
+        k = rt_kind(p.as_ptr(), p.len())
+    ]
+    return k
+]
+
+/// Whether something exists at `path` (following symbolic links). Returns
+/// `false` when the path cannot be checked, for example without permission.
+public func exists(p: str) -> bool = kind(p) != 0
+
+/// Whether `path` is a regular file.
+public func is_file(p: str) -> bool = kind(p) == 1
+
+/// Whether `path` is a directory.
+public func is_dir(p: str) -> bool = kind(p) == 2
+
+/// Deletes the file at `path`. Directories are removed with `remove_dir`.
+public func remove(p: str) -> void ! IOError [
+    status: i32 = 0
+    unsafe [
+        status = rt_remove_file(p.as_ptr(), p.len())
+    ]
+    try check(status)
+]
+
+/// Deletes the empty directory at `path`.
+public func remove_dir(p: str) -> void ! IOError [
+    status: i32 = 0
+    unsafe [
+        status = rt_remove_dir(p.as_ptr(), p.len())
+    ]
+    try check(status)
+]
+
+/// Renames (moves) `from` to `to`, replacing an existing file at `to`.
+public func rename(from: str, to: str) -> void ! IOError [
+    status: i32 = 0
+    unsafe [
+        status = rt_rename(from.as_ptr(), from.len(), to.as_ptr(), to.len())
+    ]
+    try check(status)
+]
+
+/// Creates the directory `path`. Its parent must exist.
+public func create_dir(p: str) -> void ! IOError [
+    status: i32 = 0
+    unsafe [
+        status = rt_create_dir(p.as_ptr(), p.len())
+    ]
+    try check(status)
+]
+
+/// Creates the directory `path` and any missing parents. Succeeds if the
+/// directory already exists.
+public func create_dir_all(p: str) -> void ! IOError [
+    when (p.len() == 0 || is_dir(p)) [
+        return
+    ]
+    b = p.bytes()
+    i: usize = 1
+    while (i <= b.len()) [
+        // Create each prefix that ends just before a separator, and finally the whole path.
+        when (i == b.len() || path.is_separator(b[i])) [
+            prefix = p[0..i]
+            last = prefix.bytes()[i - 1]
+            when (!path.is_separator(last) && !is_dir(prefix)) [
+                r = create_dir(prefix)
+                when (r is err(e)) [
+                    when (!(e is IOError.AlreadyExists) || !is_dir(prefix)) [
+                        fail e
+                    ]
+                ]
+            ]
+        ]
+        i += 1
+    ]
+]

@@ -1200,6 +1200,21 @@ impl<'p> Checker<'p> {
                     .help("move the whole value, or use `memory.replace(place, new_value)` to take it out");
                 e
             }
+            // Wrapping a value in `some(...)` or a success result moves it.
+            ExprKind::WrapSome(_) | ExprKind::WrapOk(_) => {
+                let Expr { kind, ty, span } = e;
+                match kind {
+                    ExprKind::WrapSome(inner) => {
+                        let inner = self.consume(*inner);
+                        Expr { kind: ExprKind::WrapSome(Box::new(inner)), ty, span }
+                    }
+                    ExprKind::WrapOk(inner) => {
+                        let inner = self.consume(*inner);
+                        Expr { kind: ExprKind::WrapOk(Box::new(inner)), ty, span }
+                    }
+                    _ => unreachable!(),
+                }
+            }
             _ => e,
         }
     }

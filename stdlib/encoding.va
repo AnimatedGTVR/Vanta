@@ -1,0 +1,179 @@
+/// Hexadecimal and Base64 (RFC 4648, standard alphabet, with padding)
+/// encoding, and UTF-8 validation.
+module std.encoding
+
+use std.collections [List]
+
+/// Why a decoder rejected its input.
+public enum DecodeError [
+    /// A character that is not part of the encoding, at this byte offset.
+    InvalidCharacter(usize)
+    /// The input length is not valid for the encoding (odd hex length, or a
+    /// Base64 length that is not a multiple of 4).
+    InvalidLength
+    /// Base64 padding (`=`) in the wrong place.
+    InvalidPadding
+]
+
+impl Display for DecodeError [
+    func fmt(self, mut f: Formatter) [
+        match self [
+            InvalidCharacter(at): [
+                f.write("invalid character at byte ")
+                f.write_uint(at as u64)
+            ]
+            InvalidLength: f.write("invalid input length")
+            InvalidPadding: f.write("invalid padding")
+        ]
+    ]
+]
+
+const HEX_DIGITS: str = "0123456789abcdef"
+const BASE64_ALPHABET: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+/// `bytes` as lowercase hexadecimal, two digits per byte.
+public func hex_encode(bytes: span[u8]) -> String [
+    digits = HEX_DIGITS.bytes()
+    out = String.with_capacity(bytes.len() * 2)
+    each b in bytes [
+        out.push_byte(digits[(b >> 4) as usize])
+        out.push_byte(digits[(b & 15) as usize])
+    ]
+    return out
+]
+
+func hex_value(c: u8) -> i32 [
+    when (c >= 48 && c <= 57) [
+        return (c - 48) as i32
+    ]
+    when (c >= 97 && c <= 102) [
+        return (c - 87) as i32
+    ]
+    when (c >= 65 && c <= 70) [
+        return (c - 55) as i32
+    ]
+    return -1
+]
+
+/// Decodes hexadecimal text (upper or lower case, no separators).
+public func hex_decode(text: str) -> List[u8] ! DecodeError [
+    b = text.bytes()
+    when (b.len() % 2 != 0) [
+        fail DecodeError.InvalidLength
+    ]
+    out = List[u8].with_capacity(b.len() / 2)
+    i: usize = 0
+    while (i < b.len()) [
+        hi = hex_value(b[i])
+        when (hi < 0) [
+            fail DecodeError.InvalidCharacter(i)
+        ]
+        lo = hex_value(b[i + 1])
+        when (lo < 0) [
+            fail DecodeError.InvalidCharacter(i + 1)
+        ]
+        out.push((hi * 16 + lo) as u8)
+        i += 2
+    ]
+    return out
+]
+
+/// `bytes` in Base64 with `=` padding.
+public func base64_encode(bytes: span[u8]) -> String [
+    a = BASE64_ALPHABET.bytes()
+    out = String.with_capacity((bytes.len() + 2) / 3 * 4)
+    i: usize = 0
+    n = bytes.len()
+    while (i + 3 <= n) [
+        v = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8) | (bytes[i + 2] as u32)
+        out.push_byte(a[((v >> 18) & 63) as usize])
+        out.push_byte(a[((v >> 12) & 63) as usize])
+        out.push_byte(a[((v >> 6) & 63) as usize])
+        out.push_byte(a[(v & 63) as usize])
+        i += 3
+    ]
+    rest = n - i
+    when (rest == 1) [
+        v = (bytes[i] as u32) << 16
+        out.push_byte(a[((v >> 18) & 63) as usize])
+        out.push_byte(a[((v >> 12) & 63) as usize])
+        out.push("==")
+    ] else when (rest == 2) [
+        v = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8)
+        out.push_byte(a[((v >> 18) & 63) as usize])
+        out.push_byte(a[((v >> 12) & 63) as usize])
+        out.push_byte(a[((v >> 6) & 63) as usize])
+        out.push_byte(61)
+    ]
+    return out
+]
+
+func base64_value(c: u8) -> i32 [
+    when (c >= 65 && c <= 90) [
+        return (c - 65) as i32
+    ]
+    when (c >= 97 && c <= 122) [
+        return (c - 71) as i32
+    ]
+    when (c >= 48 && c <= 57) [
+        return (c as i32) + 4
+    ]
+    when (c == 43) [
+        return 62
+    ]
+    when (c == 47) [
+        return 63
+    ]
+    return -1
+]
+
+/// Decodes padded Base64 text. Whitespace is not allowed.
+public func base64_decode(text: str) -> List[u8] ! DecodeError [
+    b = text.bytes()
+    n = b.len()
+    when (n % 4 != 0) [
+        fail DecodeError.InvalidLength
+    ]
+    out = List[u8].with_capacity(n / 4 * 3)
+    i: usize = 0
+    while (i < n) [
+        last_group = i + 4 == n
+        v: u32 = 0
+        pad: usize = 0
+        k: usize = 0
+        while (k < 4) [
+            c = b[i + k]
+            when (c == 61) [
+                // `=` may only end the final group, in its last one or two places.
+                when (!last_group || k < 2) [
+                    fail DecodeError.InvalidPadding
+                ]
+                pad += 1
+                v = v << 6
+            ] else [
+                when (pad > 0) [
+                    fail DecodeError.InvalidPadding
+                ]
+                d = base64_value(c)
+                when (d < 0) [
+                    fail DecodeError.InvalidCharacter(i + k)
+                ]
+                v = (v << 6) | (d as u32)
+            ]
+            k += 1
+        ]
+        out.push(((v >> 16) & 255) as u8)
+        when (pad < 2) [
+            out.push(((v >> 8) & 255) as u8)
+        ]
+        when (pad < 1) [
+            out.push((v & 255) as u8)
+        ]
+        i += 4
+    ]
+    return out
+]
+
+/// Whether `bytes` is valid UTF-8 (no overlong forms, surrogates or values
+/// above U+10FFFF).
+public func utf8_valid(bytes: span[u8]) -> bool = utf8_str(bytes) is some(_)

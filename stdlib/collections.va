@@ -1,0 +1,768 @@
+/// Growable collections: `List`, `Map` and `Set`, plus the `Hash` interface
+/// that map keys implement.
+module std.collections
+
+use std.memory
+
+// ----- Hashing -------------------------------------------------------------
+
+/// Types that can be map keys: a hash plus an equality test that agrees with
+/// it (`a.equals(b)` implies `a.hash() == b.hash()`).
+///
+/// Equality is part of this interface because the compiler-defined `Eq`
+/// marker covers only primitive types, and `String` keys need it too.
+///
+/// The provided hashes (FNV-1a for text, a bit mixer for integers) are fast
+/// but not resistant to deliberate collisions: do not key a map with
+/// untrusted input where an attacker could slow it down.
+public interface Hash [
+    func hash(self) -> u64
+    func equals(self, other: Self) -> bool
+]
+
+const FNV_OFFSET: u64 = 14695981039346656037
+const FNV_PRIME: u64 = 1099511628211
+
+/// The 64-bit FNV-1a hash of `data`.
+public func hash_bytes(data: span[u8]) -> u64 [
+    h = FNV_OFFSET
+    each b in data [
+        h = (h ^ (b as u64)) *% FNV_PRIME
+    ]
+    return h
+]
+
+/// Spreads the bits of an integer (the splitmix64 finalizer).
+public func hash_u64(value: u64) -> u64 [
+    z = value +% 0x9E3779B97F4A7C15
+    z = (z ^ (z >> 30)) *% 0xBF58476D1CE4E5B9
+    z = (z ^ (z >> 27)) *% 0x94D049BB133111EB
+    return z ^ (z >> 31)
+]
+
+impl Hash for u8 [
+    func hash(self) -> u64 = hash_u64(self as u64)
+    func equals(self, other: u8) -> bool = self == other
+]
+
+impl Hash for u16 [
+    func hash(self) -> u64 = hash_u64(self as u64)
+    func equals(self, other: u16) -> bool = self == other
+]
+
+impl Hash for u32 [
+    func hash(self) -> u64 = hash_u64(self as u64)
+    func equals(self, other: u32) -> bool = self == other
+]
+
+impl Hash for u64 [
+    func hash(self) -> u64 = hash_u64(self)
+    func equals(self, other: u64) -> bool = self == other
+]
+
+impl Hash for usize [
+    func hash(self) -> u64 = hash_u64(self as u64)
+    func equals(self, other: usize) -> bool = self == other
+]
+
+impl Hash for i8 [
+    func hash(self) -> u64 = hash_u64((self as i64) as u64)
+    func equals(self, other: i8) -> bool = self == other
+]
+
+impl Hash for i16 [
+    func hash(self) -> u64 = hash_u64((self as i64) as u64)
+    func equals(self, other: i16) -> bool = self == other
+]
+
+impl Hash for i32 [
+    func hash(self) -> u64 = hash_u64((self as i64) as u64)
+    func equals(self, other: i32) -> bool = self == other
+]
+
+impl Hash for i64 [
+    func hash(self) -> u64 = hash_u64(self as u64)
+    func equals(self, other: i64) -> bool = self == other
+]
+
+impl Hash for isize [
+    func hash(self) -> u64 = hash_u64((self as i64) as u64)
+    func equals(self, other: isize) -> bool = self == other
+]
+
+impl Hash for bool [
+    func hash(self) -> u64 [
+        when (self) [
+            return hash_u64(1)
+        ]
+        return hash_u64(0)
+    ]
+    func equals(self, other: bool) -> bool = self == other
+]
+
+impl Hash for char [
+    func hash(self) -> u64 = hash_u64(self as u64)
+    func equals(self, other: char) -> bool = self == other
+]
+
+impl Hash for str [
+    func hash(self) -> u64 = hash_bytes(self.bytes())
+    func equals(self, other: str) -> bool = self == other
+]
+
+impl Hash for String [
+    func hash(self) -> u64 = hash_bytes(self.as_str().bytes())
+    func equals(self, other: String) -> bool = self.as_str() == other.as_str()
+]
+
+// ----- List ----------------------------------------------------------------
+
+/// A growable array. Elements are stored contiguously, so a list can be used
+/// wherever a `span[T]` is expected. Dropping the list drops its elements.
+public type List[T] [
+    data: ptr[T] = null
+    length: usize = 0
+    cap: usize = 0
+
+    /// An empty list. It allocates on the first `push`.
+    init() []
+
+    /// An empty list with room for `n` elements.
+    public static func with_capacity(n: usize) -> List[T] [
+        l = List[T]()
+        l.reserve(n)
+        return l
+    ]
+
+    deinit [
+        self.drop_from(0)
+        when (self.cap > 0) [
+            unsafe [
+                memory.free[T](self.data, self.cap)
+            ]
+        ]
+    ]
+
+    // Drops the elements at `start..length` and shortens the list to `start`.
+    func drop_from(mut self, start: usize) [
+        n = self.length
+        self.length = start
+        i = start
+        while (i < n) [
+            unsafe [
+                _dropped = self.data[i]
+            ]
+            i += 1
+        ]
+    ]
+
+    /// Number of elements.
+    public func len() -> usize = self.length
+
+    /// Whether there are no elements.
+
+    /// Whether it holds nothing.
+    public func is_empty() -> bool = self.length == 0
+
+    /// Number of elements the list can hold before it reallocates.
+    public func capacity() -> usize = self.cap
+
+    /// Makes room for at least `extra` more elements.
+    public func reserve(mut self, extra: usize) [
+        need = self.length + extra
+        when (need <= self.cap) [
+            return
+        ]
+        new_cap = self.cap * 2
+        when (new_cap < need) [
+            new_cap = need
+        ]
+        when (new_cap < 4) [
+            new_cap = 4
+        ]
+        unsafe [
+            fresh = memory.alloc[T](new_cap)
+            when (self.cap > 0) [
+                memory.copy[T](fresh, self.data, self.length)
+                memory.free[T](self.data, self.cap)
+            ]
+            self.data = fresh
+        ]
+        self.cap = new_cap
+    ]
+
+    /// Appends `value` at the end.
+    public func push(mut self, own value: T) [
+        when (self.length == self.cap) [
+            self.reserve(1)
+        ]
+        unsafe [
+            self.data[self.length] = value
+        ]
+        self.length += 1
+    ]
+
+    /// Removes and returns the last element, or `none` when the list is empty.
+    public func pop(mut self) -> T? [
+        when (self.length == 0) [
+            return none
+        ]
+        self.length -= 1
+        unsafe [
+            return self.data[self.length]
+        ]
+    ]
+
+    /// A reference to the element at `i`, or `none` when `i` is out of range.
+    public func get(self, i: usize) -> ref[T]? [
+        when (i >= self.length) [
+            return none
+        ]
+        unsafe [
+            return ref self.data[i]
+        ]
+    ]
+
+    /// A reference to the first element, or `none` when the list is empty.
+    public func first(self) -> ref[T]? = self.get(0)
+
+    /// A reference to the last element, or `none` when the list is empty.
+    public func last(self) -> ref[T]? [
+        when (self.length == 0) [
+            return none
+        ]
+        return self.get(self.length - 1)
+    ]
+
+    /// Replaces the element at `i`, dropping the old one. Panics when `i` is
+    /// out of range.
+    public func set(mut self, i: usize, own value: T) [
+        when (i >= self.length) [
+            panic("List.set: index out of range")
+        ]
+        unsafe [
+            _old = self.data[i]
+            self.data[i] = value
+        ]
+    ]
+
+    /// Inserts `value` at position `i`, shifting later elements up. Panics
+    /// when `i > len()`.
+    public func insert(mut self, i: usize, own value: T) [
+        when (i > self.length) [
+            panic("List.insert: index out of range")
+        ]
+        when (self.length == self.cap) [
+            self.reserve(1)
+        ]
+        unsafe [
+            memory.copy[T](self.data.offset((i + 1) as isize), self.data.offset(i as isize), self.length - i)
+            self.data[i] = value
+        ]
+        self.length += 1
+    ]
+
+    /// Removes the element at `i` and returns it, shifting later elements
+    /// down. Panics when `i` is out of range.
+    public func remove(mut self, i: usize) -> T [
+        when (i >= self.length) [
+            panic("List.remove: index out of range")
+        ]
+        unsafe [
+            value = self.data[i]
+            memory.copy[T](self.data.offset(i as isize), self.data.offset((i + 1) as isize), self.length - i - 1)
+            self.length -= 1
+            return value
+        ]
+    ]
+
+    /// Removes the element at `i` and returns it, moving the last element
+    /// into its place. O(1), but changes the order. Panics when `i` is out of
+    /// range.
+    public func swap_remove(mut self, i: usize) -> T [
+        when (i >= self.length) [
+            panic("List.swap_remove: index out of range")
+        ]
+        unsafe [
+            value = self.data[i]
+            self.length -= 1
+            when (i != self.length) [
+                self.data[i] = self.data[self.length]
+            ]
+            return value
+        ]
+    ]
+
+    /// Drops every element; the capacity is kept.
+    public func clear(mut self) [
+        self.drop_from(0)
+    ]
+
+    /// Drops the elements after the first `n`. Does nothing if `n >= len()`.
+    public func truncate(mut self, n: usize) [
+        when (n < self.length) [
+            self.drop_from(n)
+        ]
+    ]
+
+    /// Reverses the order of the elements in place.
+    public func reverse(mut self) [
+        when (self.length < 2) [
+            return
+        ]
+        i: usize = 0
+        j = self.length - 1
+        while (i < j) [
+            unsafe [
+                tmp = self.data[i]
+                self.data[i] = self.data[j]
+                self.data[j] = tmp
+            ]
+            i += 1
+            j -= 1
+        ]
+    ]
+
+    /// The elements as a read-only span.
+    public func as_span() -> span[T] [
+        s: span[T] = []
+        when (self.length > 0) [
+            unsafe [
+                s = raw_span[T](self.data, self.length)
+            ]
+        ]
+        return s
+    ]
+
+    /// The elements as a span that can be written through.
+    public func as_mut_span(mut self) -> span[T] [
+        s: span[T] = []
+        when (self.length > 0) [
+            unsafe [
+                s = raw_span[T](self.data, self.length)
+            ]
+        ]
+        return s
+    ]
+]
+
+impl[T] AsSpan[T] for List[T] [
+    func as_span(self) -> span[T] = self.as_span()
+]
+
+impl[T] Index[T] for List[T] [
+    func index(self, i: usize) -> ref[T] [
+        when (i >= self.length) [
+            panic("List index out of range")
+        ]
+        unsafe [
+            return ref self.data[i]
+        ]
+    ]
+]
+
+/// Searching a collection for a value.
+public interface Search[T] [
+    /// Whether some element equals `value`.
+    func contains(self, value: T) -> bool
+    /// The position of the first element equal to `value`.
+    func index_of(self, value: T) -> usize?
+]
+
+impl[T: Eq] Search[T] for List[T] [
+    func contains(self, value: T) -> bool = index_in(self.as_span(), value) is some(_)
+    func index_of(self, value: T) -> usize? = index_in(self.as_span(), value)
+]
+
+/// The position of the first element of `items` equal to `value`.
+public func index_in[T: Eq](items: span[T], value: T) -> usize? [
+    each i, x in items [
+        when (x == value) [
+            return i
+        ]
+    ]
+    return none
+]
+
+/// Whether some element of `items` equals `value`.
+public func contains[T: Eq](items: span[T], value: T) -> bool = index_in(items, value) is some(_)
+
+/// A new list holding a copy of `items`.
+public func list_of[T: Copy](items: span[T]) -> List[T] [
+    l = List[T].with_capacity(items.len())
+    each x in items [
+        l.push(x)
+    ]
+    return l
+]
+
+/// Sorts `items` in ascending order in place (heapsort: O(n log n), not
+/// stable, no allocation).
+public func sort[T: Ord](mut items: span[T]) [
+    n = items.len()
+    when (n < 2) [
+        return
+    ]
+    start = n / 2
+    while (start > 0) [
+        start -= 1
+        sift_down(items, start, n)
+    ]
+    end = n - 1
+    while (end > 0) [
+        tmp = items[0]
+        items[0] = items[end]
+        items[end] = tmp
+        sift_down(items, 0, end)
+        end -= 1
+    ]
+]
+
+func sift_down[T: Ord](mut items: span[T], first: usize, n: usize) [
+    root = first
+    while (true) [
+        child = root * 2 + 1
+        when (child >= n) [
+            return
+        ]
+        when (child + 1 < n && items[child] < items[child + 1]) [
+            child += 1
+        ]
+        when (items[root] < items[child]) [
+            tmp = items[root]
+            items[root] = items[child]
+            items[child] = tmp
+            root = child
+        ] else [
+            return
+        ]
+    ]
+]
+
+// ----- Map -----------------------------------------------------------------
+
+const EMPTY: usize = 0
+const TOMBSTONE: usize = 18446744073709551615
+
+/// A hash map from `K` to `V`.
+///
+/// Entries are stored densely in insertion order (until a removal moves the
+/// last entry into the hole), so `keys()` and `values()` are plain spans that
+/// `each` can loop over. The index is an open-addressing table with linear
+/// probing. Dropping the map drops every key and value.
+public type Map[K: Hash, V] [
+    keys_data: ptr[K] = null
+    values_data: ptr[V] = null
+    hashes: ptr[u64] = null
+    count: usize = 0
+    entry_cap: usize = 0
+    slots: ptr[usize] = null
+    slot_cap: usize = 0
+    used_slots: usize = 0
+
+    /// An empty map. It allocates on the first `insert`.
+    init() []
+
+    deinit [
+        self.drop_entries()
+        self.free_entries()
+        when (self.slot_cap > 0) [
+            unsafe [
+                memory.free[usize](self.slots, self.slot_cap)
+            ]
+        ]
+    ]
+
+    func drop_entries(mut self) [
+        n = self.count
+        self.count = 0
+        each i in 0..n [
+            unsafe [
+                _k = self.keys_data[i]
+                _v = self.values_data[i]
+            ]
+        ]
+    ]
+
+    func free_entries(mut self) [
+        when (self.entry_cap > 0) [
+            unsafe [
+                memory.free[K](self.keys_data, self.entry_cap)
+                memory.free[V](self.values_data, self.entry_cap)
+                memory.free[u64](self.hashes, self.entry_cap)
+            ]
+        ]
+    ]
+
+    /// Number of entries.
+    public func len() -> usize = self.count
+
+    /// Whether there are no elements.
+
+    /// Whether it holds nothing.
+    public func is_empty() -> bool = self.count == 0
+
+    // The slot holding `key`, if present.
+    func find_slot(self, h: u64, key: K) -> usize? [
+        when (self.slot_cap == 0) [
+            return none
+        ]
+        mask = self.slot_cap - 1
+        i = (h as usize) & mask
+        while (true) [
+            s: usize = 0
+            unsafe [
+                s = self.slots[i]
+            ]
+            when (s == EMPTY) [
+                return none
+            ]
+            when (s != TOMBSTONE) [
+                e = s - 1
+                unsafe [
+                    when (self.hashes[e] == h && self.keys_data[e].equals(key)) [
+                        return i
+                    ]
+                ]
+            ]
+            i = (i + 1) & mask
+        ]
+    ]
+
+    // Rebuilds the index with `new_cap` slots (a power of two).
+    func rehash(mut self, new_cap: usize) [
+        unsafe [
+            when (self.slot_cap > 0) [
+                memory.free[usize](self.slots, self.slot_cap)
+            ]
+            self.slots = memory.alloc[usize](new_cap)
+            each i in 0..new_cap [
+                self.slots[i] = EMPTY
+            ]
+        ]
+        self.slot_cap = new_cap
+        self.used_slots = self.count
+        mask = new_cap - 1
+        each e in 0..self.count [
+            unsafe [
+                i = (self.hashes[e] as usize) & mask
+                while (self.slots[i] != EMPTY) [
+                    i = (i + 1) & mask
+                ]
+                self.slots[i] = e + 1
+            ]
+        ]
+    ]
+
+    func grow_entries(mut self) [
+        new_cap = self.entry_cap * 2
+        when (new_cap < 8) [
+            new_cap = 8
+        ]
+        unsafe [
+            k = memory.alloc[K](new_cap)
+            v = memory.alloc[V](new_cap)
+            h = memory.alloc[u64](new_cap)
+            when (self.count > 0) [
+                memory.copy[K](k, self.keys_data, self.count)
+                memory.copy[V](v, self.values_data, self.count)
+                memory.copy[u64](h, self.hashes, self.count)
+            ]
+            self.free_entries()
+            self.keys_data = k
+            self.values_data = v
+            self.hashes = h
+        ]
+        self.entry_cap = new_cap
+    ]
+
+    /// Inserts `key` with `value`. If the key was present, its value is
+    /// replaced and the old value returned (the new key is dropped).
+    public func insert(mut self, own key: K, own value: V) -> V? [
+        h = key.hash()
+        when (self.find_slot(h, key) is some(slot)) [
+            unsafe [
+                e = self.slots[slot] - 1
+                old = self.values_data[e]
+                self.values_data[e] = value
+                return old
+            ]
+        ]
+        // Keep the table at most 3/4 full, counting tombstones.
+        when ((self.used_slots + 1) * 4 > self.slot_cap * 3) [
+            new_cap = self.slot_cap
+            when (new_cap < 8) [
+                new_cap = 8
+            ]
+            while ((self.count + 1) * 2 > new_cap) [
+                new_cap *= 2
+            ]
+            self.rehash(new_cap)
+        ]
+        when (self.count == self.entry_cap) [
+            self.grow_entries()
+        ]
+        e = self.count
+        mask = self.slot_cap - 1
+        i = (h as usize) & mask
+        unsafe [
+            while (self.slots[i] != EMPTY && self.slots[i] != TOMBSTONE) [
+                i = (i + 1) & mask
+            ]
+            when (self.slots[i] == EMPTY) [
+                self.used_slots += 1
+            ]
+            self.slots[i] = e + 1
+            self.keys_data[e] = key
+            self.values_data[e] = value
+            self.hashes[e] = h
+        ]
+        self.count += 1
+        return none
+    ]
+
+    /// A reference to the value for `key`, or `none`.
+    public func get(self, key: K) -> ref[V]? [
+        when (self.find_slot(key.hash(), key) is some(slot)) [
+            unsafe [
+                e = self.slots[slot] - 1
+                return ref self.values_data[e]
+            ]
+        ]
+        return none
+    ]
+
+    /// Whether `key` is present.
+    public func contains(self, key: K) -> bool = self.find_slot(key.hash(), key) is some(_)
+
+    /// Removes `key` and returns its value, or `none` if it was missing.
+    public func remove(mut self, key: K) -> V? [
+        h = key.hash()
+        slot = self.find_slot(h, key) ?? TOMBSTONE
+        when (slot == TOMBSTONE) [
+            return none
+        ]
+        unsafe [
+            e = self.slots[slot] - 1
+            self.slots[slot] = TOMBSTONE
+            _old_key = self.keys_data[e]
+            value = self.values_data[e]
+            last = self.count - 1
+            self.count = last
+            when (e != last) [
+                // Move the last entry into the hole and repoint its slot.
+                self.keys_data[e] = self.keys_data[last]
+                self.values_data[e] = self.values_data[last]
+                self.hashes[e] = self.hashes[last]
+                mask = self.slot_cap - 1
+                i = (self.hashes[e] as usize) & mask
+                while (self.slots[i] != last + 1) [
+                    i = (i + 1) & mask
+                ]
+                self.slots[i] = e + 1
+            ]
+            return value
+        ]
+    ]
+
+    /// Removes every entry; the memory is kept.
+    public func clear(mut self) [
+        self.drop_entries()
+        each i in 0..self.slot_cap [
+            unsafe [
+                self.slots[i] = EMPTY
+            ]
+        ]
+        self.used_slots = 0
+    ]
+
+    /// The keys, in storage order.
+    public func keys() -> span[K] [
+        s: span[K] = []
+        when (self.count > 0) [
+            unsafe [
+                s = raw_span[K](self.keys_data, self.count)
+            ]
+        ]
+        return s
+    ]
+
+    /// The values, in the same order as `keys()`.
+    public func values() -> span[V] [
+        s: span[V] = []
+        when (self.count > 0) [
+            unsafe [
+                s = raw_span[V](self.values_data, self.count)
+            ]
+        ]
+        return s
+    ]
+
+    /// The values as a span that can be written through.
+    public func values_mut(mut self) -> span[V] [
+        s: span[V] = []
+        when (self.count > 0) [
+            unsafe [
+                s = raw_span[V](self.values_data, self.count)
+            ]
+        ]
+        return s
+    ]
+]
+
+/// Reading copyable map values without references.
+public interface MapGetOr[K, V] [
+    /// The value for `key`, or `default` when it is missing.
+    func get_or(self, key: K, default: V) -> V
+]
+
+impl[K: Hash, V: Copy] MapGetOr[K, V] for Map[K, V] [
+    func get_or(self, key: K, default: V) -> V [
+        when (self.get(key) is some(v)) [
+            return v
+        ]
+        return default
+    ]
+]
+
+// ----- Set -----------------------------------------------------------------
+
+/// A hash set: each value at most once. Built on `Map`, with the same
+/// ordering rules for `items()`.
+public type Set[T: Hash] [
+    map: Map[T, bool] = Map[T, bool]()
+
+    /// An empty set.
+    init() []
+
+    /// Number of values.
+    public func len() -> usize = self.map.len()
+
+    /// Whether there are no elements.
+
+    /// Whether it holds nothing.
+    public func is_empty() -> bool = self.map.len() == 0
+
+    /// Adds `value`. Returns `true` if it was not already present.
+    public func insert(mut self, own value: T) -> bool [
+        when (self.map.contains(value)) [
+            return false
+        ]
+        self.map.insert(value, true)
+        return true
+    ]
+
+    /// Whether `value` is present.
+    public func contains(self, value: T) -> bool = self.map.contains(value)
+
+    /// Removes `value`. Returns `true` if it was present.
+    public func remove(mut self, value: T) -> bool = self.map.remove(value) is some(_)
+
+    /// Removes every value.
+    public func clear(mut self) [
+        self.map.clear()
+    ]
+
+    /// The values, in storage order.
+    public func items() -> span[T] = self.map.keys()
+]

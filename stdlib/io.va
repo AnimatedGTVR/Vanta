@@ -33,3 +33,57 @@ public func eprint[T: Display](value: T) [
     f.write_byte(10)
     write_fd(2, f.text())
 ]
+
+extern "vt_io_read_line" func rt_read_line(out: ptr[ptr[u8]]) -> i64
+extern "vt_rt_free_buffer" func rt_free_buffer(p: ptr[u8])
+
+/// Reads one line from standard input, without its `\n` or `\r\n` ending.
+/// Returns `none` at the end of input. Bytes that are not valid UTF-8 are
+/// replaced with U+FFFD. Standard input is read through the C library's
+/// buffered `stdin`.
+public func read_line() -> String? [
+    data: ptr[u8] = null
+    n: i64 = 0
+    unsafe [
+        n = rt_read_line(addr(data))
+    ]
+    when (n < 0) [
+        return none
+    ]
+    line = String()
+    unsafe [
+        bytes = raw_span[u8](data, n as usize)
+        push_lossy(line, bytes)
+        rt_free_buffer(data)
+    ]
+    return line
+]
+
+/// Appends `bytes` to `out`, replacing each byte that does not start a valid
+/// UTF-8 sequence with U+FFFD.
+public func push_lossy(mut out: String, bytes: span[u8]) [
+    when (utf8_str(bytes) is some(text)) [
+        out.push(text)
+        return
+    ]
+    i: usize = 0
+    while (i < bytes.len()) [
+        taken = false
+        // Try the longest valid sequence first (UTF-8 sequences are 1 to 4 bytes).
+        len: usize = 4
+        while (len >= 1 && !taken) [
+            when (i + len <= bytes.len()) [
+                when (utf8_str(bytes[i..i + len]) is some(piece)) [
+                    out.push(piece)
+                    i += len
+                    taken = true
+                ]
+            ]
+            len -= 1
+        ]
+        when (!taken) [
+            out.push_char('\u{FFFD}')
+            i += 1
+        ]
+    ]
+]
