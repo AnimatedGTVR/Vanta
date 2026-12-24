@@ -1,0 +1,5 @@
+func main() -> i32 [
+    s = "never closed
+    return 0
+]
+//! V0101

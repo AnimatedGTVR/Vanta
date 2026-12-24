@@ -1,0 +1,11 @@
+func main() -> i32 [
+    region r [
+        acc = 0
+        each i in 0..10 [
+            acc = acc * 2 + i
+        ]
+        yield acc
+    ] -> out by reduce
+    return out
+]
+//! V0610

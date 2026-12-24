@@ -824,7 +824,12 @@ impl<'p> Checker<'p> {
             let body = match &arm.body {
                 ast::ArmBody::Expr(e) => {
                     if as_stmt {
-                        let v = self.check_expr(e, None);
+                        // A nested `match` in a statement arm is a statement too.
+                        let v = if let ast::ExprKind::Match(inner, inner_arms) = &e.kind {
+                            self.check_match(inner, inner_arms, e.span, None, true)
+                        } else {
+                            self.check_expr(e, None)
+                        };
                         let v = self.default_literal(v);
                         let es = e.span;
                         Block { stmts: vec![Stmt { kind: StmtKind::Expr(v), span: es }], locals: Vec::new(), span: es }
@@ -1234,6 +1239,54 @@ fn contains_loop(b: &Block) -> bool {
 }
 
 /// Recognizes `acc = init; each x in xs [ acc op= f(x) ]; yield acc`.
+/// Looks for accumulator updates in a reduction loop body, including inside
+/// `when` branches and plain blocks (conditional updates are still associative).
+fn scan_reduction(stmts: &[Stmt], acc: LocalId, op: &mut Option<ReduceOp>, uses_elsewhere: &mut bool) -> Result<(), String> {
+    for s in stmts {
+        match &s.kind {
+            StmtKind::OpAssign(bop, place, value) if matches!(place.kind, ExprKind::Local(l) if l == acc) => {
+                let this = match bop {
+                    BinOp::Add => ReduceOp::Add,
+                    BinOp::Mul => ReduceOp::Mul,
+                    BinOp::BitAnd => ReduceOp::And,
+                    BinOp::BitOr => ReduceOp::Or,
+                    BinOp::BitXor => ReduceOp::Xor,
+                    _ => return Err(format!("`{}=` is not an associative reduction operator", bop.symbol())),
+                };
+                if op.is_some_and(|o| o != this) {
+                    return Err("the accumulator is updated with different operators".into());
+                }
+                *op = Some(this);
+                if mentions_local(value, acc) {
+                    *uses_elsewhere = true;
+                }
+            }
+            StmtKind::When(cond, then, otherwise) => {
+                if mentions_local(cond, acc) {
+                    *uses_elsewhere = true;
+                }
+                scan_reduction(&then.stmts, acc, op, uses_elsewhere)?;
+                if let Some(e) = otherwise {
+                    scan_reduction(&e.stmts, acc, op, uses_elsewhere)?;
+                }
+            }
+            StmtKind::Block(b) => scan_reduction(&b.stmts, acc, op, uses_elsewhere)?,
+            _ => {
+                let mut mentioned = false;
+                visit_stmt(s, &mut |e| {
+                    if matches!(e.kind, ExprKind::Local(l) if l == acc) {
+                        mentioned = true;
+                    }
+                });
+                if mentioned {
+                    *uses_elsewhere = true;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn find_reduction(b: &Block, has_output: bool) -> Result<(LocalId, ReduceOp), String> {
     if !has_output {
         return Err("it does not yield an output".into());
@@ -1255,38 +1308,7 @@ fn find_reduction(b: &Block, has_output: bool) -> Result<(LocalId, ReduceOp), St
     let StmtKind::Each { body, .. } = &loops[0].kind else { unreachable!() };
     let mut op = None;
     let mut uses_elsewhere = false;
-    for s in &body.stmts {
-        match &s.kind {
-            StmtKind::OpAssign(bop, place, value) if matches!(place.kind, ExprKind::Local(l) if l == acc) => {
-                let this = match bop {
-                    BinOp::Add => ReduceOp::Add,
-                    BinOp::Mul => ReduceOp::Mul,
-                    BinOp::BitAnd => ReduceOp::And,
-                    BinOp::BitOr => ReduceOp::Or,
-                    BinOp::BitXor => ReduceOp::Xor,
-                    _ => return Err(format!("`{}=` is not an associative reduction operator", bop.symbol())),
-                };
-                if op.is_some_and(|o| o != this) {
-                    return Err("the accumulator is updated with different operators".into());
-                }
-                op = Some(this);
-                if mentions_local(value, acc) {
-                    uses_elsewhere = true;
-                }
-            }
-            _ => {
-                let mut mentioned = false;
-                visit_stmt(s, &mut |e| {
-                    if matches!(e.kind, ExprKind::Local(l) if l == acc) {
-                        mentioned = true;
-                    }
-                });
-                if mentioned {
-                    uses_elsewhere = true;
-                }
-            }
-        }
-    }
+    scan_reduction(&body.stmts, acc, &mut op, &mut uses_elsewhere)?;
     if uses_elsewhere {
         return Err("the accumulator is read inside the loop".into());
     }

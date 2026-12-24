@@ -323,6 +323,7 @@ impl<'p> Collector<'p> {
                 let id = IfaceId(self.p.ifaces.len() as u32);
                 self.p.params[self_param.0 as usize].bounds.push(id);
                 let mut methods = Vec::new();
+                let defaults: Vec<bool> = i.methods.iter().map(|f| f.body.is_some()).collect();
                 for (mi, f) in i.methods.iter().enumerate() {
                     let mut def = self.blank_func(&f.name.name, format!("{}.{}", i.name.name, f.name.name), m, file, f.span, if f.flags.is_static { FuncKind::Static } else { FuncKind::InterfaceMethod });
                     def.iface = Some(id);
@@ -332,6 +333,7 @@ impl<'p> Collector<'p> {
                     methods.push(self.push_func(def));
                 }
                 self.p.ifaces.push(IfaceDef {
+                    defaults,
                     name: i.name.name.clone(),
                     path: self.module_path(m, &i.name.name),
                     module: m,

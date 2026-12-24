@@ -1,0 +1,7 @@
+func biggest[T: Copy](a: T, b: T) -> T [
+    when (a > b) [ return a ]
+    return b
+]
+
+func main() -> i32 = 0
+//! V0221

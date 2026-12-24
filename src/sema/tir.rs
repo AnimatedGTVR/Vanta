@@ -474,6 +474,8 @@ pub struct IfaceDef {
     /// The implicit `Self` parameter of the interface.
     pub self_param: ParamId,
     pub methods: Vec<FuncId>,
+    /// Whether each method has a default body.
+    pub defaults: Vec<bool>,
     pub public: bool,
     pub doc: Option<String>,
 }

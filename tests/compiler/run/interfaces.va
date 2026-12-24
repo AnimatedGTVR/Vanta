@@ -1,0 +1,45 @@
+use std.io
+
+interface Shape [
+    func area(self) -> f64
+    func name(self) -> str = "shape"
+]
+
+type Square [
+    side: f64
+]
+
+type Circle [
+    r: f64
+]
+
+impl Shape for Square [
+    func area(self) -> f64 = side * side
+    func name(self) -> str = "square"
+]
+
+impl Shape for Circle [
+    func area(self) -> f64 = 3.0 * r * r
+]
+
+func describe[T: Shape](s: T) -> f64 = s.area()
+
+func area_of(s: dyn[Shape]) -> f64 = s.area()
+
+func label(s: dyn[Shape]) -> str = s.name()
+
+func main() -> i32 [
+    sq = Square(side: 2.0)
+    c = Circle(r: 1.0)
+    io.print(describe(sq))
+    io.print(sq.name())
+    io.print(c.name())
+    io.print(area_of(sq) + area_of(c))
+    io.print(label(c))
+    return 0
+]
+//> 4.0
+//> square
+//> shape
+//> 7.0
+//> shape

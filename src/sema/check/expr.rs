@@ -894,9 +894,15 @@ impl<'p> Checker<'p> {
         if e.ty == ERROR || target == ERROR {
             return self.error_expr(span);
         }
-        if self.p.types.is_literal(e.ty) {
+        let float_to_int = matches!(self.p.types.kind(e.ty), TyKind::FloatLit) && matches!(self.p.types.kind(target), TyKind::Int(_));
+        let e = if self.p.types.is_literal(e.ty) && !float_to_int {
             return self.coerce(e, target, span);
-        }
+        } else if float_to_int {
+            // `3.99 as i32`: the literal is an f64, then truncated like any float.
+            self.default_literal(e)
+        } else {
+            e
+        };
         let from = self.p.types.kind(e.ty).clone();
         let to = self.p.types.kind(target).clone();
         if e.ty == target {

@@ -1,0 +1,6 @@
+func main() -> i32 [
+    big: i32 = 1000
+    small = big as u8
+    return small as i32
+]
+//! panic: out of range

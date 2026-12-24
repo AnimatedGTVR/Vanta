@@ -1,0 +1,9 @@
+type Account [
+    private balance: i64 = 0
+]
+
+func main() -> i32 [
+    a = Account()
+    return a.balance as i32
+]
+//! V0506

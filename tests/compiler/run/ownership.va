@@ -1,0 +1,50 @@
+use std.io
+
+type Resource [
+    name: String
+
+    init(n: str) [
+        self.name = String.from(n)
+        io.print(concat("open ", n).as_str())
+    ]
+
+    deinit [
+        io.print(concat("close ", self.name.as_str()).as_str())
+    ]
+]
+
+func consume(own r: Resource) [
+    io.print(concat("consume ", r.name.as_str()).as_str())
+]
+
+func peek(r: Resource) -> usize = r.name.len()
+
+func make(n: str) -> Resource = Resource(n)
+
+func main() -> i32 [
+    a = Resource("a")
+    b = Resource("bb")
+    io.print(peek(b))
+    consume(a)
+    c = make("c")
+    each i in 0..2 [
+        t = Resource("loop")
+    ]
+    defer io.print("defer runs before drops")
+    io.print("end of main")
+    return 0
+]
+//> open a
+//> open bb
+//> 2
+//> consume a
+//> close a
+//> open c
+//> open loop
+//> close loop
+//> open loop
+//> close loop
+//> end of main
+//> defer runs before drops
+//> close c
+//> close bb

@@ -1699,6 +1699,13 @@ impl<'a> Parser<'a> {
     }
 
     fn pattern(&mut self) -> PResult<Pattern> {
+        self.enter()?;
+        let r = self.pattern_inner();
+        self.leave();
+        r
+    }
+
+    fn pattern_inner(&mut self) -> PResult<Pattern> {
         let start = self.tok().span;
         let kind = match self.peek() {
             Tk::Else => {

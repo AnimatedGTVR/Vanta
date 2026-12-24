@@ -1,0 +1,11 @@
+type Holder [
+    text: str
+]
+
+func make() -> Holder [
+    s = String.from("temporary")
+    return Holder(text: s.as_str())
+]
+
+func main() -> i32 = 0
+//! V0302

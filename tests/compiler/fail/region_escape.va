@@ -1,0 +1,10 @@
+func main() -> i32 [
+    total = 0
+    region sum [
+        each i in 0..10 [
+            total += i
+        ]
+    ]
+    return total
+]
+//! V0613

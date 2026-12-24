@@ -536,6 +536,13 @@ impl<'p> Checker<'p> {
                     let gargs = self.p.method_gargs(*f, ty);
                     return Some(MethodRes::Func { func: *f, gargs, components: Vec::new() });
                 }
+                // A default method of the interface that the impl does not override.
+                if imp.iface_args.is_empty() {
+                    let iface = &self.p.ifaces[imp.iface.0 as usize];
+                    if let Some(i) = iface.methods.iter().enumerate().position(|(k, m)| iface.defaults[k] && self.p.funcs[m.0 as usize].name == name) {
+                        return Some(MethodRes::Iface { iface: imp.iface, index: i as u32, self_ty: ty, iface_args: Vec::new() });
+                    }
+                }
             }
         }
         None
@@ -941,7 +948,10 @@ impl<'p> Checker<'p> {
                     if !match_type(&self.p.types, target, at, vars, subst) {
                         // Try viewing as a span (List -> span[T]) before giving up.
                         if let TyKind::Span(_) = self.p.types.kind(target) {
-                            if let Some(view) = self.view_as_span(v.clone(), a.value.span) {
+                            if let TyKind::Array(elem, _) = self.p.types.kind(at).clone() {
+                                let sp = self.p.types.span(elem);
+                                match_type(&self.p.types, target, sp, vars, subst);
+                            } else if let Some(view) = self.view_as_span(v.clone(), a.value.span) {
                                 match_type(&self.p.types, target, view.ty, vars, subst);
                             }
                         }
@@ -1004,7 +1014,7 @@ impl<'p> Checker<'p> {
             }
             let Some(r) = roots[i] else { continue };
             for (j, other) in roots.iter().enumerate() {
-                if i != j && *other == Some(r) && !(self.p.types.is_numeric(all[j].ty) || all[j].ty == BOOL) {
+                if i != j && *other == Some(r) && (modes[j] == ParamMode::Mut || !(self.p.types.is_numeric(all[j].ty) || all[j].ty == BOOL)) {
                     let name = self.local(r).name.clone();
                     let file = self.file();
                     self.err("V0307", all[j].span, format!("`{name}` is passed as `mut` and also used in another argument"), "overlapping access")

@@ -47,6 +47,7 @@ pub(crate) struct FnGen<'g, 'p> {
     scopes: Vec<Scope>,
     file_path: String,
     last_line: usize,
+    last_line_pos: usize,
     ret_cty: String,
     /// The function's result type when it can fail: `T ! E` as a C struct.
     result_ty: Option<TyId>,
@@ -176,6 +177,7 @@ impl<'g, 'p> FnGen<'g, 'p> {
             scopes: Vec::new(),
             file_path,
             last_line: 0,
+            last_line_pos: 0,
             ret_cty,
             result_ty,
             ret_ty,
@@ -203,9 +205,12 @@ impl<'g, 'p> FnGen<'g, 'p> {
         }
         let file = self.g.p.sources.get(self.def.file);
         let (line, _) = file.line_col(span.start);
-        if line != self.last_line {
+        // Re-emit when the source line changes, or when C lines were written
+        // since the last directive (several statements on one source line).
+        if line != self.last_line || self.out.len() != self.last_line_pos {
             self.last_line = line;
             let _ = writeln!(self.out, "#line {line} {}", c_string(self.file_path.as_bytes()));
+            self.last_line_pos = self.out.len();
         }
     }
 
@@ -658,15 +663,20 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 self.line(&format!("size_t {ix} = 0; (void){ix};"));
                 let it = self.g.fresh("it");
                 if *inclusive {
-                    self.line(&format!("if ({lo_n} <= {hi_n}) for ({ct} {it} = {lo_n};; {it}++, {ix}++) {{"));
+                    self.line(&format!("if ({lo_n} <= {hi_n}) for ({ct} {it} = {lo_n};; {it}++) {{"));
                 } else {
+                    // A single induction variable keeps the loop in canonical form for `omp simd`.
                     self.loop_pragmas(tactics, body, Some(()));
-                    self.line(&format!("for ({ct} {it} = {lo_n}; {it} < {hi_n}; {it}++, {ix}++) {{"));
+                    self.line(&format!("for ({ct} {it} = {lo_n}; {it} < {hi_n}; {it}++) {{"));
                 }
                 self.indent += 1;
                 self.line(&format!("{vname} = {it};"));
                 if let Some(i) = &iname {
-                    self.line(&format!("{i} = {ix};"));
+                    if *inclusive {
+                        self.line(&format!("{i} = {ix}++;"));
+                    } else {
+                        self.line(&format!("{i} = (size_t)({it} - {lo_n});"));
+                    }
                 }
                 self.scopes.push(Scope { kind: SKind::Loop { brk: brk.clone(), cont: cont.clone() }, exits: Vec::new() });
                 self.block(body);

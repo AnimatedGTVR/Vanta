@@ -1,0 +1,5 @@
+func main() -> i32 [
+    s = "ÿş"
+    return 0
+]
+//! V0100

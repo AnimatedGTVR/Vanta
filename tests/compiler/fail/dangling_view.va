@@ -1,0 +1,10 @@
+func name() -> str [
+    s = String.from("temporary")
+    return s.as_str()
+]
+
+func main() -> i32 [
+    n = name()
+    return 0
+]
+//! V0302

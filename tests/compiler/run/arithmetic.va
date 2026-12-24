@@ -1,0 +1,43 @@
+use std.io
+
+func main() -> i32 [
+    io.print(7 / 2)
+    io.print(-7 / 2)
+    io.print(-7 % 3)
+    io.print(1 << 10)
+    io.print(0xff & 0x0f)
+    io.print(255 as u8 +% 1 as u8)
+    a: u8 = 250
+    io.print(a +% 10)
+    io.print(0 as u32 -% 1)
+    big: i64 = 3000000000
+    io.print(big * 3)
+    io.print(2.5 * 4.0)
+    io.print(1.0 / 3.0)
+    io.print(0.1 + 0.2)
+    io.print(1e300 * 10.0)
+    io.print(10 as f64 / 4.0)
+    io.print(3.99 as i32)
+    io.print(-1 as i64)
+    w: i16 = 1000
+    x: i32 = w
+    io.print(x * 1000)
+    return 0
+]
+//> 3
+//> -3
+//> -1
+//> 1024
+//> 15
+//> 0
+//> 4
+//> 4294967295
+//> 9000000000
+//> 10.0
+//> 0.3333333333333333
+//> 0.30000000000000004
+//> 1e301
+//> 2.5
+//> 3
+//> -1
+//> 1000000

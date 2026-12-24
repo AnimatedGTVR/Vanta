@@ -24,7 +24,19 @@ const COMMANDS: &[(&str, &str)] = &[
     ("help", "Show help for a command"),
 ];
 
+/// The compiler runs on a thread with a large stack: deeply nested (but
+/// legal) programs recurse deeply, and the Windows main thread has only 1 MiB.
+/// The memory is reserved, not committed, until it is used.
+pub const STACK_SIZE: usize = 256 * 1024 * 1024;
+
 pub fn main() -> ExitCode {
+    match std::thread::Builder::new().name("vanta".into()).stack_size(STACK_SIZE).spawn(main_inner) {
+        Ok(h) => h.join().unwrap_or(ExitCode::from(101)),
+        Err(_) => main_inner(),
+    }
+}
+
+fn main_inner() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let options = match OutputOptions::extract(&mut args) {
         Ok(o) => o,

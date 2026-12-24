@@ -237,7 +237,18 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     let (r1, r2) = std::thread::scope(|s| {
         let h = if need_rt {
             let (cc, flags, rt_dir, rt_obj) = (&cc, &flags, &rt_dir, &rt_obj);
-            Some(s.spawn(move || run_cc(cc, flags, std::slice::from_ref(&rt_c), &["-c".into(), "-o".into(), rt_obj.to_string_lossy().to_string()], rt_dir, &Term::plain())))
+            // Compile to a private name and rename, so concurrent builds never see a partial object.
+            let tmp = rt_obj.with_extension(format!("o.{}.tmp", std::process::id()));
+            Some(s.spawn(move || {
+                run_cc(cc, flags, std::slice::from_ref(&rt_c), &["-c".into(), "-o".into(), tmp.to_string_lossy().to_string()], rt_dir, &Term::plain())?;
+                if fs::rename(&tmp, rt_obj).is_err() {
+                    let _ = fs::remove_file(&tmp);
+                    if !rt_obj.is_file() {
+                        return Err(fail(format!("cannot write `{}`", rt_obj.display()), None));
+                    }
+                }
+                Ok(())
+            }))
         } else {
             None
         };

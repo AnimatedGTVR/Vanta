@@ -192,21 +192,49 @@ bool vt_utf8_valid(const uint8_t *p, size_t n) {
 /* ---- number formatting ---- */
 
 /* Shortest decimal text that reads back as the same value. */
-size_t vt_format_f64(double v, uint8_t *out, size_t cap) {
-    char buf[40];
+/* Shortest round-trip formatting: the fewest significant digits that parse
+   back to the same value, laid out positionally for exponents -5..16
+   (`10.0`, `0.001`) and in scientific notation otherwise (`1.5e301`). */
+static size_t vt_format_float(double v, int is_f32, uint8_t *out, size_t cap) {
+    char buf[64];
     if (v != v) { memcpy(buf, "nan", 4); }
     else if (v == 1.0 / 0.0) { memcpy(buf, "inf", 4); }
     else if (v == -1.0 / 0.0) { memcpy(buf, "-inf", 5); }
+    else if (v == 0.0) { memcpy(buf, signbit(v) ? "-0.0" : "0.0", signbit(v) ? 5 : 4); }
     else {
-        for (int prec = 1; prec <= 17; prec++) {
-            snprintf(buf, sizeof buf, "%.*g", prec, v);
-            if (strtod(buf, NULL) == v) break;
+        char sci[40];
+        int maxp = is_f32 ? 9 : 17;
+        for (int prec = 0; prec < maxp; prec++) {
+            snprintf(sci, sizeof sci, "%.*e", prec, v);
+            if (is_f32 ? (strtof(sci, NULL) == (float)v) : (strtod(sci, NULL) == v)) break;
         }
-        /* Integral values keep a fractional part so they read as floats. */
-        if (!strpbrk(buf, ".eEn")) {
-            size_t l = strlen(buf);
-            if (l + 2 < sizeof buf) { buf[l] = '.'; buf[l + 1] = '0'; buf[l + 2] = 0; }
+        /* sci is [-]d[.ddd]e[+-]xx: collect the digits and the exponent. */
+        char digits[24];
+        int nd = 0, neg = 0;
+        const char *c = sci;
+        if (*c == '-') { neg = 1; c++; }
+        for (; *c && *c != 'e'; c++) if (*c >= '0' && *c <= '9') digits[nd++] = *c;
+        int exp = atoi(c + 1);
+        while (nd > 1 && digits[nd - 1] == '0') nd--;
+        char *o = buf;
+        if (neg) *o++ = '-';
+        if (exp >= -5 && exp < 17) {
+            if (exp < 0) {
+                *o++ = '0'; *o++ = '.';
+                for (int i = 0; i < -exp - 1; i++) *o++ = '0';
+                for (int i = 0; i < nd; i++) *o++ = digits[i];
+            } else {
+                for (int i = 0; i <= exp; i++) *o++ = i < nd ? digits[i] : '0';
+                *o++ = '.';
+                if (nd > exp + 1) { for (int i = exp + 1; i < nd; i++) *o++ = digits[i]; }
+                else *o++ = '0';
+            }
+        } else {
+            *o++ = digits[0];
+            if (nd > 1) { *o++ = '.'; for (int i = 1; i < nd; i++) *o++ = digits[i]; }
+            o += sprintf(o, "e%d", exp);
         }
+        *o = 0;
     }
     size_t n = strlen(buf);
     if (n > cap) n = cap;
@@ -214,26 +242,9 @@ size_t vt_format_f64(double v, uint8_t *out, size_t cap) {
     return n;
 }
 
-size_t vt_format_f32(float v, uint8_t *out, size_t cap) {
-    char buf[40];
-    if (v != v) { memcpy(buf, "nan", 4); }
-    else if (v == 1.0f / 0.0f) { memcpy(buf, "inf", 4); }
-    else if (v == -1.0f / 0.0f) { memcpy(buf, "-inf", 5); }
-    else {
-        for (int prec = 1; prec <= 9; prec++) {
-            snprintf(buf, sizeof buf, "%.*g", prec, (double)v);
-            if (strtof(buf, NULL) == v) break;
-        }
-        if (!strpbrk(buf, ".eEn")) {
-            size_t l = strlen(buf);
-            if (l + 2 < sizeof buf) { buf[l] = '.'; buf[l + 1] = '0'; buf[l + 2] = 0; }
-        }
-    }
-    size_t n = strlen(buf);
-    if (n > cap) n = cap;
-    memcpy(out, buf, n);
-    return n;
-}
+size_t vt_format_f64(double v, uint8_t *out, size_t cap) { return vt_format_float(v, 0, out, cap); }
+
+size_t vt_format_f32(float v, uint8_t *out, size_t cap) { return vt_format_float((double)v, 1, out, cap); }
 
 /* Parses a decimal float; returns false if the whole text is not a number. */
 bool vt_parse_f64(const uint8_t *p, size_t n, double *out) {

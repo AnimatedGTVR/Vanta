@@ -1,0 +1,11 @@
+enum E [ Bad ]
+
+func risky() -> i32 ! E [
+    fail E.Bad
+]
+
+func main() -> i32 [
+    v = risky() + 1
+    return v
+]
+//! V0221
