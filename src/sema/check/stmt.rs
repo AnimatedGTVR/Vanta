@@ -542,10 +542,7 @@ impl<'p> Checker<'p> {
         let ret = self.p.funcs[next.0 as usize].ret;
         let ret = self.p.types.subst(ret, &subst);
         let TyKind::Optional(el) = self.p.types.kind(ret).clone() else { return None };
-        let gargs = match self.p.types.kind(it.ty) {
-            TyKind::Adt(_, a) => a.clone(),
-            _ => Vec::new(),
-        };
+        let gargs = self.p.method_gargs(next, it.ty);
         Some((next, gargs, el))
     }
 

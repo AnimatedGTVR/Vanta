@@ -395,6 +395,8 @@ pub struct FuncDef {
     pub test_name: Option<String>,
     /// Locals moved on some path (set by the move checker; need drop flags).
     pub moved_locals: Vec<LocalId>,
+    /// The interface implementation this method belongs to.
+    pub impl_of: Option<ImplId>,
 }
 
 #[derive(Clone, Copy, Debug)]

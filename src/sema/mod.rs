@@ -277,6 +277,51 @@ fn file_of(files: &[(FileId, ast::File)], u: &ast::Use) -> Option<FileId> {
 }
 
 impl Program {
+    /// Generic parameters a function instance is keyed by, in order: those of
+    /// its impl (or owning type), then its own.
+    pub fn func_generics(&self, f: FuncId) -> Vec<ParamId> {
+        let def = &self.funcs[f.0 as usize];
+        let mut out = match (def.impl_of, def.owner) {
+            (Some(i), _) => self.impls[i.0 as usize].generics.clone(),
+            (None, Some(a)) => self.adts[a.0 as usize].generics.clone(),
+            _ => Vec::new(),
+        };
+        out.extend(def.generics.iter().copied());
+        out
+    }
+
+    /// The leading generic parameters bound by the receiver (impl or owner generics).
+    pub fn func_prefix_generics(&self, f: FuncId) -> Vec<ParamId> {
+        let def = &self.funcs[f.0 as usize];
+        match (def.impl_of, def.owner) {
+            (Some(i), _) => self.impls[i.0 as usize].generics.clone(),
+            (None, Some(a)) => self.adts[a.0 as usize].generics.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Generic arguments for the receiver-bound parameters of `f` when called on `recv_ty`.
+    pub fn method_gargs(&self, f: FuncId, recv_ty: TyId) -> Vec<GArg> {
+        let def = &self.funcs[f.0 as usize];
+        let ty = self.strip_ref(recv_ty);
+        match (def.impl_of, def.owner) {
+            (Some(i), _) => {
+                let imp = &self.impls[i.0 as usize];
+                if imp.generics.is_empty() {
+                    return Vec::new();
+                }
+                let mut s = HashMap::new();
+                collect::match_type(&self.types, imp.target, ty, &imp.generics, &mut s);
+                imp.generics.iter().map(|g| s.get(g).copied().unwrap_or(GArg::Ty(types::ERROR))).collect()
+            }
+            (None, Some(_)) => match self.types.kind(ty) {
+                TyKind::Adt(_, args) => args.clone(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
     pub fn func(&self, id: FuncId) -> &FuncDef {
         &self.funcs[id.0 as usize]
     }

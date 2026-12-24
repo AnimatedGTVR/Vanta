@@ -565,10 +565,7 @@ impl<'p> Checker<'p> {
                     if let Some((imp, _)) = super::super::collect::find_impl(self.p, iface, b.ty) {
                         let func = self.p.impls[imp.0 as usize].methods.get("index").copied();
                         if let Some(func) = func {
-                            let gargs = match self.p.types.kind(b.ty) {
-                                TyKind::Adt(_, a) => a.clone(),
-                                _ => Vec::new(),
-                            };
+                            let gargs = self.p.method_gargs(func, b.ty);
                             let ret = self.call_ret_type(func, &gargs, &[]);
                             let call = self.mk(ExprKind::Call { func, gargs, args: vec![b, idx] }, ret, span);
                             return self.auto_deref(call);
@@ -820,7 +817,8 @@ impl<'p> Checker<'p> {
         if let Some(iface) = self.p.lang.as_str {
             if let Some((imp, _)) = super::super::collect::find_impl(self.p, iface, e.ty) {
                 if let Some(f) = self.p.impls[imp.0 as usize].methods.get("as_str").copied() {
-                    return self.mk(ExprKind::Call { func: f, gargs: Vec::new(), args: vec![e] }, STR, span);
+                    let gargs = self.p.method_gargs(f, e.ty);
+                    return self.mk(ExprKind::Call { func: f, gargs, args: vec![e] }, STR, span);
                 }
             }
         }
@@ -1335,10 +1333,7 @@ impl<'p> Checker<'p> {
         let iface = self.p.lang.as_span?;
         let (imp, subst) = super::super::collect::find_impl(self.p, iface, e.ty)?;
         let func = self.p.impls[imp.0 as usize].methods.get("as_span").copied()?;
-        let gargs = match self.p.types.kind(e.ty) {
-            TyKind::Adt(_, a) => a.clone(),
-            _ => Vec::new(),
-        };
+        let gargs = self.p.method_gargs(func, e.ty);
         let ret = self.p.funcs[func.0 as usize].ret;
         let ret = self.p.types.subst(ret, &subst);
         Some(self.mk(ExprKind::Call { func, gargs, args: vec![e] }, ret, span))

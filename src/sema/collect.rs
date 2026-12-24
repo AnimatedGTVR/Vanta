@@ -230,6 +230,7 @@ impl<'p> Collector<'p> {
             ast: None,
             test_name: None,
             moved_locals: Vec::new(),
+            impl_of: None,
         }
     }
 
@@ -351,6 +352,7 @@ impl<'p> Collector<'p> {
                     let mut def = self.blank_func(&f.name.name, format!("impl.{}", f.name.name), m, file, f.span, if f.flags.is_static { FuncKind::Static } else { FuncKind::Method });
                     def.public = true;
                     def.generics = self.declare_generics(&f.generics);
+                    def.impl_of = Some(id);
                     def.ast = Some(AstRef { member: Some(mi as u32), ..aref });
                     let fid = self.push_func(def);
                     if methods.insert(f.name.name.clone(), fid).is_some() {

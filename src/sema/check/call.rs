@@ -126,7 +126,14 @@ impl<'p> Checker<'p> {
     /// returned, stored through a `mut` parameter, or consumed.
     fn view_arg_allowed(&self, def: &FuncDef, g: ParamId) -> bool {
         let mentions = |t: TyId| self.p.types.mentions_param(t, g);
-        if mentions(def.ret) || def.error.is_some_and(mentions) {
+        // A bare `T` result can only come from the arguments, so the caller
+        // tracks it like any other view derived from them.
+        let bare = |t: TyId| match self.p.types.kind(t) {
+            TyKind::Param(p) => *p == g,
+            TyKind::Optional(inner) => matches!(self.p.types.kind(*inner), TyKind::Param(p) if *p == g),
+            _ => false,
+        };
+        if (mentions(def.ret) && !bare(def.ret)) || def.error.is_some_and(mentions) {
             return false;
         }
         def.params.iter().all(|p| p.mode == ParamMode::Borrow || !mentions(p.ty))
@@ -526,10 +533,7 @@ impl<'p> Checker<'p> {
             let mut subst = HashMap::new();
             if match_type(&self.p.types, imp.target, ty, &imp.generics, &mut subst) {
                 if let Some(f) = imp.methods.get(name) {
-                    let gargs = match self.p.types.kind(ty) {
-                        TyKind::Adt(_, a) => a.clone(),
-                        _ => imp.generics.iter().filter_map(|g| subst.get(g).copied()).collect(),
-                    };
+                    let gargs = self.p.method_gargs(*f, ty);
                     return Some(MethodRes::Func { func: *f, gargs, components: Vec::new() });
                 }
             }
@@ -758,35 +762,14 @@ impl<'p> Checker<'p> {
         self.ret_type(&def, &subst)
     }
 
+    /// Binds the receiver-level generic parameters (impl or owner generics) of `def`.
     fn owner_subst(&self, def: &FuncDef, owner_args: &[GArg]) -> HashMap<ParamId, GArg> {
-        let mut subst = HashMap::new();
-        if let Some(owner) = def.owner {
-            for (g, a) in self.p.adts[owner.0 as usize].generics.iter().zip(owner_args) {
-                subst.insert(*g, *a);
-            }
-        }
-        // Impl generics bind through the receiver type.
-        if let Some(self_ty) = def.self_ty {
-            if let Some(imp) = self.p.impls.iter().find(|i| i.methods.values().any(|f| self.p.funcs[f.0 as usize].path == def.path && self.p.funcs[f.0 as usize].span == def.span)) {
-                if !imp.generics.is_empty() {
-                    if let Some(owner) = def.owner {
-                        let concrete = TyKind::Adt(owner, owner_args.to_vec());
-                        if let Some(c) = self.lookup_type(&concrete) {
-                            let mut s = HashMap::new();
-                            if match_type(&self.p.types, imp.target, c, &imp.generics, &mut s) {
-                                subst.extend(s);
-                            }
-                        }
-                    }
-                }
-            }
-            let _ = self_ty;
-        }
-        subst
-    }
-
-    fn lookup_type(&self, _kind: &TyKind) -> Option<TyId> {
-        None
+        let prefix = match (def.impl_of, def.owner) {
+            (Some(i), _) => self.p.impls[i.0 as usize].generics.clone(),
+            (None, Some(a)) => self.p.adts[a.0 as usize].generics.clone(),
+            _ => Vec::new(),
+        };
+        prefix.into_iter().zip(owner_args.iter().copied()).collect()
     }
 
     pub fn ret_type(&mut self, def: &FuncDef, subst: &HashMap<ParamId, GArg>) -> TyId {
@@ -821,7 +804,7 @@ impl<'p> Checker<'p> {
             self.fs().effects.impure = true;
         }
         let mut subst = self.owner_subst(&def, &owner_args);
-        if let Some(owner) = def.owner {
+        if let (Some(owner), None) = (def.owner, def.impl_of) {
             let og = self.p.adts[owner.0 as usize].generics.clone();
             if owner_args.is_empty() && !og.is_empty() {
                 // Static call on a generic type without arguments: infer from the expected type.
@@ -853,9 +836,7 @@ impl<'p> Checker<'p> {
             None => None,
         };
         let mut all_vars: Vec<ParamId> = def.generics.clone();
-        if let Some(owner) = def.owner {
-            all_vars.extend(self.p.adts[owner.0 as usize].generics.iter().copied());
-        }
+        all_vars.extend(self.p.func_prefix_generics(func));
         let Some(out) = self.check_args(&def, args, &mut subst, span, &all_vars) else { return self.error_expr(span) };
         // Bounds.
         for g in &def.generics {
@@ -883,10 +864,7 @@ impl<'p> Checker<'p> {
         }
         let ret = self.ret_type(&def, &subst);
         let fn_gargs: Vec<GArg> = def.generics.iter().map(|g| subst.get(g).copied().unwrap_or(GArg::Ty(ERROR))).collect();
-        let owner_gargs: Vec<GArg> = match def.owner {
-            Some(owner) => self.p.adts[owner.0 as usize].generics.iter().map(|g| subst.get(g).copied().unwrap_or(GArg::Ty(ERROR))).collect(),
-            None => Vec::new(),
-        };
+        let owner_gargs: Vec<GArg> = self.p.func_prefix_generics(func).iter().map(|g| subst.get(g).copied().unwrap_or(GArg::Ty(ERROR))).collect();
         let mut gargs = owner_gargs;
         gargs.extend(fn_gargs);
         let mut all = Vec::new();

@@ -28,9 +28,14 @@ fn main() -> ExitCode {
             let entry = std::path::PathBuf::from(&args[1]);
             let roots = vec![vanta::sema::load::Root { prefix: "std".into(), dir: vanta::paths::stdlib_dir(), package: "std".into(), entry: None }, vanta::sema::load::Root { prefix: String::new(), dir: entry.parent().unwrap_or(std::path::Path::new(".")).to_path_buf(), package: "main".into(), entry: None }];
             let options = vanta::sema::Options { roots, entry, package: "main".into(), target: Default::default(), display_base: None, extra_entries: Vec::new(), require_main: true };
-            let (_program, diags, sources) = vanta::sema::analyze(&options);
+            let (program, diags, sources) = vanta::sema::analyze(&options);
             for d in &diags.list {
                 eprint!("{}", d.render(&sources, &term));
+            }
+            if let (Some(mut program), Some(out)) = (program, args.get(2)) {
+                let opts = vanta::codegen::CgOptions { debug: true, contracts: true, line_directives: true, test: false, freestanding: false, library: false };
+                let o = vanta::codegen::generate(&mut program, &opts);
+                std::fs::write(out, o.c_source).unwrap();
             }
             ExitCode::from(if diags.has_errors() { 1 } else { 0 })
         }
