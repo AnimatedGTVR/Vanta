@@ -311,7 +311,7 @@ mod tests {
         assert_eq!(c.offline, Some(true));
         assert_eq!(c.cache_dir, Some(PathBuf::from("/home/u/.vanta/c")));
         assert_eq!(c.registries["corp"].index, "https://git.example.com/index.git");
-        assert_eq!(c.registries["local"].index, "/home/u/.vanta/reg");
+        assert_eq!(PathBuf::from(&c.registries["local"].index), Path::new("/home/u/.vanta").join("reg"));
     }
 
     #[test]

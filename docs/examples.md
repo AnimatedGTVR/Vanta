@@ -58,8 +58,9 @@ messages with `match`.
 
 Reads the file named by the first argument (default `assets/sample.txt`) with
 `fs.read_file`, which returns `String ! fs.IOError`, and counts lines, words
-and bytes with `std.strings`. The second run, for a missing file, shows
-matching on the error.
+and bytes with `std.strings`. It then tries to read `assets/missing.txt` and
+matches on the `fs.IOError` value (`NotFound`) to show that a missing file is
+an ordinary error, not a crash.
 
 ```text
 file:  assets/sample.txt
@@ -148,7 +149,8 @@ true
 
 Splits the range below 1,000,000 into four parts, starts one task per part
 with `task t = spawn count_primes(lo, hi)`, and adds the results with
-`await`. Each task gets its arguments by value, so no data is shared.
+`await`, then checks the total against a single-threaded count. Each task
+gets its arguments by value, so no data is shared.
 
 ```text
 78498
@@ -171,8 +173,7 @@ function pointer.
 ## freestanding
 
 A Fletcher-16 checksum and a population count compiled with
-`target = "freestanding"` in `vanta.toml`: no C library, no runtime, no
-allocator. The build produces an object file. The functions are exported
+`target = "freestanding"` in `vanta.toml`: no C library and no runtime. The build produces an object file. The functions are exported
 under C names and take a pointer and a length, which the Vanta code turns
 into a span with `raw_span` inside `unsafe`. `host/host.c` is a C program
 that links the object and calls the functions:
