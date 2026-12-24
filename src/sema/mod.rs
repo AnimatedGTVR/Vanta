@@ -219,22 +219,22 @@ pub fn analyze(options: &Options) -> (Option<Program>, Diagnostics, SourceMap) {
         own::check_program(&mut program, &mut diags);
     }
     let entry_module = ModuleId(entry_index as u32);
-    if !diags.has_errors() && options.require_main {
+    if !diags.has_errors() {
         match program.modules[entry_module.0 as usize].items.get("main") {
             Some((Symbol::Func(f), _)) => {
                 let def = &program.funcs[f.0 as usize];
                 let ok_ret = matches!(program.types.kind(def.ret), TyKind::Void | TyKind::Int(IntTy::I32));
                 if !def.params.is_empty() || !ok_ret || !def.generics.is_empty() {
                     diags.push(
-                        Diagnostic::error("V0502", "`main` must take no parameters and return `i32` or nothing")
+                        Diagnostic::error("V0502", "`main` must take no parameters and return `i32`, nothing, or a result of those")
                             .at(def.file, def.span, "invalid entry point")
-                            .help("use `func main() -> i32 [ ... ]`; read arguments with `env.args()`"),
+                            .help("use `func main() -> i32 [ ... ]` or `func main() -> i32 ! E [ ... ]`; read arguments with `env.args()`"),
                     );
                 } else {
                     program.entry = Some(*f);
                 }
             }
-            _ => {
+            _ if options.require_main => {
                 let file = program.modules[entry_module.0 as usize].files[0];
                 diags.push(
                     Diagnostic::error("V0502", "no `main` function in the entry module")
@@ -242,15 +242,7 @@ pub fn analyze(options: &Options) -> (Option<Program>, Diagnostics, SourceMap) {
                         .help("add `func main() -> i32 [ return 0 ]`, or build a library with `--lib`"),
                 );
             }
-        }
-    }
-    // Freestanding programs may have a `main` (called from `vt_start`) without requiring one.
-    if !diags.has_errors() && !options.require_main && program.entry.is_none() {
-        if let Some((Symbol::Func(f), _)) = program.modules[entry_module.0 as usize].items.get("main") {
-            let def = &program.funcs[f.0 as usize];
-            if def.params.is_empty() && def.generics.is_empty() && matches!(program.types.kind(def.ret), TyKind::Void | TyKind::Int(IntTy::I32)) {
-                program.entry = Some(*f);
-            }
+            _ => {}
         }
     }
     let _ = extra_indices;

@@ -27,7 +27,9 @@ In code outside `unsafe` blocks:
 
 Overflow, bounds and cast checks stay on in `--release` builds. They cost
 time in tight loops (see the collatz benchmark in
-[benchmarks.md](benchmarks.md)). Version 0.1 has no way to turn them off.
+[benchmarks.md](benchmarks.md)). Where wrapping is intended, the operators
+`+%`, `-%` and `*%` wrap instead of checking. There is no switch to turn the
+checks off for a whole program.
 
 ## What Vanta does not check
 

@@ -483,18 +483,9 @@ Design limits:
 * **Leaks are possible.** Nothing prevents building a structure that is never
   dropped (for example through raw pointers).
 
-Known compiler bugs in 0.1 that break the guarantees in safe code:
-
-* A value moved before `continue` is not marked as moved, so later loop
-  iterations or code after the loop can use freed memory.
-* A view type can be used as the element type of a standard collection (for
-  example `List[str]`), and a view of a local stored in it is not tied to that
-  local. Reading it after the local is dropped reads freed memory.
-* A `region ... by parallel` whose loop updates a local declared in the
-  region, without `reduce`, is accepted and races.
-* A function-typed variable can be set to `null` and called from safe code;
-  the call crashes.
-* `ensure` is not checked for a `return` inside a `match` arm block.
-
-Until these are fixed, review loops with `continue`, collections of views and
-parallel regions by hand.
+No known compiler bug breaks these guarantees in safe code. Five such bugs
+were found while writing this documentation and fixed before the release;
+each has a regression test in `tests/compiler/`. The checker has no formal
+proof, so treat it as tested, not verified. See [safety.md](safety.md) for a
+comparison with other languages and [limitations.md](limitations.md) for the
+remaining gaps.

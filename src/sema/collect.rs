@@ -517,7 +517,11 @@ impl<'p> Collector<'p> {
                                         "V0506",
                                         files[fi],
                                         name.span,
-                                        format!("`{}` is private to module `{}`", name.name, self.p.modules[target.0 as usize].name),
+                                        format!(
+                                            "`{}` is not visible outside module `{}`",
+                                            name.name,
+                                            self.p.modules[target.0 as usize].name.rsplit("::").next().unwrap_or_default()
+                                        ),
                                         "not visible here",
                                     );
                                 }

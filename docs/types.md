@@ -4,8 +4,8 @@ This page describes every built-in type in Vanta 0.1: its size, its C
 equivalent, how literals get their type, which conversions are implicit, what
 `as` does, and which operations are checked at run time.
 
-Sizes are for the supported targets (x86_64 and aarch64 Linux, x86_64
-Windows). All of them are 64-bit; `isize`, `usize` and pointers are 8 bytes.
+Sizes are for the targets (x86_64 Linux and Windows; aarch64 Linux is
+untested). All of them are 64-bit; `isize`, `usize` and pointers are 8 bytes.
 
 ## Primitive types
 
@@ -156,9 +156,9 @@ Arithmetic operands must have the same type after these rules: `a + b` with
 | `ptr[T]` to `usize` | the address (safe) |
 | `usize` to `ptr[T]`, `ptr[A]` to `ptr[B]` | needs `unsafe` |
 
-Other conversions are rejected with V0222. In 0.1 an integer literal cannot
-be cast to `char` directly (`65 as char` is rejected); store it in a `u32`
-variable first.
+Other conversions are rejected with V0222. An integer literal cast to `char`
+(`65 as char`) is checked at compile time (V0227 if it is not a Unicode
+scalar value); a variable is checked at run time.
 
 <!-- run -->
 ```vanta
@@ -285,9 +285,6 @@ func main() -> i32 [
 1.5
 ```
 
-Known 0.1 bug: `%` with two float literals and no type context, such as
-`io.print(7.5 % 2.0)`, makes the C compiler fail (V0901). Give one operand a
-type.
 
 ## Booleans and comparisons
 
@@ -420,8 +417,8 @@ optionals (`T??`) are not allowed (V0201).
 | `x.unwrap()` | the value; panics if `none` |
 | `try x` | in a function returning an optional, return `none` early |
 
-In 0.1, comparing an optional with `none` using `==` is rejected (V0221);
-use `x.is_none()`.
+`x == none` and `x != none` are the same as `x is none` and its negation;
+comparing a non-optional value with `none` is an error (V0221).
 
 Optionals are not compressed: `i32?` is 8 bytes and `ptr[u8]?` is 16 bytes
 (the value plus a flag, padded).
@@ -493,8 +490,8 @@ func main() -> i32 [
 7
 ```
 
-Known 0.1 bug: a function-typed local can be set to `null` in safe code, and
-calling it crashes the program instead of being rejected.
+A function value cannot be `null` outside `unsafe` code (V0803); null
+function values exist for C callbacks.
 
 ## Generic types
 

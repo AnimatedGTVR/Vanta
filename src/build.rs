@@ -231,7 +231,7 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     fs::create_dir_all(dir.join("obj")).map_err(|e| fail(format!("cannot create `{}`: {e}", dir.display()), None))?;
     let stem = if is_test { format!("{}-test", project.name) } else { project.name.clone() };
     let c_path = dir.join("obj").join(format!("{stem}.c"));
-    let cc = find_cc(req, manifest.as_ref(), &os)?;
+    let cc = find_cc(req, manifest.as_ref(), &os, &arch)?;
     let flags =
         compile_flags(&req.profile, &os, freestanding, is_lib && req.kind == Kind::SharedLib, !freestanding && req.kind != Kind::StaticLib && !cc.msvc_style);
     let rt_dir = paths::runtime_dir();
@@ -390,14 +390,24 @@ pub struct Cc {
     pub msvc_style: bool,
 }
 
-fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str) -> Result<Cc, BuildError> {
-    let settings = pkg::config::Settings::resolve(&pkg::config::Overrides { offline: None, jobs: None, cc: req.cc.clone() }, manifest).ok();
-    let configured = settings.as_ref().and_then(|s| if matches!(s.cc.origin, pkg::config::Origin::Default) { None } else { Some(s.cc.value.clone()) });
+fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str, arch: &str) -> Result<Cc, BuildError> {
+    // An invalid setting (for example VANTA_JOBS=abc) is an error, not a reason
+    // to ignore the other settings such as VANTA_CC.
+    let settings = pkg::config::Settings::resolve(&pkg::config::Overrides { offline: None, jobs: None, cc: req.cc.clone() }, manifest)?;
+    let configured = if matches!(settings.cc.origin, pkg::config::Origin::Default) { None } else { Some(settings.cc.value.clone()) };
     let host = paths::host_os();
     let cross_windows = os == "windows" && host != "windows";
+    let cross_arch = arch != paths::host_arch() && os != "none";
     let mut candidates: Vec<String> = Vec::new();
     if let Some(c) = configured {
         candidates.push(c);
+    } else if cross_arch && os == "linux" {
+        candidates.extend([format!("{arch}-linux-gnu-gcc")]);
+    } else if cross_arch {
+        return Err(fail(
+            format!("no cross compiler is known for `{arch}-{os}`"),
+            Some("set VANTA_CC (or `cc` in vanta.toml) to a C compiler for that target"),
+        ));
     } else if cross_windows {
         candidates.extend(["x86_64-w64-mingw32-gcc".to_string(), "x86_64-w64-mingw32-clang".to_string()]);
     } else if os == "linux" && host != "linux" {
@@ -427,7 +437,9 @@ fn find_cc(req: &Request, manifest: Option<&Manifest>, os: &str) -> Result<Cc, B
             }
         }
     }
-    let help = if cross_windows {
+    let help = if cross_arch {
+        "install a cross compiler for the target (for example `gcc-aarch64-linux-gnu`), or set VANTA_CC"
+    } else if cross_windows {
         "install the MinGW-w64 cross compiler (`x86_64-w64-mingw32-gcc`), or set VANTA_CC"
     } else if host == "windows" {
         "install LLVM (clang) or MinGW-w64 GCC and add it to PATH, or set VANTA_CC"
@@ -447,7 +459,7 @@ fn compile_flags(profile: &Profile, os: &str, freestanding: bool, shared: bool, 
             OptLevel::O2 => "2",
             OptLevel::O3 => "3",
             OptLevel::Size => "s",
-            OptLevel::MinSize => "s",
+            OptLevel::MinSize => "z",
         }
     ));
     if profile.debug {

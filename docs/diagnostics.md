@@ -2425,25 +2425,23 @@ error[V0501]: module `geometry.shapes` not found
 
 **invalid or missing `main`** (error). The entry module has no `main`, or `main` has parameters or a return type other than `i32`, nothing, `i32 ! E` or `void ! E`.
 
-Fix: Write `func main() -> i32 [ ... ]`; read arguments with `std.env`. In 0.1 this is checked by `vanta build` and `vanta run`, not by `vanta check`, and the message does not yet mention the `! E` forms.
-
-Reported by `vanta build example.va` (`vanta check` accepts this file in 0.1):
+Fix: Write `func main() -> i32 [ ... ]`; read arguments with `std.env`. `vanta check` reports a wrong signature; a missing `main` is reported by `vanta build` and `vanta run`.
 
 <!-- skip -->
 ```vanta
-func main(argc: i32) -> i32 [  // error[V0502] when built
+func main(argc: i32) -> i32 [  // error[V0502] (intentional)
     return 0
 ]
 ```
 
 ```text
-error[V0502]: `main` must take no parameters and return `i32` or nothing
+error[V0502]: `main` must take no parameters and return `i32`, nothing, or a result of those
  --> example.va:1:1
   |
 1 | func main(argc: i32) -> i32 [
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ invalid entry point
   |
-  = help: use `func main() -> i32 [ ... ]`; read arguments with `env.args()`
+  = help: use `func main() -> i32 [ ... ]` or `func main() -> i32 ! E [ ... ]`; read arguments with `env.args()`
 ```
 
 ### V0503
@@ -2503,17 +2501,14 @@ Fix: Mark it `public`, or use a public API.
 In a project `p` whose `src/shapes.va` declares `private func helper() -> i32 = 1`, and `src/main.va` calls `shapes.helper()`:
 
 ```text
-error[V0506]: `helper` is not public in module `p::shapes`
+error[V0506]: `helper` is not visible outside module `shapes`
  --> src/main.va:6:19
   |
 6 |     return shapes.helper()
   |                   ^^^^^^ not visible here
   |
-  = help: mark it `public` to use it from another package
+  = help: mark it `public`, or `internal` to share it only within its package
 ```
-
-The help text says "another package" even though `helper` is `private` and
-the caller is in the same package; the fix is the same.
 
 ### V0507
 

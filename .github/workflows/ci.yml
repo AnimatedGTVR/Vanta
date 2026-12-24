@@ -26,6 +26,10 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
+      - name: Check the documentation examples
+        run: |
+          cargo build
+          python3 scripts/check_docs.py docs/*.md README.md
       - name: Vanta sources are formatted
         run: |
           cargo build --quiet

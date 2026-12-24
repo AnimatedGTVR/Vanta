@@ -13,8 +13,8 @@ in the [specification](spec.md) and its gaps in [limitations.md](limitations.md)
 - **Moving out of patterns**: `match r [ ok(v): ... ]` that moves an owned
   payload, so `unwrap` is not needed for that.
 - **Result values as parameters and fields.**
-- **Opt-out of overflow checks** in marked code (wrapping and saturating
-  arithmetic operators).
+- **Saturating arithmetic** and unchecked indexing in `unsafe` code
+  (wrapping `+%`, `-%`, `*%` exist in 0.1).
 - **Language server**: completion, hover, cross-file go-to-definition,
   rename.
 - **Standard library**: directory listing and file metadata, process output

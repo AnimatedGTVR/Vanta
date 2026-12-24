@@ -1,0 +1,15 @@
+use std.io
+
+func main() -> i32 [
+    io.print(7.5 % 2.0)
+    io.print(65 as char)
+    m: i32? = none
+    io.print(m == none)
+    m = 3
+    io.print(m != none)
+    return 0
+]
+//> 1.5
+//> A
+//> true
+//> true

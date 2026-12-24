@@ -327,8 +327,7 @@ supports:
 | formatting | the same formatter as `vanta fmt` |
 | go to definition | for top-level items in the same file |
 
-Hover and completion are not implemented in 0.1 (`vanta help lsp` mentions
-hover types, which is incorrect).
+Hover and completion are not implemented in 0.1.
 
 ### `vanta tui`
 
@@ -447,8 +446,10 @@ are errors, with a suggestion when a known key is close.
 | `lto` | false | true (`-flto`) |
 | `strip` | false | true (`-s`) |
 
-`optimization = "z"` is passed as `-Os` in 0.1. Integer overflow and bounds
-checks are on in every profile; there is no option to turn them off.
+`optimization = "z"` is passed as `-Oz`, which needs GCC 12 or newer, or
+Clang. Integer overflow and bounds checks are on in every profile; the
+wrapping operators `+%`, `-%` and `*%` skip the overflow check where they are
+written.
 
 ## User configuration: `config.toml`
 
@@ -487,8 +488,8 @@ project `vanta.toml` (only `cc`), `config.toml`, built-in default.
 | `TERM=dumb` | disables color |
 | `COLUMNS` | terminal width for wrapping |
 
-Known 0.1 bug: an invalid `VANTA_JOBS` value (for example `abc`) silently
-makes `vanta build` ignore `VANTA_CC` and the configured C compiler.
+An invalid value in any of these settings (for example `VANTA_JOBS=abc`)
+stops the build with an error that names the setting.
 
 ## Exit status
 
@@ -530,7 +531,7 @@ runtime is compiled once per configuration and cached as
 | `native` | for the host | default |
 | `x86_64-linux` | ELF executable | |
 | `x86_64-windows` | PE executable (`.exe`) | on Linux needs `x86_64-w64-mingw32-gcc` |
-| `aarch64-linux` | ELF executable | **Not working in 0.1 on x86_64 hosts:** no cross compiler is selected, so the host `cc` produces an x86_64 binary in `build/aarch64-linux/`. Use `--cc aarch64-linux-gnu-gcc`. |
+| `aarch64-linux` | ELF executable | **Untested in 0.1.** On other hosts, uses `aarch64-linux-gnu-gcc` (or `VANTA_CC`/`--cc`), and fails with an error if no cross compiler is found. |
 | `freestanding` | object file (`.o`) | no runtime, no allocator, no threads; compiled with `-ffreestanding -fno-builtin -fno-stack-protector`; panics trap. Link it into your own program (see the `freestanding` example). |
 
 ## C compiler flags

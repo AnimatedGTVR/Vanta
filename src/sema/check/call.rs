@@ -174,9 +174,10 @@ impl<'p> Checker<'p> {
                 self.error_expr(span)
             }
             Some(Err(_)) => {
-                let mname = self.p.modules[m.0 as usize].name.clone();
-                self.err("V0506", name.span, format!("`{}` is not public in module `{mname}`", name.name), "not visible here")
-                    .help("mark it `public` to use it from another package");
+                let full = self.p.modules[m.0 as usize].name.clone();
+                let mname = full.rsplit("::").next().unwrap_or(&full).to_string();
+                self.err("V0506", name.span, format!("`{}` is not visible outside module `{mname}`", name.name), "not visible here")
+                    .help("mark it `public`, or `internal` to share it only within its package");
                 self.error_expr(span)
             }
             None => {

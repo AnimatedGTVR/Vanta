@@ -1,6 +1,6 @@
 //! Memory layout: size and alignment of every concrete type, computed with the
-//! same rules the C backend uses to emit structures (verified with static
-//! assertions in the generated code).
+//! same rules the C backend uses to emit structures. The two must agree;
+//! `extern type` structures follow C's declared-order layout.
 //!
 //! Default structures keep components first, then order fields by decreasing
 //! alignment to avoid padding. `extern type` keeps declared order (C layout).

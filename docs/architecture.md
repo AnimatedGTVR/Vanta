@@ -154,9 +154,8 @@ move), V0316 (moving inside `defer`) and V0317 (use before assignment), and
 records which locals need a runtime drop flag because they are moved on only
 some paths.
 
-Known gap: the `continue` statement discards the dataflow state instead of
-merging it into the loop head, so moves before `continue` are lost (see
-[memory.md](memory.md#what-vanta-does-not-guarantee-in-01)).
+`break` states join the loop's exit state and `continue` states join the
+next iteration's entry state.
 
 ## Back end
 
@@ -309,7 +308,7 @@ Run them with `cargo test`. They need gcc or clang.
 | fix a bug in generated code | `src/codegen/func.rs`; reproduce with `vanta build --emit-c`; add a case to `tests/compiler/run/` |
 | add a built-in function or method | `src/sema/check/call.rs` (`Builtin`) and the matching case in `src/codegen/func.rs` |
 | add a tactic | `src/sema/collect.rs` (validation) and `src/codegen/func.rs` (lowering) |
-| improve move checking | `src/sema/own.rs` (the `continue` gap is a good first fix) |
+| improve move checking | `src/sema/own.rs` |
 | extend the standard library | `stdlib/*.va` and `stdlib/STATUS.md`; tests in `tests/stdlib/` |
 | add an LSP feature | `src/lsp.rs` |
 | add a diagnostic | pick the next free number in its group (see [diagnostics.md](diagnostics.md)) |

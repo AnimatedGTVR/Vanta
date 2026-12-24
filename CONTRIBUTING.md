@@ -86,7 +86,10 @@ changes a module's status, an update to `stdlib/STATUS.md`.
 Describe what the code does today. Features that are planned go in
 [docs/roadmap.md](docs/roadmap.md), and known gaps in
 [docs/limitations.md](docs/limitations.md). Examples in the documentation
-should compile; check them with `vanta check`.
+must compile: `python3 scripts/check_docs.py docs/*.md README.md` checks
+every `vanta` block (CI runs it). Mark a block `<!-- run -->` to compare its
+output with the `text` block after it, `<!-- fails -->` for an intentional
+error, and `<!-- skip -->` for grammar sketches.
 
 Benchmark and safety results must come from running `benchmarks/run.py` and
 `safety/run.py`. Do not edit result tables by hand.

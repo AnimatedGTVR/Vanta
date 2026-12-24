@@ -56,7 +56,8 @@ fn run(args: &[String], term: &Term) -> i32 {
         return 0;
     };
     let rest = &args[1..];
-    if rest.iter().any(|a| a == "--help" || a == "-h") && cmd != "run" {
+    // Arguments after `--` belong to the program (`vanta run -- --help`).
+    if rest.iter().take_while(|a| *a != "--").any(|a| a == "--help" || a == "-h") {
         return help(Some(cmd), term);
     }
     match cmd {
@@ -142,7 +143,7 @@ fn help(cmd: Option<&str>, term: &Term) -> i32 {
         }
         Some("doc") => "vanta doc [--out DIR]\n\nGenerates HTML documentation from `///` comments into build/doc.",
         Some("lsp") => {
-            "vanta lsp\n\nRuns the language server over stdin/stdout. It reports diagnostics, hover types,\ngo-to-definition for top-level items, document symbols and formatting."
+            "vanta lsp\n\nRuns the language server over stdin/stdout. It reports diagnostics and provides\ngo-to-definition for top-level items in the same file, document symbols and\nformatting."
         }
         Some("tui") => {
             "vanta tui\n\nAn interactive view of the project: build, test and inspect diagnostics.\nRequires an interactive terminal; it refuses to start in CI or when output is piped."
@@ -165,7 +166,7 @@ const BUILD_HELP: &str = "vanta build [options] [file.va | project dir]
 Options:
   --release            Optimized build (profile `release`)
   --profile NAME       Use a profile from vanta.toml
-  --target TARGET      native, x86_64-linux, x86_64-windows, freestanding
+  --target TARGET      native, x86_64-linux, x86_64-windows, aarch64-linux, freestanding
   --lib                Build a static library (.a / .lib)
   --shared             Build a shared library (.so / .dll)
   --emit-c             Keep the generated C file next to the output

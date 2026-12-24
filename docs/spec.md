@@ -311,8 +311,8 @@ return; in `ensure`, `result` is the returned value. Contracts are checked in
 the `debug` profile and removed in `release` (profile key `contracts`). A
 failed contract panics with `contract violated: require ...`.
 
-Known 0.1 bug: `ensure` is not checked for a `return` inside a block arm of a
-`match`.
+`ensure` is checked at every `return`, including returns inside `match` arms
+and value blocks.
 
 ### Structures
 
@@ -778,8 +778,8 @@ error[V0405]: `Ring[0]` violates its requirement `require N > 0`
 Generics are compiled by monomorphization: every distinct instance becomes
 separate C code. A generic function used as a value must have explicit
 arguments (V0214). A view type can be a generic argument only where the
-parameter is used for read-only data (V0301); see the known bug about
-`List[str]` in [memory.md](memory.md#what-vanta-does-not-guarantee-in-01).
+parameter is used for read-only data (V0301). A view is never a generic
+argument of a type, so `List[str]` is rejected; use `List[String]`.
 
 ## Interfaces
 
@@ -951,8 +951,10 @@ Checked requirements:
 * Unknown tactics (V0602), tactics that do not apply to the construct
   (V0603) and duplicate or contradicting tactics (V0604) are errors.
 
-Known 0.1 bug: a `parallel` region whose loop updates a local declared in the
-region, without `reduce`, is accepted and races.
+A `parallel` region's iterations may write only the iterated element (`each
+ref`) and variables declared inside the loop. Writing another variable, or
+passing it as `mut`, is rejected (V0611) unless it is the accumulator of a
+`by [parallel, reduce]` region.
 
 ## Concurrency
 

@@ -721,6 +721,29 @@ impl<'p> Checker<'p> {
             }
             _ => {}
         }
+        // `x == none` / `x != none` test an optional for absence (`x is none`).
+        if matches!(op, BinOp::Eq | BinOp::Ne) {
+            let (value, other) = if matches!(b.kind, E::None) {
+                (Some(a), b)
+            } else if matches!(a.kind, E::None) {
+                (Some(b), a)
+            } else {
+                (None, a)
+            };
+            if let Some(value) = value {
+                let v = self.check_expr(value, None);
+                if v.ty == ERROR {
+                    return self.error_expr(span);
+                }
+                if !matches!(self.p.types.kind(self.p.strip_ref(v.ty)), TyKind::Optional(_)) {
+                    let tn = self.ty_name(v.ty);
+                    self.err("V0221", other.span, format!("only optional values can be compared with `none`; `{tn}` is not optional"), "not optional");
+                    return self.error_expr(span);
+                }
+                let test = self.mk(ExprKind::Is(Box::new(v), Box::new(Pattern::None)), BOOL, span);
+                return if op == BinOp::Eq { test } else { self.mk(ExprKind::Unary(UnOp::Not, Box::new(test)), BOOL, span) };
+            }
+        }
         let arith_expected = if op.is_comparison() { None } else { expected };
         let mut l = self.check_expr(a, arith_expected);
         let mut r = self.check_expr(b, if self.p.types.is_literal(l.ty) { arith_expected } else { Some(l.ty) });
@@ -921,6 +944,17 @@ impl<'p> Checker<'p> {
         let e = self.check_expr(inner, Some(target));
         if e.ty == ERROR || target == ERROR {
             return self.error_expr(span);
+        }
+        // `65 as char`: a literal code point, checked now.
+        if matches!(self.p.types.kind(e.ty), TyKind::IntLit) && matches!(self.p.types.kind(target), TyKind::Char) {
+            if let ExprKind::Int(v) = e.kind {
+                if u32::try_from(v).ok().and_then(char::from_u32).is_some() {
+                    return self.mk(ExprKind::Char(v as u32), target, span);
+                }
+                self.err("V0227", inner.span, format!("{v} is not a Unicode scalar value"), "not a valid `char`")
+                    .help("a `char` is 0 to 0x10FFFF, excluding the surrogates 0xD800 to 0xDFFF");
+                return self.error_expr(span);
+            }
         }
         let float_to_int = matches!(self.p.types.kind(e.ty), TyKind::FloatLit) && matches!(self.p.types.kind(target), TyKind::Int(_));
         let e = if self.p.types.is_literal(e.ty) && !float_to_int {

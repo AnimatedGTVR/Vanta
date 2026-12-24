@@ -45,12 +45,20 @@ something that is not on this page, please open an issue.
   programs are rejected.
 - **No closures or function values that capture.** Function pointers to
   top-level functions exist; anonymous functions do not.
+- **Exhaustiveness checking does not look inside nested patterns.** Arms
+  such as `err(TooLarge(n))` and `err(Missing)` that together cover every
+  error still need an `err(_)` arm. This rejects correct code; it never
+  accepts a non-exhaustive `match`.
+- **Interfaces cannot declare `static func` members** in a usable way.
+- **A violated type requirement (`V0405`) points at the `require` clause**,
+  not at the use of the type that violates it.
 - **The `fuse` tactic is not implemented.** It is accepted and reported with
   warning `V0612`; the region runs as written. Other tactics are hints to
   the C compiler (`inline`, `cold`, `unroll`, `simd`) or implemented by
   Vanta (`parallel`, `reduce`); see [spec.md](spec.md).
-- **Overflow, bounds and cast checks cannot be turned off**, not even in
-  release builds.
+- **Overflow, bounds and cast checks stay on in release builds.** The
+  wrapping operators `+%`, `-%` and `*%` avoid the overflow check where it is
+  written; there is no switch to disable checks globally.
 
 ## Safety
 

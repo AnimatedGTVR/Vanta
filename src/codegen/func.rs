@@ -1499,6 +1499,10 @@ impl<'g, 'p> FnGen<'g, 'p> {
                     _ => format!("({l} {} {r})", op.symbol()),
                 }
             }
+            TyKind::FloatLit => match op {
+                BinOp::Rem => format!("fmod({l}, {r})"),
+                _ => format!("({l} {} {r})", op.symbol()),
+            },
             TyKind::Float(f) => match op {
                 BinOp::Rem => {
                     if f == FloatTy::F32 {
