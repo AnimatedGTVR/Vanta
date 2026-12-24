@@ -327,9 +327,7 @@ pub fn format_size(bytes: u64) -> String {
 /// `0.84s`, `12ms`.
 pub fn format_duration(duration: std::time::Duration) -> String {
     let secs = duration.as_secs_f64();
-    if secs >= 1.0 {
-        format!("{secs:.2}s")
-    } else if secs >= 0.01 {
+    if secs >= 0.01 {
         format!("{secs:.2}s")
     } else {
         format!("{:.1}ms", secs * 1000.0)

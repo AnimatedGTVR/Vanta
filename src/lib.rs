@@ -2,5 +2,7 @@
 
 pub mod diag;
 pub mod paths;
+pub mod pkg;
+pub mod sema;
 pub mod syntax;
 pub mod term;
