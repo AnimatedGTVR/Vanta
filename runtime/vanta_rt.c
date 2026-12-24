@@ -425,6 +425,12 @@ void vt_rt_init(int argc, char **argv) {
 #endif
 }
 
+int vt_main_failed(void) {
+    fflush(stdout);
+    fputs("error: `main` returned an error\n", stderr);
+    return 1;
+}
+
 size_t vt_arg_count(void) { return (size_t)vt_argc; }
 
 vt_str vt_arg(size_t i) {

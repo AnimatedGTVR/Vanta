@@ -206,7 +206,15 @@ impl<'p> Gen<'p> {
                 let name = self.instances.get(&(entry, Vec::new())).cloned().unwrap_or_default();
                 let def = &self.p.funcs[entry.0 as usize];
                 let returns_int = matches!(self.p.types.kind(def.ret), TyKind::Int(_));
-                let call = if returns_int { format!("return (int){name}();") } else { format!("{name}(); return 0;") };
+                let call = if def.error.is_some() {
+                    // `main() -> T ! E`: an error result ends the program with status 1.
+                    let ok = if returns_int { "(int)r.u.ok" } else { "0" };
+                    format!("__auto_type r = {name}(); if (r.is_err) return vt_main_failed(); return {ok};")
+                } else if returns_int {
+                    format!("return (int){name}();")
+                } else {
+                    format!("{name}(); return 0;")
+                };
                 let _ = writeln!(out, "int main(int argc, char **argv) {{ vt_rt_init(argc, argv); vt_init_globals(); {call} }}");
             }
         } else if self.opts.freestanding && !self.opts.library {

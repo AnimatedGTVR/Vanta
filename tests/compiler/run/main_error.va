@@ -1,0 +1,18 @@
+// `main` may return a result; an error ends the program with status 1.
+use std.io
+
+enum ConfigError [ Missing ]
+
+func load(present: bool) -> i32 ! ConfigError [
+    when (!present) [ fail ConfigError.Missing ]
+    return 7
+]
+
+func main() -> i32 ! ConfigError [
+    io.print(try load(true))
+    io.print(try load(false))
+    io.print("not reached")
+    return 0
+]
+//> 7
+//? exit 1

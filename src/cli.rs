@@ -412,11 +412,39 @@ fn cmd_run(args: &[String], term: &Term) -> i32 {
         &format!("{}{}", pkg::display_path(&exe), if program_args.is_empty() { String::new() } else { format!(" {}", program_args.join(" ")) }),
     );
     match Command::new(&exe).args(&program_args).status() {
-        Ok(s) => s.code().unwrap_or(1),
+        Ok(s) => match s.code() {
+            Some(code) => code,
+            None => {
+                let signal = exit_signal(&s);
+                term.error(&format!("`{}` was killed by {}", pkg::display_path(&exe), signal_name(signal)));
+                128 + signal.unwrap_or(0)
+            }
+        },
         Err(e) => {
             term.error(&format!("cannot run `{}`: {e}", exe.display()));
             1
         }
+    }
+}
+
+#[cfg(unix)]
+fn exit_signal(s: &std::process::ExitStatus) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt;
+    s.signal()
+}
+
+#[cfg(not(unix))]
+fn exit_signal(_: &std::process::ExitStatus) -> Option<i32> {
+    None
+}
+
+fn signal_name(signal: Option<i32>) -> String {
+    match signal {
+        Some(11) => "signal 11 (SIGSEGV: invalid memory access, often a stack overflow from deep recursion)".into(),
+        Some(6) => "signal 6 (SIGABRT)".into(),
+        Some(9) => "signal 9 (SIGKILL)".into(),
+        Some(n) => format!("signal {n}"),
+        None => "a signal".into(),
     }
 }
 
@@ -482,6 +510,9 @@ fn cmd_test(args: &[String], term: &Term) -> i32 {
                 let err = String::from_utf8_lossy(&o.stderr);
                 for line in err.lines().take(20) {
                     term.detail(line);
+                }
+                if o.status.code().is_none() {
+                    term.detail(&format!("the test was killed by {}", signal_name(exit_signal(&o.status))));
                 }
             }
             Err(e) => {

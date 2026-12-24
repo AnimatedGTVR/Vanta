@@ -1,0 +1,91 @@
+# Known limitations of Vanta 0.1
+
+This is the first release. Everything below is a known gap, not a hidden
+one; most are listed again in the [roadmap](roadmap.md). If you hit
+something that is not on this page, please open an issue.
+
+## Compiler and backend
+
+- **The backend generates C.** Vanta compiles to C11 (with GNU extensions)
+  and calls GCC or Clang. You need one of them installed. There is no
+  built-in code generator yet.
+- **MSVC is not supported.** On Windows, use MinGW-w64 GCC or Clang. The MSVC
+  compiler `cl.exe` does not accept the generated C. Clang targeting the
+  MSVC ABI is detected and built without link-time optimization, but CI tests
+  only MinGW-w64 GCC.
+- **Whole-program compilation.** Every build compiles the program and its
+  dependencies as one C file. Unchanged builds are skipped through content
+  hashes, but there is no incremental compilation of single modules; large
+  programs rebuild fully after any change.
+- **Debugging goes through C.** The C file carries `#line` directives, so
+  `gdb`/`lldb` show Vanta source lines, but variables have mangled C names
+  and there is no Vanta-aware debugger support.
+- **Targets**: x86-64 Linux, x86-64 Windows and x86-64 freestanding. Other
+  architectures may work with a suitable C compiler but are not tested.
+- **Windows is tested in CI only.** The Windows build and every native test
+  run on GitHub's Windows runners for each change; no development happened on
+  a Windows machine.
+
+## Language
+
+- **Function calls are not evaluated at compile time.** Constants,
+  `compile` blocks and compile-time asserts accept literals, constants,
+  arithmetic, comparisons and `target.*` facts, but calling a function in a
+  constant expression is an error (`V0403`).
+- **`when` and `unsafe` are statements**, not expressions. Use `match` or a
+  value block for a conditional value.
+- **Result types cannot be parameter types.** `-> T ! E` is allowed in
+  return position only. Unwrap or handle the result before passing it on.
+- **Pattern bindings borrow.** In `match r [ ok(v): ... ]`, `v` is a view of
+  the payload, so it cannot be moved out when the payload owns a resource.
+  Use `r.unwrap()` (which moves) after checking `r is ok(_)`, or `try`.
+- **The borrow checker is lexical.** There are no lifetime annotations: a
+  function can return a view only of its parameters, and a view stored in a
+  struct ties the struct to the scope of the borrowed value. Some correct
+  programs are rejected.
+- **No closures or function values that capture.** Function pointers to
+  top-level functions exist; anonymous functions do not.
+- **The `fuse` tactic is not implemented.** It is accepted and reported with
+  warning `V0612`; the region runs as written. Other tactics are hints to
+  the C compiler (`inline`, `cold`, `unroll`, `simd`) or implemented by
+  Vanta (`parallel`, `reduce`); see [spec.md](spec.md).
+- **Overflow, bounds and cast checks cannot be turned off**, not even in
+  release builds.
+
+## Safety
+
+- **Code inside `unsafe` is not checked**: raw pointers, `memory.alloc`,
+  `extern` calls. See [safety.md](safety.md).
+- **No data-race proof for shared state.** Spawned tasks cannot borrow
+  values mutably, but data shared through raw pointers or `std.sync` is not
+  verified; the compiler does not check that a `Mutex` guards its data.
+- **Stack overflow is not detected.** Deep recursion ends the process with a
+  segmentation fault (Linux) or `STATUS_STACK_OVERFLOW` (Windows) instead of
+  a panic message.
+
+## Standard library
+
+The library is small. Notable gaps: no directory listing, no file metadata,
+no process output capture, no IPv6 or UDP, ASCII-only case conversion, no
+date formatting, and no buffered I/O. The full list per module is in
+[`stdlib/STATUS.md`](../stdlib/STATUS.md).
+
+## Packages
+
+- **There is no public online registry.** Packages come from the bundled
+  source library (`srclib`), local paths, git repositories, or a private
+  registry you host (a directory or git repository; protocol in
+  [cli.md](cli.md)). `vanta search` searches only those.
+- **No build scripts.** Packages cannot run code at build time, by design:
+  installing a dependency never executes it. Native libraries are linked
+  by name through `link` in `[target.<os>]` sections of `vanta.toml`.
+
+## Tools
+
+- **The language server is basic**: diagnostics, document symbols,
+  formatting and go-to-definition within one file. There is no completion,
+  hover or rename.
+- **The formatter preserves your line breaks.** It normalizes indentation
+  and spacing but does not wrap long lines.
+- **The TUI is optional**: it is included in the release binaries (Cargo
+  feature `tui`, on by default) and needs an interactive terminal.

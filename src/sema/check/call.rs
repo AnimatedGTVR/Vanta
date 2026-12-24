@@ -357,8 +357,18 @@ impl<'p> Checker<'p> {
                     } else {
                         let candidates: Vec<String> = def.fields.iter().map(|f| f.name.clone()).collect();
                         let hint = crate::diag::suggest(&n.name, candidates.iter().map(|s| s.as_str())).map(|s| s.to_string());
+                        // A field of a `with` component is set through the component.
+                        let owner = def.components.iter().find_map(|c| match self.p.types.kind(*c) {
+                            TyKind::Adt(ca, _) => {
+                                let cdef = &self.p.adts[ca.0 as usize];
+                                cdef.fields.iter().any(|f| f.name == n.name).then(|| cdef.name.clone())
+                            }
+                            _ => None,
+                        });
                         let d = self.err("V0518", n.span, format!("`{}` has no field `{}`", def.name, n.name), "unknown field");
-                        if let Some(h) = hint {
+                        if let Some(c) = owner {
+                            d.help.push(format!("`{}` belongs to the component `{c}`: write `{c}: {c}({}: ...)`", n.name, n.name));
+                        } else if let Some(h) = hint {
                             d.help.push(format!("did you mean `{h}`?"));
                         }
                         continue;

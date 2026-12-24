@@ -15,7 +15,7 @@ Status levels:
 
 | Module | Status | Platforms | Known limitations |
 |---|---|---|---|
-| `std.core` | stable for 0.1 | all (freestanding: no `String`/`Formatter`) | Pre-existing prelude, not changed here. Float formatting uses `%g`, so `2500.0` prints as `2.5e+03`. |
+| `std.core` | stable for 0.1 | all (freestanding: no `String`/`Formatter`) | Floats print with the shortest digits that round-trip: positional for exponents -5..16 (`2500.0`, `0.001`), scientific otherwise (`1e301`). |
 | `std.io` | minimal | Linux (tested), Windows (untested) | Output is unbuffered, so there is no `flush`. `read_line` reads through C `stdin`; on Windows the console input code page is not switched to UTF-8, so non-ASCII console input may be mangled (invalid UTF-8 becomes U+FFFD). |
 | `std.memory` | stable for 0.1 | all hosted | `alloc`/`free`/`copy` are `unsafe` and untracked. `Buffer[T]` requires `T: Copy`. A raw-pointer write `p[i] = v` does not drop the old value (by design; see the module doc). |
 | `std.collections` | stable for 0.1 | all hosted | `Hash` carries its own `equals`, because the compiler's `Eq` marker does not cover `String`. Hashes (FNV-1a, splitmix64) are not DoS-resistant. Map lookups need an owned key (`m.get(String.from("k"))`); there is no borrowed-`str` lookup for `String` keys. `contains`/`index_of` on `List` need `T: Eq` (via the `Search` interface); `get_or` needs `V: Copy` (via `MapGetOr`). Removing from a `Map` moves the last entry into the hole, so `keys()` order is insertion order only until the first removal. `sort` is an unstable heapsort and cannot sort `span[str]` (views cannot be generic arguments there). |

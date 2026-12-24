@@ -1,0 +1,45 @@
+use std.io
+use std.collections [List]
+
+type Position [
+    x: f64 = 0.0
+    y: f64 = 0.0
+]
+type Health [
+    hp: i32 = 100
+]
+
+/// Composition: Player gets the fields of Position and Health.
+type Player with Position, Health [
+    name: String
+]
+
+enum ParseError [ Empty, NotANumber ]
+
+func parse_hp(text: str) -> i32 ! ParseError [
+    when (text.len() == 0) [ fail ParseError.Empty ]
+    n = 0
+    each c in text [
+        when (c < '0' || c > '9') [ fail ParseError.NotANumber ]
+        n = n * 10 + (c as i32 - '0' as i32)
+    ]
+    return n
+]
+
+func total_hp(players: span[Player]) -> i64 [
+    region sum [
+        acc: i64 = 0
+        each ref p in players [ acc += p.hp as i64 ]
+        yield acc
+    ] -> total by [reduce]
+    return total
+]
+
+func main() -> i32 ! ParseError [
+    team = List[Player]()
+    team.push(Player(name: String.from("Ada"), Health: Health(hp: try parse_hp("120"))))
+    team.push(Player(name: String.from("Lin"), Health: Health(hp: try parse_hp("95")), Position: Position(x: 4.0, y: 2.0)))
+    io.print(total_hp(team.as_span()))
+    return 0
+]
+//> 215

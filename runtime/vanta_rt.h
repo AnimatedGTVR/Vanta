@@ -73,6 +73,7 @@ void vt_copy(void *dst, const void *src, size_t n);
 
 /* ---- process ---- */
 void vt_rt_init(int argc, char **argv);
+int vt_main_failed(void);
 int vt_test_main(const vt_test_case *tests, size_t count, int argc, char **argv);
 
 /* ---- tasks and parallel loops ---- */
