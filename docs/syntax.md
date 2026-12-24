@@ -1,6 +1,8 @@
 # Vanta syntax cheat sheet
 
 One example per construct. Every block on this page compiles with Vanta 0.1.
+Blocks that contain only statements are fragments: they compile when placed
+inside `func main() -> i32 [ ... ]` of a file that has `use std.io`.
 For the rules behind each construct, see the [language reference](spec.md).
 
 ## Brackets and punctuation
@@ -77,6 +79,8 @@ type UserId = distinct u64    // a new type with the representation of u64
 ## Functions
 
 ```vanta
+use std.io
+
 func add(a: i32, b: i32) -> i32 [
     return a + b
 ]
@@ -128,6 +132,8 @@ func main() -> i32 [
 ## Structures
 
 ```vanta
+use std.io
+
 type Point [
     x: f64
     y: f64 = 0.0                       // default value
@@ -170,6 +176,8 @@ func main() -> i32 [
 ## Composition
 
 ```vanta
+use std.io
+
 type Position [
     x: f64 = 0.0
     y: f64 = 0.0
@@ -222,6 +230,8 @@ func main() -> i32 [
 ## Interfaces and implementations
 
 ```vanta
+use std.io
+
 interface Named [
     func name() -> str
     func greet() [                      // default method
@@ -334,6 +344,8 @@ func area(s: Shape) -> f64 = match s [
 ## Optionals and errors
 
 ```vanta
+use std.io
+
 func find(xs: span[i32], target: i32) -> usize? [
     each i, x in xs [
         when (x == target) [ return i ]
@@ -383,6 +395,8 @@ func sum(values: span[f64]) -> f64 [
 ## Concurrency
 
 ```vanta
+use std.io
+
 func work(n: i64) -> i64 = n * n
 
 func main() -> i32 [

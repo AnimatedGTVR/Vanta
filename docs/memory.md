@@ -109,7 +109,7 @@ func keep(own s: String) [
 func main() -> i32 [
     s = String.from("data")
     each i in 0..3 [
-        keep(s)
+        keep(s)  // error[V0315]
     ]
     return 0
 ]
@@ -119,7 +119,7 @@ func main() -> i32 [
 error[V0315]: `s` is moved in an earlier iteration of the loop
   --> example.va:10:14
    |
-10 |         keep(s)
+10 |         keep(s)  // error[V0315]
    |              ^ used after move
    |
    = help: assign a new value to `s` before using it again, or pass it without moving if the callee only reads it
@@ -138,7 +138,7 @@ type Box [
 
 func main() -> i32 [
     b = Box(label: String.from("x"))
-    s = b.label
+    s = b.label  // error[V0305]
     return 0
 ]
 ```
@@ -147,7 +147,7 @@ func main() -> i32 [
 error[V0305]: cannot move a `String` out of a field, element or reference
  --> example.va:7:9
   |
-7 |     s = b.label
+7 |     s = b.label  // error[V0305]
   |         ^^^^^^^ would leave a hole
   |
   = help: move the whole value, or use `memory.replace(place, new_value)` to take it out
@@ -176,7 +176,7 @@ func keep(own s: String) [
 
 func main() -> i32 [
     match make() [
-        ok(v): keep(v)
+        ok(v): keep(v)  // error[V0305]
         err(e): io.print(e)
     ]
     return 0
@@ -187,7 +187,7 @@ func main() -> i32 [
 error[V0305]: cannot move a `String` out of a field, element or reference
   --> example.va:13:21
    |
-13 |         ok(v): keep(v)
+13 |         ok(v): keep(v)  // error[V0305]
    |                     ^ would leave a hole
    |
    = help: move the whole value, or use `memory.replace(place, new_value)` to take it out
@@ -225,7 +225,8 @@ made
 
 `each x in items` copies each element, so it works only for elements that do
 not need drop. For owning elements use `each ref x in items`, which binds a
-reference (V0303 otherwise).
+reference (V0303 otherwise). The references are writable when the collection
+is (a local or a `mut` parameter) and read-only otherwise.
 
 ## Parameter modes
 
@@ -243,7 +244,7 @@ A read-only parameter cannot be changed:
 <!-- fails -->
 ```vanta
 func grow(s: String) [
-    s.push("!")
+    s.push("!")  // error[V0308]
 ]
 ```
 
@@ -251,7 +252,7 @@ func grow(s: String) [
 error[V0308]: cannot call a mutating method on parameter `s`: parameters are read-only
  --> example.va:2:5
   |
-2 |     s.push("!")
+2 |     s.push("!")  // error[V0308]
   |     ^^^^^^^^^^^ read-only parameter
   |
   = help: claim it for the change: `claim mut s [ ... ]`, or declare `mut s`
@@ -267,7 +268,7 @@ func append(mut dst: String, src: str) [
 
 func main() -> i32 [
     s = String.from("ab")
-    append(s, s.as_str())
+    append(s, s.as_str())  // error[V0307]
     return 0
 ]
 ```
@@ -276,7 +277,7 @@ func main() -> i32 [
 error[V0307]: `s` is passed as `mut` and also used in another argument
  --> example.va:7:15
   |
-7 |     append(s, s.as_str())
+7 |     append(s, s.as_str())  // error[V0307]
   |            - mutable borrow here
   |               ^^^^^^^^^^ overlapping access
   |
@@ -332,7 +333,7 @@ A borrow ends at the end of the block where the view is declared.
 ```vanta
 func make() -> str [
     s = String.from("temporary")
-    return s.as_str()
+    return s.as_str()  // error[V0302]
 ]
 ```
 
@@ -340,7 +341,7 @@ func make() -> str [
 error[V0302]: returns a view of local variable `s`, which is dropped when the function returns
  --> example.va:3:12
   |
-3 |     return s.as_str()
+3 |     return s.as_str()  // error[V0302]
   |            ^^^^^^^^^^ would dangle
   |
   = help: return an owned value (such as `String`) instead, or view data passed in by the caller
@@ -352,7 +353,7 @@ func main() -> i32 [
     view: str = ""
     [
         s = String.from("inner")
-        view = s.as_str()
+        view = s.as_str()  // error[V0302]
     ]
     return 0
 ]
@@ -362,7 +363,7 @@ func main() -> i32 [
 error[V0302]: `s` does not live long enough to be viewed by `view`
  --> example.va:5:16
   |
-5 |         view = s.as_str()
+5 |         view = s.as_str()  // error[V0302]
   |                ^^^^^^^^^^ `s` is dropped before `view`
   |
   = help: declare the viewed value in the same block as the view, or copy the data
@@ -373,7 +374,7 @@ error[V0302]: `s` does not live long enough to be viewed by `view`
 func main() -> i32 [
     s = String.from("abc")
     v = s.as_str()
-    t = s
+    t = s  // error[V0309]
     return 0
 ]
 ```
@@ -384,7 +385,7 @@ error[V0309]: cannot move `s` while it is borrowed by a view
   |
 3 |     v = s.as_str()
   |     - borrowed by a view here
-4 |     t = s
+4 |     t = s  // error[V0309]
   |         ^ `s` is in use
   |
   = help: finish using the borrow first; borrows end at the end of their block

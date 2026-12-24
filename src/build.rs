@@ -109,7 +109,7 @@ fn std_root() -> Root {
 fn project_for(req: &Request, term: &Term) -> Result<(Project, Option<Manifest>), BuildError> {
     let (os, _, _) = target_parts(req.target);
     if req.path.extension().is_some_and(|e| e == "va") && req.path.is_file() {
-        let file = req.path.canonicalize().unwrap_or(req.path.clone());
+        let file = pkg::canonical(&req.path).unwrap_or(req.path.clone());
         let dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
         let name = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "main".into());
         let out_dir = dir.join("build");

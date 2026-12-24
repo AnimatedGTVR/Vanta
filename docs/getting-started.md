@@ -13,7 +13,7 @@ because Vanta 0.1 uses a C compiler as its backend.
 
 ```text
 $ vanta new hello
- VANTA   New project
+ VANTA  v0.1.0  New project
 
      Created  application `hello` in hello/
               vanta.toml, vanta.lock, README.md, src/main.va, tests/main_test.va, examples/.gitkeep, assets/.gitkeep, .gitignore
@@ -53,6 +53,8 @@ at line ends. `main` returns the process exit status.
 ```text
 $ cd hello
 $ vanta run
+ VANTA  v0.1.0
+
    Compiling  hello v0.1.0
    Resolving  dependencies
     Finished  debug [x86_64-linux] in 0.10s
@@ -72,6 +74,8 @@ You can also build a single file without a project: `vanta run file.va`.
 
 ```text
 $ vanta test
+ VANTA  v0.1.0
+
    Compiling  hello v0.1.0
    Resolving  dependencies
     Finished  debug [x86_64-linux] in 0.04s
@@ -310,7 +314,7 @@ func consume(own s: String) [
 func main() -> i32 [
     greeting = String.from("hello")
     consume(greeting)
-    io.print(greeting.as_str())
+    io.print(greeting.as_str())  // error[V0315]
     return 0
 ]
 ```
@@ -321,7 +325,7 @@ error[V0315]: use of moved value `greeting`
    |
  9 |     consume(greeting)
    |             -------- value moved here
-10 |     io.print(greeting.as_str())
+10 |     io.print(greeting.as_str())  // error[V0315]
    |              ^^^^^^^^ used after move
    |
    = help: assign a new value to `greeting` before using it again, or pass it without moving if the callee only reads it

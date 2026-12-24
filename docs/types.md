@@ -79,7 +79,7 @@ is a `u8`. A literal that does not fit the type is an error:
 <!-- fails -->
 ```vanta
 func main() -> i32 [
-    small: u8 = 300
+    small: u8 = 300  // error[V0227]
     return 0
 ]
 ```
@@ -88,7 +88,7 @@ func main() -> i32 [
 error[V0227]: literal 300 does not fit in `u8`
  --> example.va:2:17
   |
-2 |     small: u8 = 300
+2 |     small: u8 = 300  // error[V0227]
   |                 ^^^ range is 0..=255
 ```
 
@@ -120,7 +120,7 @@ Everything else needs `as`:
 ```vanta
 func main() -> i32 [
     x: u64 = 5
-    y: i64 = x
+    y: i64 = x  // error[V0204]
     return 0
 ]
 ```
@@ -129,7 +129,7 @@ func main() -> i32 [
 error[V0204]: incompatible types
  --> example.va:3:14
   |
-3 |     y: i64 = x
+3 |     y: i64 = x  // error[V0204]
   |              ^ expected i64, found u64
   |
   = help: convert explicitly: `value as i64`

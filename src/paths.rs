@@ -22,7 +22,7 @@ pub fn toolchain_root() -> PathBuf {
         return PathBuf::from(root);
     }
     if let Ok(exe) = env::current_exe() {
-        let exe = exe.canonicalize().unwrap_or(exe);
+        let exe = crate::pkg::canonical(&exe).unwrap_or(exe);
         for ancestor in exe.ancestors().skip(1).take(4) {
             if is_root(ancestor) {
                 return ancestor.to_path_buf();

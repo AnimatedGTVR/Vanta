@@ -103,7 +103,8 @@ error: invalid value `sometimes` for `--color` (expected auto, always or never)
 ```
 
 Human-readable status lines go to standard error, with the verb
-right-aligned in 12 columns. Program output, `--json` events and
+right-aligned in 12 columns. Build commands (`build`, `run`, `check`, `test`)
+start with a ` VANTA  v0.1.0` header line. Program output, `--json` events and
 `vanta version` go to standard output.
 
 ## Build commands
@@ -131,6 +132,8 @@ Builds the project in the current directory (found by searching upward for
 
 ```text
 $ vanta build --release --emit-c
+ VANTA  v0.1.0
+
    Compiling  hello v0.1.0
    Resolving  dependencies
     Finished  release [x86_64-linux] in 0.21s
@@ -155,12 +158,17 @@ vanta run [build options] [file.va] [-- program arguments]
 
 Builds like `vanta build`, then runs the program. Arguments after `--` go to
 the program. The exit status of `vanta run` is the program's exit status (101
-after a panic). In 0.1 a program killed by a signal (for example a
-segmentation fault) makes `vanta run` exit with status 1 and no message; run
-the binary directly to see the signal.
+after a panic). If the program is killed by a signal, `vanta run` reports it
+and exits with 128 plus the signal number:
+
+```text
+error: `build/x86_64-linux/debug/seg` was killed by signal 11 (SIGSEGV: invalid memory access, often a stack overflow from deep recursion)
+```
 
 ```text
 $ vanta run
+ VANTA  v0.1.0
+
    Compiling  hello v0.1.0
    Resolving  dependencies
     Finished  debug [x86_64-linux] in 0.13s
@@ -181,6 +189,8 @@ Runs the parser, type checker and ownership checker without generating C.
 
 ```text
 $ vanta check
+ VANTA  v0.1.0
+
     Checking  .
    Resolving  dependencies
     Finished  checked 4 modules, 53 functions in 0.01s
@@ -192,6 +202,8 @@ A program with errors:
 
 ```text
 $ vanta check
+ VANTA  v0.1.0
+
     Checking  .
    Resolving  dependencies
 error[V0204]: incompatible types
@@ -235,6 +247,8 @@ tests pass, 1 otherwise.
 
 ```text
 $ vanta test
+ VANTA  v0.1.0
+
    Compiling  hello v0.1.0
    Resolving  dependencies
     Finished  debug [x86_64-linux] in 0.07s
@@ -337,7 +351,8 @@ $ vanta --json version
 Vanta has no public online registry. Packages come from local paths, git
 repositories, the source library bundled with the toolchain (`srclib`, in
 `<VANTA_ROOT>/packages/`), and registries configured in `config.toml`. The
-0.1 toolchain ships an empty `srclib`.
+0.1 toolchain's `srclib` contains `geometry`, `argparse` and `jsonwrite`
+(version 0.1.0 each), so `vanta add argparse` works offline.
 
 | Command | Purpose | Options |
 |---|---|---|
@@ -355,7 +370,7 @@ repositories, the source library bundled with the toolchain (`srclib`, in
 
 ```text
 $ vanta new hello
- VANTA   New project
+ VANTA  v0.1.0  New project
 
      Created  application `hello` in hello/
               vanta.toml, vanta.lock, README.md, src/main.va, tests/main_test.va, examples/.gitkeep, assets/.gitkeep, .gitignore
@@ -365,7 +380,7 @@ $ vanta new hello
 
 ```text
 $ vanta clean
- VANTA   Clean
+ VANTA  v0.1.0  Clean
 
     Removing  build (257 KiB)
 
@@ -483,6 +498,7 @@ makes `vanta build` ignore `VANTA_CC` and the configured C compiler.
 | 1 | compile error, build failure, failed test, package error, `fmt --check` found changes |
 | 2 | usage error: unknown command or option, invalid option value |
 | 101 | a Vanta program panicked (from `vanta run` or running the binary) |
+| 128 + N | `vanta run` or `vanta test`: the program was killed by signal N |
 | other | `vanta run` returns the program's own exit status |
 
 ## Output layout

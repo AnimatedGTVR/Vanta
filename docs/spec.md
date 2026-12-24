@@ -244,7 +244,9 @@ more) is always loaded and its public names are visible without `use`.
 
 Modules may import each other in cycles. The order of items in a file does
 not matter. The entry module (`src/main.va`) cannot be imported by other
-modules; put shared code in its own module.
+modules; put shared code in its own module. In a library package,
+`src/lib.va` is the module named after the package, so the package's own
+tests import it the same way dependents do: `use mylib [Thing]`.
 
 ### Visibility
 
@@ -580,7 +582,7 @@ The condition must be `bool` and parenthesized.
 |---|---|
 | `each x in lo..hi` / `lo..=hi` | integers; both bounds required |
 | `each x in array_or_span` | elements, copied (must not need drop, V0303) |
-| `each ref x in array_or_span` | references to elements; `x` can be changed if the collection is mutable |
+| `each ref x in array_or_span` | references to elements; writable if the collection is mutable (a local or a `mut` parameter), read-only otherwise |
 | `each i, x in ...` / `each i, ref x in ...` | index (`usize`) and element |
 | `each c in some_str` | characters (`char`) |
 | `each x in value` | a type implementing `AsSpan[T]` (its span) or `Iterator[T]` (calls `next` until `none`) |
@@ -658,7 +660,7 @@ enum Color [
     Blue
 ]
 
-func name(c: Color) -> str = match c [
+func name(c: Color) -> str = match c [  // error[V0252]
     Red: "red"
     Green: "green"
 ]
@@ -668,8 +670,8 @@ func name(c: Color) -> str = match c [
 error[V0252]: match is not exhaustive: missing `Blue`
   --> example.va:7:30
    |
- 7 | func name(c: Color) -> str = match c [
-   |                              ^^^^^^^^^ not all values are handled
+ 7 | func name(c: Color) -> str = match c [  // error[V0252]
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^ not all values are handled
    |
    = help: add arms for `Blue`, or an `else: ...` arm
 ```
@@ -753,12 +755,12 @@ instance:
 
 <!-- fails -->
 ```vanta
-type Ring[N: usize] require N > 0 [
+type Ring[N: usize] require N > 0 [  // error[V0405]
     data: i32[N]
 ]
 
 func main() -> i32 [
-    r = Ring[0]()
+    r = Ring[0]()  // the use that violates the requirement
     return 0
 ]
 ```
@@ -767,7 +769,7 @@ func main() -> i32 [
 error[V0405]: `Ring[0]` violates its requirement `require N > 0`
  --> example.va:1:6
   |
-1 | type Ring[N: usize] require N > 0 [
+1 | type Ring[N: usize] require N > 0 [  // error[V0405]
   |      ^^^^ requirement declared here
   |
   = help: choose generic arguments that satisfy the requirement
@@ -1049,14 +1051,14 @@ initializer that calls a function is rejected (V0403):
 ```vanta
 func square(x: i32) -> i32 = x * x
 
-const AREA = square(4)
+const AREA = square(4)  // error[V0403]
 ```
 
 ```text
 error[V0403]: constant value must be computable at compile time
  --> example.va:3:14
   |
-3 | const AREA = square(4)
+3 | const AREA = square(4)  // error[V0403]
   |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.1
 ```
 
@@ -1070,14 +1072,14 @@ assertions (V0407).
 ```vanta
 const BUFFER: usize = 1000
 
-assert BUFFER % 64 == 0, "BUFFER must be a multiple of 64"
+assert BUFFER % 64 == 0, "BUFFER must be a multiple of 64"  // error[V0404]
 ```
 
 ```text
 error[V0404]: compile-time assertion failed: BUFFER must be a multiple of 64
  --> example.va:3:8
   |
-3 | assert BUFFER % 64 == 0, "BUFFER must be a multiple of 64"
+3 | assert BUFFER % 64 == 0, "BUFFER must be a multiple of 64"  // error[V0404]
   |        ^^^^^^^^^^^^^^^^ evaluated to false
   |
   = note: the left side is 40 and the right side is 0
@@ -1130,8 +1132,28 @@ debug build
 ## Program entry and panics
 
 A program's entry module must define `main` with no parameters, returning
-`i32` or nothing (V0502). The return value is the exit status; returning
-nothing exits with 0. Command-line arguments come from `std.env`
+`i32`, nothing, `i32 ! E` or `void ! E` (V0502). The returned `i32` is the
+exit status; returning nothing exits with 0. If `main` returns an error, the
+program prints ``error: `main` returned an error`` to standard error and exits
+with status 1, so `try` can be used in `main`:
+
+<!-- run -->
+```vanta
+func load() -> i32 ! str [
+    fail "missing config"
+]
+
+func main() -> i32 ! str [
+    v = try load()
+    return v
+]
+```
+
+```text
+error: `main` returned an error
+```
+
+The error value itself is not printed in 0.1. Command-line arguments come from `std.env`
 (`env.args()`, `env.arg(i)`).
 
 A panic prints a message and the source location to standard error and exits

@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: gcc --version
       - run: cargo build --locked
-      - run: cargo test --locked
+      - run: cargo test --locked --no-fail-fast
       - name: Standard library and source library tests
         shell: bash
         run: |
