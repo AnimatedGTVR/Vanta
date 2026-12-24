@@ -4,6 +4,16 @@ use super::*;
 use crate::syntax::ast::{BinOp, ExprKind as E, UnOp};
 
 impl<'p> Checker<'p> {
+    /// Calling a null function value crashes, so creating one is an unsafe
+    /// operation (it exists for C callbacks). Raw pointers are unsafe to use,
+    /// so a null pointer is allowed anywhere.
+    fn check_null_func(&mut self, t: TyId, span: Span) {
+        if matches!(self.p.types.kind(t), TyKind::Func(..)) && self.f.as_ref().is_some_and(|f| f.unsafe_depth == 0) {
+            self.err("V0803", span, "a null function value requires `unsafe`", "unsafe operation")
+                .help("assign a real function; null function values exist for C callbacks and belong in `unsafe` code");
+        }
+    }
+
     pub fn mk(&self, kind: ExprKind, ty: TyId, span: Span) -> Expr {
         Expr { kind, ty, span }
     }
@@ -39,7 +49,10 @@ impl<'p> Checker<'p> {
                 _ => self.mk(ExprKind::None, NONE_LIT, span),
             },
             E::Null => match expected {
-                Some(t) if matches!(self.p.types.kind(t), TyKind::Ptr(_) | TyKind::Func(..)) => self.mk(ExprKind::Null, t, span),
+                Some(t) if matches!(self.p.types.kind(t), TyKind::Ptr(_) | TyKind::Func(..)) => {
+                    self.check_null_func(t, span);
+                    self.mk(ExprKind::Null, t, span)
+                }
                 _ => self.mk(ExprKind::Null, NULL_LIT, span),
             },
             E::SelfValue => match self.f.as_ref().and_then(|f| f.self_local) {
@@ -1277,7 +1290,10 @@ impl<'p> Checker<'p> {
             (TyKind::IntLit, TyKind::Float(_)) | (TyKind::FloatLit, TyKind::Float(_)) => return retype_float(e, target),
             (TyKind::IntLit, TyKind::FloatLit) => return retype_float(e, FLOAT_LIT),
             (TyKind::NoneLit, TyKind::Optional(_)) => return Expr { kind: ExprKind::None, ty: target, span: e.span },
-            (TyKind::NullLit, TyKind::Ptr(_) | TyKind::Func(..)) => return Expr { kind: ExprKind::Null, ty: target, span: e.span },
+            (TyKind::NullLit, TyKind::Ptr(_) | TyKind::Func(..)) => {
+                self.check_null_func(target, e.span);
+                return Expr { kind: ExprKind::Null, ty: target, span: e.span };
+            }
             (TyKind::Int(a), TyKind::Int(b)) if a.widens_to(*b) => return self.mk(ExprKind::Widen(Box::new(e)), target, span),
             (TyKind::Float(FloatTy::F32), TyKind::Float(FloatTy::F64)) => return self.mk(ExprKind::Widen(Box::new(e)), target, span),
             (TyKind::Never, _) => return e,

@@ -660,9 +660,24 @@ impl<'p> Checker<'p> {
                     if self.p.target.freestanding {
                         self.err("V0701", span, "`parallel` needs threads, which freestanding builds do not have", "no threads");
                     }
-                    if let Err(why) = check_parallel_shape(&b) {
-                        self.err("V0611", span, format!("region `{}` cannot run in parallel: {why}", name.name), "`by parallel` rejected")
+                    let accumulator = if tactics.contains(&TacticKind::Reduce) { find_reduction(&b, output_local.is_some()).ok().map(|r| r.0) } else { None };
+                    let shape = check_parallel_shape(&b).and_then(|()| match outer_write(&b, accumulator) {
+                        Some((l, how)) => {
+                            let n = self.local(l).name.clone();
+                            Err(if how {
+                                format!("iterations write `{n}`, which is declared outside the loop")
+                            } else {
+                                format!("iterations pass `{n}`, which is declared outside the loop, as `mut`")
+                            })
+                        }
+                        None => Ok(()),
+                    });
+                    if let Err(why) = shape {
+                        let d = self.err("V0611", span, format!("region `{}` cannot run in parallel: {why}", name.name), "`by parallel` rejected")
                             .help("a parallel region is one `each` loop whose iterations only write their own element (`each ref`) or variables declared inside the loop");
+                        if accumulator.is_none() {
+                            d.help.push("to combine a value across iterations, make the region a reduction: `by [parallel, reduce]`".into());
+                        }
                     }
                 }
                 TacticKind::Fuse => {
@@ -1427,6 +1442,79 @@ fn check_parallel_shape(b: &Block) -> Result<(), String> {
     }
 }
 
+/// The first variable declared outside the region's loop that an iteration
+/// writes (`true`) or passes as `mut` (`false`). The reduction accumulator is
+/// allowed: each thread gets its own copy.
+fn outer_write(b: &Block, accumulator: Option<LocalId>) -> Option<(LocalId, bool)> {
+    let Some(Stmt { kind: StmtKind::Each { index, value, body, .. }, .. }) = b.stmts.iter().find(|s| matches!(s.kind, StmtKind::Each { .. })) else {
+        return None;
+    };
+    let mut inner: HashSet<LocalId> = HashSet::new();
+    inner.insert(*value);
+    inner.extend(index.iter().copied());
+    declared_in(body, &mut inner);
+    let outer = |l: LocalId| !inner.contains(&l) && Some(l) != accumulator;
+    let mut found = None;
+    writes_in(body, &mut |place, assign| {
+        if found.is_none()
+            && let Some(l) = place_root(place)
+            && outer(l)
+        {
+            found = Some((l, assign));
+        }
+    });
+    found
+}
+
+fn declared_in(b: &Block, out: &mut HashSet<LocalId>) {
+    for s in &b.stmts {
+        match &s.kind {
+            StmtKind::Let(l, _) => {
+                out.insert(*l);
+            }
+            StmtKind::Each { index, value, body, .. } => {
+                out.insert(*value);
+                out.extend(index.iter().copied());
+                declared_in(body, out);
+            }
+            StmtKind::When(_, t, e) => {
+                declared_in(t, out);
+                if let Some(e) = e {
+                    declared_in(e, out);
+                }
+            }
+            StmtKind::While(_, x, _) | StmtKind::Block(x) | StmtKind::Claim(x) | StmtKind::Unsafe(x) | StmtKind::Defer(x) => declared_in(x, out),
+            StmtKind::Region { body, .. } => declared_in(body, out),
+            _ => {}
+        }
+    }
+    out.extend(b.locals.iter().copied());
+}
+
+/// Calls `f(place, true)` for every assignment target and `f(place, false)`
+/// for every place borrowed with `RefOf` (`mut` arguments, `ref x`).
+fn writes_in(b: &Block, f: &mut dyn FnMut(&Expr, bool)) {
+    for s in &b.stmts {
+        match &s.kind {
+            StmtKind::Assign(p, _) | StmtKind::OpAssign(_, p, _) => f(p, true),
+            StmtKind::When(_, t, e) => {
+                writes_in(t, f);
+                if let Some(e) = e {
+                    writes_in(e, f);
+                }
+            }
+            StmtKind::While(_, x, _) | StmtKind::Block(x) | StmtKind::Claim(x) | StmtKind::Unsafe(x) | StmtKind::Defer(x) => writes_in(x, f),
+            StmtKind::Each { body, .. } | StmtKind::Region { body, .. } => writes_in(body, f),
+            _ => {}
+        }
+        visit_stmt(s, &mut |e| {
+            if let ExprKind::RefOf(p) = &e.kind {
+                f(p, false);
+            }
+        });
+    }
+}
+
 fn check_parallel_body(b: &Block, problem: &mut Option<String>) {
     for s in &b.stmts {
         match &s.kind {
@@ -1479,63 +1567,167 @@ pub fn collect_assigned_fields(b: &Block, self_l: LocalId, out: &mut HashSet<u32
     }
 }
 
-/// `return v` becomes `result = v; <ensure checks>; return result`.
+/// Calls `f` on every block directly inside `s`: statement bodies and blocks
+/// inside its expressions (`match` arms, value blocks), not deeper.
+fn nested_blocks_mut(s: &mut Stmt, f: &mut dyn FnMut(&mut Block)) {
+    let ex = |e: &mut Expr, f: &mut dyn FnMut(&mut Block)| expr_blocks_mut(e, f);
+    match &mut s.kind {
+        StmtKind::Let(_, Some(e)) | StmtKind::Expr(e) | StmtKind::Return(Some(e)) | StmtKind::Yield(e) | StmtKind::Fail(e) | StmtKind::Contract(e, _) => {
+            ex(e, f)
+        }
+        StmtKind::Assign(a, b) | StmtKind::OpAssign(_, a, b) => {
+            ex(a, f);
+            ex(b, f);
+        }
+        StmtKind::Assert(c, m, _) => {
+            ex(c, f);
+            if let Some(m) = m {
+                ex(m, f);
+            }
+        }
+        StmtKind::When(c, t, e) => {
+            ex(c, f);
+            f(t);
+            if let Some(e) = e {
+                f(e);
+            }
+        }
+        StmtKind::While(c, b, _) => {
+            ex(c, f);
+            f(b);
+        }
+        StmtKind::Each { iter, body, .. } => {
+            match iter {
+                IterKind::Range { lo, hi, .. } => {
+                    ex(lo, f);
+                    ex(hi, f);
+                }
+                IterKind::Span(e) | IterKind::Chars(e) | IterKind::Iterator { value: e, .. } => ex(e, f),
+            }
+            f(body);
+        }
+        StmtKind::Block(b) | StmtKind::Claim(b) | StmtKind::Unsafe(b) | StmtKind::Defer(b) | StmtKind::Region { body: b, .. } => f(b),
+        _ => {}
+    }
+}
+
+/// Calls `f` on the outermost blocks inside an expression.
+fn expr_blocks_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Block)) {
+    match &mut e.kind {
+        ExprKind::Block(b) => f(b),
+        ExprKind::Match(scrutinee, arms) => {
+            expr_blocks_mut(scrutinee, f);
+            for a in arms {
+                if let Some(g) = &mut a.guard {
+                    expr_blocks_mut(g, f);
+                }
+                f(&mut a.body);
+            }
+        }
+        ExprKind::Field(b, _)
+        | ExprKind::Component(b, _)
+        | ExprKind::VariantField(b, _, _)
+        | ExprKind::Deref(b)
+        | ExprKind::RefOf(b)
+        | ExprKind::ArrayToSpan(b)
+        | ExprKind::Unary(_, b)
+        | ExprKind::Cast(b, _)
+        | ExprKind::Widen(b)
+        | ExprKind::WrapSome(b)
+        | ExprKind::WrapOk(b)
+        | ExprKind::WrapErr(b)
+        | ExprKind::ArrayRepeat(b, _)
+        | ExprKind::Is(b, _)
+        | ExprKind::Try(b)
+        | ExprKind::Await(b)
+        | ExprKind::ToDyn(b, _, _) => expr_blocks_mut(b, f),
+        ExprKind::Index(a, b)
+        | ExprKind::PtrIndex(a, b)
+        | ExprKind::StrIndex(a, b)
+        | ExprKind::Binary(_, a, b)
+        | ExprKind::Coalesce(a, b)
+        | ExprKind::StrConcat(a, b) => {
+            expr_blocks_mut(a, f);
+            expr_blocks_mut(b, f);
+        }
+        ExprKind::Slice { base, lo, hi, .. } => {
+            expr_blocks_mut(base, f);
+            if let Some(x) = lo {
+                expr_blocks_mut(x, f);
+            }
+            if let Some(x) = hi {
+                expr_blocks_mut(x, f);
+            }
+        }
+        ExprKind::CallPtr(callee, args) => {
+            expr_blocks_mut(callee, f);
+            for a in args {
+                expr_blocks_mut(a, f);
+            }
+        }
+        ExprKind::Call { args, .. }
+        | ExprKind::CallIface { args, .. }
+        | ExprKind::CallDyn { args, .. }
+        | ExprKind::Builtin(_, args)
+        | ExprKind::Spawn { args, .. }
+        | ExprKind::Array(args)
+        | ExprKind::Variant { fields: args, .. } => {
+            for a in args {
+                expr_blocks_mut(a, f);
+            }
+        }
+        ExprKind::Struct { fields, components, .. } => {
+            for a in fields.iter_mut().chain(components.iter_mut()) {
+                expr_blocks_mut(a, f);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn ensure_stmts(checks: &[(Expr, String, Span)]) -> impl Iterator<Item = Stmt> + '_ {
+    checks.iter().map(|(c, text, span)| Stmt { kind: StmtKind::Contract(c.clone(), text.clone()), span: *span })
+}
+
+/// `return v` becomes `result = v; <ensure checks>; return result`, at any
+/// depth (including `match` arms and value blocks).
 pub fn rewrite_returns_for_ensure(b: &mut Block, result: LocalId, checks: &[(Expr, String, Span)], enabled: bool) {
     let mut out = Vec::with_capacity(b.stmts.len());
     for mut s in std::mem::take(&mut b.stmts) {
-        match &mut s.kind {
-            StmtKind::Return(Some(v)) => {
-                let ty = v.ty;
-                let v = std::mem::replace(v, Expr { kind: ExprKind::Void, ty, span: s.span });
-                let rspan = s.span;
-                out.push(Stmt { kind: StmtKind::Assign(Expr { kind: ExprKind::Local(result), ty, span: rspan }, v), span: rspan });
-                if enabled {
-                    for (c, text, span) in checks {
-                        out.push(Stmt { kind: StmtKind::Contract(c.clone(), text.clone()), span: *span });
-                    }
-                }
-                out.push(Stmt { kind: StmtKind::Return(Some(Expr { kind: ExprKind::Move(result), ty, span: rspan })), span: rspan });
-                continue;
+        nested_blocks_mut(&mut s, &mut |inner| rewrite_returns_for_ensure(inner, result, checks, enabled));
+        if let StmtKind::Return(Some(v)) = &mut s.kind {
+            let ty = v.ty;
+            let rspan = s.span;
+            let v = std::mem::replace(v, Expr { kind: ExprKind::Void, ty, span: rspan });
+            out.push(Stmt { kind: StmtKind::Assign(Expr { kind: ExprKind::Local(result), ty, span: rspan }, v), span: rspan });
+            if enabled {
+                out.extend(ensure_stmts(checks));
             }
-            StmtKind::When(_, t, e) => {
-                rewrite_returns_for_ensure(t, result, checks, enabled);
-                if let Some(e) = e {
-                    rewrite_returns_for_ensure(e, result, checks, enabled);
-                }
-            }
-            StmtKind::Block(x) | StmtKind::Claim(x) | StmtKind::Unsafe(x) => rewrite_returns_for_ensure(x, result, checks, enabled),
-            StmtKind::While(_, x, _) | StmtKind::Each { body: x, .. } => rewrite_returns_for_ensure(x, result, checks, enabled),
-            _ => {}
+            out.push(Stmt { kind: StmtKind::Return(Some(Expr { kind: ExprKind::Move(result), ty, span: rspan })), span: rspan });
+            continue;
         }
         out.push(s);
     }
     b.stmts = out;
 }
 
+/// Void functions: checks before every `return`, and at the end of the body
+/// when it can fall through.
 pub fn rewrite_returns_for_ensure_void(b: &mut Block, checks: &[(Expr, String, Span)]) {
-    let mut out = Vec::with_capacity(b.stmts.len() + checks.len());
+    checks_before_returns(b, checks);
+    if !b.stmts.iter().any(stmt_diverges) {
+        b.stmts.extend(ensure_stmts(checks));
+    }
+}
+
+fn checks_before_returns(b: &mut Block, checks: &[(Expr, String, Span)]) {
+    let mut out = Vec::with_capacity(b.stmts.len());
     for mut s in std::mem::take(&mut b.stmts) {
-        match &mut s.kind {
-            StmtKind::Return(None) => {
-                for (c, text, span) in checks {
-                    out.push(Stmt { kind: StmtKind::Contract(c.clone(), text.clone()), span: *span });
-                }
-            }
-            StmtKind::When(_, t, e) => {
-                rewrite_returns_for_ensure_void(t, checks);
-                if let Some(e) = e {
-                    rewrite_returns_for_ensure_void(e, checks);
-                }
-            }
-            StmtKind::Block(x) | StmtKind::Claim(x) | StmtKind::Unsafe(x) => rewrite_returns_for_ensure_void(x, checks),
-            _ => {}
+        nested_blocks_mut(&mut s, &mut |inner| checks_before_returns(inner, checks));
+        if matches!(s.kind, StmtKind::Return(None)) {
+            out.extend(ensure_stmts(checks));
         }
         out.push(s);
-    }
-    if !b.stmts.iter().any(stmt_diverges) {
-        for (c, text, span) in checks {
-            out.push(Stmt { kind: StmtKind::Contract(c.clone(), text.clone()), span: *span });
-        }
     }
     b.stmts = out;
 }

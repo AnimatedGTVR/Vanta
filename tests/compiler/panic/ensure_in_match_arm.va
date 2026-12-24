@@ -1,0 +1,14 @@
+func pick(x: i32) -> i32
+    ensure result > 0
+[
+    match x [
+        0: [ return -1 ]
+        else: [ return x ]
+    ]
+    return 1
+]
+
+func main() -> i32 [
+    return pick(0)
+]
+//! panic: contract violated: ensure result > 0

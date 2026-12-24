@@ -20,6 +20,8 @@ struct Flow<'a> {
     reported: HashSet<LocalId>,
     /// Loop entry states for break/continue.
     loop_breaks: Vec<State>,
+    /// States at `continue`, which flow into the next iteration.
+    loop_continues: Vec<State>,
     in_defer: usize,
     defer_outer: Vec<HashSet<LocalId>>,
     declared: Vec<HashSet<LocalId>>,
@@ -50,6 +52,7 @@ pub fn check_program(p: &mut Program, diags: &mut Diagnostics) {
                 diags: Vec::new(),
                 reported: HashSet::new(),
                 loop_breaks: Vec::new(),
+                loop_continues: Vec::new(),
                 in_defer: 0,
                 defer_outer: Vec::new(),
                 declared: vec![HashSet::new()],
@@ -203,6 +206,9 @@ impl Flow<'_> {
                 *st = None;
             }
             StmtKind::Continue => {
+                if let Some(top) = self.loop_continues.last_mut() {
+                    *top = join(top, st);
+                }
                 *st = None;
             }
             StmtKind::Defer(b) => {
@@ -258,14 +264,19 @@ impl Flow<'_> {
     /// one iteration are seen by uses in the next.
     fn loop_flow(&mut self, cond: Option<&Expr>, _step: Option<&Expr>, body: &Block, st: &mut State) {
         let mut entry = st.clone();
-        for _ in 0..3 {
+        // The moved set only grows, so this reaches a fixed point; the bound
+        // is a safeguard.
+        for _ in 0..16 {
             let mut s = entry.clone();
             if let Some(c) = cond {
                 self.expr(c, &mut s);
             }
             self.loop_breaks.push(None);
+            self.loop_continues.push(None);
             self.scoped(body, &mut s);
             let breaks = self.loop_breaks.pop().unwrap();
+            let continues = self.loop_continues.pop().unwrap();
+            let s = join(&s, &continues);
             let next = join(&entry, &s);
             let exit = join(&join(&entry, &s), &breaks);
             if next == entry {

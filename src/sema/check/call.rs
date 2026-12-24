@@ -245,6 +245,23 @@ impl<'p> Checker<'p> {
     }
 
     /// `T(...)`: calls `init`, or builds the structure from named or positional fields.
+    /// Views cannot be generic arguments of a type: the value could outlive
+    /// the memory they borrow.
+    fn view_free_gargs(&mut self, gargs: &[GArg], span: Span) -> bool {
+        for g in gargs {
+            if let GArg::Ty(t) = g
+                && *t != ERROR
+                && self.p.is_view(*t)
+            {
+                let tn = self.ty_name(*t);
+                self.err("V0301", span, format!("`{tn}` borrows memory and cannot be a generic argument"), "view type")
+                    .help("store owned data instead (for example `String` instead of `str`)");
+                return false;
+            }
+        }
+        true
+    }
+
     fn construct(&mut self, ty: TyId, explicit: Option<Vec<GArg>>, args: &[ast::Arg], span: Span, expected: Option<TyId>) -> Expr {
         let ty = match explicit {
             Some(gargs) => match self.p.types.kind(ty).clone() {
@@ -301,6 +318,9 @@ impl<'p> Checker<'p> {
             }
             AdtKind::Struct => {}
         }
+        if !self.view_free_gargs(&gargs, span) {
+            return self.error_expr(span);
+        }
         if let Some(init) = def.init {
             let fdef = &self.p.funcs[init.0 as usize];
             if !self.member_visible(adt, fdef.public, !fdef.public) {
@@ -323,6 +343,9 @@ impl<'p> Checker<'p> {
             }
             if generics.iter().all(|g| subst.contains_key(g)) {
                 gargs = generics.iter().map(|g| subst[g]).collect();
+                if !self.view_free_gargs(&gargs, span) {
+                    return self.error_expr(span);
+                }
             } else {
                 self.err("V0232", span, format!("cannot infer the generic arguments of `{}`", def.name), "add them explicitly")
                     .help(format!("write `{}[...](...)`", def.name));
