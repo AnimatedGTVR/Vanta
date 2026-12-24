@@ -1,0 +1,155 @@
+use std.io
+
+enum Shape [
+    Circle(f64)
+    Rect(f64, f64)
+    Empty
+]
+
+func area(s: Shape) -> f64 = match s [
+    Circle(r): 3.0 * r * r
+    Rect(w, h): w * h
+    Empty: 0.0
+]
+
+type Point [
+    x: i32
+    y: i32
+
+    func sum() -> i32 = x + y
+
+    func shift(mut self, dx: i32) [
+        self.x += dx
+    ]
+]
+
+type Named [
+    name: String
+    id: i32
+
+    init(n: str, id: i32) [
+        self.name = String.from(n)
+        self.id = id
+    ]
+
+    func show() -> str = self.name.as_str()
+]
+
+func biggest[T: Ord](a: T, b: T) -> T [
+    when (a > b) [
+        return a
+    ]
+    return b
+]
+
+interface Greeter [
+    func greet(self) -> i32
+]
+
+impl Greeter for Point [
+    func greet(self) -> i32 = self.x * 100 + self.y
+]
+
+func call_greet[T: Greeter](g: T) -> i32 = g.greet()
+
+enum Fail [
+    Negative
+    TooBig
+]
+
+func check(n: i32) -> i32 ! Fail [
+    when (n < 0) [
+        fail Fail.Negative
+    ]
+    when (n > 100) [
+        fail Fail.TooBig
+    ]
+    return n * 2
+]
+
+func use_check(n: i32) -> i32 ! Fail [
+    v = try check(n)
+    return v + 1
+]
+
+func sum_span(data: span[i32]) -> i32 [
+    region total [
+        acc: i32 = 0
+        each v in data [
+            acc += v
+        ]
+        yield acc
+    ] -> result by reduce
+    return result
+]
+
+func main() -> i32 [
+    io.print(area(Shape.Circle(2.0)))
+    io.print(area(Shape.Rect(3.0, 4.5)))
+    io.print(area(Shape.Empty))
+    p = Point(x: 3, y: 4)
+    p.shift(10)
+    io.print(p.sum())
+    n = Named("widget", 7)
+    io.print(n.show())
+    io.print(biggest(3, 9))
+    io.print(biggest("apple", "pear"))
+    io.print(call_greet(p))
+    match use_check(20) [
+        ok(v): io.print(v)
+        err(_e): io.print("error")
+    ]
+    r = use_check(-5)
+    when (r is err(Fail.Negative)) [
+        io.print("negative rejected")
+    ]
+    numbers: i32[5] = [1, 2, 3, 4, 5]
+    io.print(sum_span(numbers))
+    total = 0
+    each i, v in numbers [
+        when (i % 2 == 0) [
+            continue
+        ]
+        total += v
+    ]
+    io.print(total)
+    s = String.from("abc")
+    defer io.print("deferred")
+    each c in "héllo" [
+        s.push_char(c)
+    ]
+    io.print(s.as_str())
+    io.print(s.len())
+    io.print(to_string(42).as_str())
+    words = "a" + "b" + "c"
+    io.print(words.as_str())
+    x: u8 = 200
+    io.print(x as i32 + 100)
+    io.print(1.5 as f32)
+    io.print(-7 / 2)
+    io.print('z')
+    io.print(true)
+    return 0
+]
+//> 12.0
+//> 13.5
+//> 0.0
+//> 17
+//> widget
+//> 9
+//> pear
+//> 1304
+//> 41
+//> negative rejected
+//> 15
+//> 6
+//> abchéllo
+//> 9
+//> 42
+//> abc
+//> 300
+//> 1.5
+//> -3
+//> z
+//> true
+//> deferred

@@ -1,0 +1,45 @@
+module tests.env_test
+
+use std.env
+use std.fs [IOError]
+use std.collections [List]
+
+test "args and arg" [
+    // The test runner starts each test as `binary --run N`.
+    a = env.args()
+    assert a.len() == env.arg_count(), "count matches"
+    assert a.len() >= 1, "at least the program name"
+    assert env.arg(0) is some(_), "program name"
+    assert env.arg(env.arg_count()) is none, "past the end"
+    when (env.arg(1) is some(flag)) [
+        assert flag.as_str() == "--run", "runner flag"
+    ]
+]
+
+test "get, set, remove" [
+    assert env.get("VANTA_STDLIB_TEST_UNSET_VAR") is none, "unset"
+    env.set("VANTA_STDLIB_TEST_VAR", "héllo=1").unwrap()
+    v = env.get("VANTA_STDLIB_TEST_VAR") ?? String.from("?")
+    assert v.as_str() == "héllo=1", "value round trip"
+    env.set("VANTA_STDLIB_TEST_VAR", "").unwrap()
+    e = env.get("VANTA_STDLIB_TEST_VAR") ?? String.from("?")
+    assert e.as_str() == "", "empty value is still set"
+    env.remove("VANTA_STDLIB_TEST_VAR").unwrap()
+    assert env.get("VANTA_STDLIB_TEST_VAR") is none, "removed"
+    env.remove("VANTA_STDLIB_TEST_VAR").unwrap()
+    assert env.set("", "x") is err(IOError.InvalidInput), "empty name"
+    assert env.set("A=B", "x") is err(IOError.InvalidInput), "name with ="
+]
+
+test "current_dir and set_current_dir" [
+    start = env.current_dir().unwrap()
+    assert start.len() > 0, "non-empty"
+    // The parent directory exists on every system and differs from `start`
+    // unless `start` is a root.
+    env.set_current_dir("..").unwrap()
+    parent = env.current_dir().unwrap()
+    assert parent.len() <= start.len(), "changed to the parent"
+    env.set_current_dir(start.as_str()).unwrap()
+    assert env.current_dir().unwrap().as_str() == start.as_str(), "changed back"
+    assert env.set_current_dir("/definitely/not/here") is err(IOError.NotFound), "missing directory"
+]

@@ -1,0 +1,10 @@
+use std.io
+
+func main() -> i32 [
+    s = String.from("abc")
+    each c in s.as_str() [
+        s.push_char('x')
+    ]
+    io.print(s.as_str())
+    return 0
+]

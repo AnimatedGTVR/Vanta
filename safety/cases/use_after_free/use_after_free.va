@@ -1,0 +1,10 @@
+use std.io
+
+func consume(own s: String) []
+
+func main() -> i32 [
+    s = String.from("hello")
+    consume(s)
+    io.print(s.as_str())
+    return 0
+]

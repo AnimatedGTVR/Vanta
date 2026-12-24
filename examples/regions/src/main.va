@@ -1,0 +1,71 @@
+/// Regions name a computation, state what it produces, and say how it may be
+/// executed (`by` tactics). The compiler checks that the tactics are valid for
+/// the code: `reduce` needs a real reduction, `parallel` needs independent
+/// iterations, and a region cannot write to variables outside it.
+module regions
+
+use std.io
+
+const N: usize = 1000
+
+/// A reduction: the accumulator is only updated with `+=`, so the compiler may
+/// reassociate it (and vectorize it with `simd`).
+func dot(a: span[f64], b: span[f64]) -> f64 [
+    region products [
+        acc = 0.0
+        each i in 0..a.len() [
+            acc += a[i] * b[i]
+        ]
+        yield acc
+    ] -> result by [reduce, simd]
+    return result
+]
+
+/// A data-parallel loop: each iteration writes only its own element.
+func square_all(mut data: span[i64]) [
+    region squares [
+        each ref v in data [
+            v = v * v
+        ]
+    ] by [unroll(4)]
+]
+
+/// A parallel reduction over many elements runs on several threads
+/// (VANTA_THREADS limits the count; small inputs stay on one thread).
+func count_multiples(limit: i64, k: i64) -> i64 [
+    region counting [
+        n: i64 = 0
+        each i in 0..limit [
+            when (i % k == 0) [ n += 1 ]
+        ]
+        yield n
+    ] -> result by [parallel, reduce]
+    return result
+]
+
+/// Rarely executed code can be marked `cold` so the hot path stays compact.
+func check(value: i64) -> bool [
+    when (value < 0) [
+        io.print("negative value")
+        return false
+    ]
+    return true
+] by cold
+
+func main() -> i32 [
+    a: f64[N] = zeroed[f64[N]]()
+    b: f64[N] = zeroed[f64[N]]()
+    each i in 0..N [
+        a[i] = i as f64
+        b[i] = 2.0
+    ]
+    io.print(dot(a, b))
+
+    values: i64[8] = [1, 2, 3, 4, 5, 6, 7, 8]
+    square_all(values)
+    io.print(values[7])
+
+    io.print(count_multiples(10000000, 7))
+    io.print(check(values[0]))
+    return 0
+]

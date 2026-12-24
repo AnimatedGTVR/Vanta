@@ -1,0 +1,4 @@
+func main() -> i32 {
+    return 0
+}
+//! V0101

@@ -1,0 +1,26 @@
+use std.io
+
+// Counts the points of a 4000 x 4000 grid over [-2, 0.5] x [-1.25, 1.25]
+// that stay bounded for 100 iterations.
+func main() -> i32 [
+    size = 4000
+    inside: i64 = 0
+    each py in 0..size [
+        ci = (py as f64) * 2.5 / (size as f64) - 1.25
+        each px in 0..size [
+            cr = (px as f64) * 2.5 / (size as f64) - 2.0
+            zr = 0.0
+            zi = 0.0
+            k = 0
+            while (k < 100 && zr * zr + zi * zi <= 4.0) [
+                t = zr * zr - zi * zi + cr
+                zi = 2.0 * zr * zi + ci
+                zr = t
+                k += 1
+            ]
+            when (k == 100) [ inside += 1 ]
+        ]
+    ]
+    io.print(inside)
+    return 0
+]

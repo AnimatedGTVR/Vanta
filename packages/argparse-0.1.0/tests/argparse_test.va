@@ -1,0 +1,50 @@
+module argparse_test
+
+use argparse [Parser, ArgError]
+use std.collections [List]
+
+func list(items: span[str]) -> List[String] [
+    out = List[String]()
+    each s in items [ out.push(String.from(s)) ]
+    return out
+]
+
+func parser() -> Parser [
+    p = Parser()
+    p.flag("verbose", "v")
+    p.option("out", "o")
+    return p
+]
+
+test "flags, options and positionals" [
+    items = list(["prog", "-v", "input.txt", "--out", "a.bin", "more"])
+    p = parser()
+    r = p.parse(items.as_span(), 1)
+    assert r is ok(_)
+    args = r.unwrap()
+    assert args.has("verbose")
+    assert (args.value("out") ?? String()).as_str() == "a.bin"
+    assert args.positionals().len() == 2
+    assert args.positionals()[1].as_str() == "more"
+]
+
+test "inline values and the separator" [
+    items = list(["--out=x.txt", "--", "-v"])
+    p = parser()
+    args = p.parse(items.as_span(), 0).unwrap()
+    assert (args.value("out") ?? String()).as_str() == "x.txt"
+    assert !args.has("verbose")
+    assert args.positionals()[0].as_str() == "-v"
+]
+
+test "errors" [
+    p = parser()
+    a = list(["--color"])
+    assert p.parse(a.as_span(), 0) is err(ArgError.UnknownOption(_))
+    b = list(["-o"])
+    r = p.parse(b.as_span(), 0)
+    assert r is err(_)
+    when (r is err(e)) [
+        assert to_string(e).as_str() == "option -o needs a value"
+    ]
+]

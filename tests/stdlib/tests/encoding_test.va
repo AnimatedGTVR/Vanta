@@ -1,0 +1,62 @@
+module tests.encoding_test
+
+use std.encoding
+use std.encoding [DecodeError]
+
+test "hex_encode and hex_decode round trip" [
+    assert encoding.hex_encode("Hi!".bytes()).as_str() == "486921", "encode"
+    assert encoding.hex_encode("".bytes()).as_str() == "", "encode empty"
+    d = encoding.hex_decode("48692A").unwrap()
+    assert d.len() == 3 && d[0] == 0x48 && d[2] == 0x2a, "decode mixed case"
+    all = encoding.hex_decode("00ff10").unwrap()
+    assert all[1] == 255, "decode ff"
+]
+
+test "hex_decode errors" [
+    assert encoding.hex_decode("abc") is err(DecodeError.InvalidLength), "odd length"
+    assert encoding.hex_decode("4g") is err(DecodeError.InvalidCharacter(1)), "bad digit"
+    r = encoding.hex_decode("zz")
+    when (r is err(e)) [
+        assert to_string(e).as_str() == "invalid character at byte 0", "Display"
+    ] else [
+        assert false, "expected an error"
+    ]
+]
+
+test "base64_encode pads correctly" [
+    assert encoding.base64_encode("".bytes()).as_str() == "", "empty"
+    assert encoding.base64_encode("f".bytes()).as_str() == "Zg==", "one byte"
+    assert encoding.base64_encode("fo".bytes()).as_str() == "Zm8=", "two bytes"
+    assert encoding.base64_encode("foo".bytes()).as_str() == "Zm9v", "three bytes"
+    assert encoding.base64_encode("foobar".bytes()).as_str() == "Zm9vYmFy", "six bytes"
+    bin = [0xfb as u8, 0xff, 0xfe]
+    assert encoding.base64_encode(bin[0..3]).as_str() == "+//+", "plus and slash"
+]
+
+test "base64_decode round trip" [
+    d = encoding.base64_decode("Zm9vYmE=").unwrap()
+    assert (utf8_str(d.as_span()) ?? "<none>") == "fooba", "decode with one pad"
+    d2 = encoding.base64_decode("Zg==").unwrap()
+    assert d2.len() == 1 && d2[0] == 102, "decode with two pads"
+    d3 = encoding.base64_decode("+//+").unwrap()
+    assert d3[0] == 0xfb && d3[2] == 0xfe, "decode plus and slash"
+    assert encoding.base64_decode("").unwrap().len() == 0, "decode empty"
+]
+
+test "base64_decode errors" [
+    assert encoding.base64_decode("abc") is err(DecodeError.InvalidLength), "length"
+    assert encoding.base64_decode("ab=c") is err(DecodeError.InvalidPadding), "pad in the middle"
+    assert encoding.base64_decode("Zg==Zg==") is err(DecodeError.InvalidPadding), "pad before the end"
+    assert encoding.base64_decode("=AAA") is err(DecodeError.InvalidPadding), "pad first"
+    assert encoding.base64_decode("ab!d") is err(DecodeError.InvalidCharacter(2)), "bad character"
+]
+
+test "utf8_valid" [
+    assert encoding.utf8_valid("héllo €".bytes()), "valid"
+    bad = [0xff as u8, 0x41]
+    assert !encoding.utf8_valid(bad[0..2]), "invalid byte"
+    overlong = [0xc0 as u8, 0x80]
+    assert !encoding.utf8_valid(overlong[0..2]), "overlong"
+    cut = [0xe2 as u8, 0x82]
+    assert !encoding.utf8_valid(cut[0..2]), "truncated"
+]

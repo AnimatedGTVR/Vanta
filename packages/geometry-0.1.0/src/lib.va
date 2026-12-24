@@ -1,0 +1,64 @@
+/// Small value types for 2D and 3D geometry.
+module geometry
+
+use std.math
+
+/// A 2D vector.
+public type Vec2 [
+    public x: f64
+    public y: f64
+
+    public func add(other: Vec2) -> Vec2 = Vec2(x: x + other.x, y: y + other.y)
+    public func sub(other: Vec2) -> Vec2 = Vec2(x: x - other.x, y: y - other.y)
+    public func scale(k: f64) -> Vec2 = Vec2(x: x * k, y: y * k)
+    public func dot(other: Vec2) -> f64 = x * other.x + y * other.y
+    /// The z component of the 3D cross product.
+    public func cross(other: Vec2) -> f64 = x * other.y - y * other.x
+    public func length() -> f64 = math.sqrt(self.dot(self))
+    public func distance(other: Vec2) -> f64 = self.sub(other).length()
+    /// The vector with length 1 in the same direction, or `none` for the zero vector.
+    public func normalized() -> Vec2? [
+        len = self.length()
+        when (len == 0.0) [ return none ]
+        return self.scale(1.0 / len)
+    ]
+]
+
+/// A 3D vector.
+public type Vec3 [
+    public x: f64
+    public y: f64
+    public z: f64
+
+    public func add(other: Vec3) -> Vec3 = Vec3(x: x + other.x, y: y + other.y, z: z + other.z)
+    public func sub(other: Vec3) -> Vec3 = Vec3(x: x - other.x, y: y - other.y, z: z - other.z)
+    public func scale(k: f64) -> Vec3 = Vec3(x: x * k, y: y * k, z: z * k)
+    public func dot(other: Vec3) -> f64 = x * other.x + y * other.y + z * other.z
+    public func cross(other: Vec3) -> Vec3 = Vec3(x: y * other.z - z * other.y, y: z * other.x - x * other.z, z: x * other.y - y * other.x)
+    public func length() -> f64 = math.sqrt(self.dot(self))
+]
+
+impl Display for Vec2 [
+    func fmt(self, mut f: Formatter) [
+        f.write("(")
+        f.write_f64(x)
+        f.write(", ")
+        f.write_f64(y)
+        f.write(")")
+    ]
+]
+
+impl Display for Vec3 [
+    func fmt(self, mut f: Formatter) [
+        f.write("(")
+        f.write_f64(x)
+        f.write(", ")
+        f.write_f64(y)
+        f.write(", ")
+        f.write_f64(z)
+        f.write(")")
+    ]
+]
+
+/// Area of the triangle a, b, c (always non-negative).
+public func triangle_area(a: Vec2, b: Vec2, c: Vec2) -> f64 = math.abs(b.sub(a).cross(c.sub(a))) / 2.0

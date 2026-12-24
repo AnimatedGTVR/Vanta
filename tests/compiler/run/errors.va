@@ -1,0 +1,60 @@
+use std.io
+
+enum ParseError [
+    Empty
+    BadDigit(char)
+    Overflow
+]
+
+func parse(text: str) -> i32 ! ParseError [
+    when (text.len() == 0) [ fail ParseError.Empty ]
+    n: i32 = 0
+    each c in text [
+        when (c < '0' || c > '9') [ fail ParseError.BadDigit(c) ]
+        d = (c as u32 - '0' as u32) as i32
+        when (n > (2147483647 - d) / 10) [ fail ParseError.Overflow ]
+        n = n * 10 + d
+    ]
+    return n
+]
+
+func sum2(a: str, b: str) -> i32 ! ParseError [
+    return try parse(a) + try parse(b)
+]
+
+func show(text: str) [
+    match parse(text) [
+        ok(v): io.print(v)
+        err(e): match e [
+            Empty: io.print("empty")
+            BadDigit(c): [
+                io.write("bad digit ")
+                io.print(c)
+            ]
+            Overflow: io.print("overflow")
+        ]
+    ]
+]
+
+func main() -> i32 [
+    show("1234")
+    show("")
+    show("12x4")
+    show("99999999999")
+    match sum2("40", "2") [
+        ok(v): io.print(v)
+        err(_): io.print("error")
+    ]
+    r = sum2("40", "?")
+    when (r is err(ParseError.BadDigit(c))) [
+        io.write("bad digit ")
+        io.print(c)
+    ]
+    return 0
+]
+//> 1234
+//> empty
+//> bad digit x
+//> overflow
+//> 42
+//> bad digit ?

@@ -1,0 +1,8 @@
+func release(own s: String) []
+
+func main() -> i32 [
+    s = String.from("hello")
+    release(s)
+    release(s)
+    return 0
+]

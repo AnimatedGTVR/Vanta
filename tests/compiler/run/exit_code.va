@@ -1,0 +1,4 @@
+func main() -> i32 [
+    return 3
+]
+//? exit 3

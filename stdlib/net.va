@@ -1,0 +1,253 @@
+/// Minimal blocking TCP over IPv4.
+///
+/// Every call blocks until it completes; there are no timeouts in 0.1.
+/// Sockets are closed when their value goes out of scope. On Windows the
+/// Winsock library (`ws2_32.dll`) is loaded at run time on first use, so no
+/// extra link flags are needed. Writing to a connection the peer has closed
+/// fails with `ConnectionReset` instead of raising `SIGPIPE`.
+module std.net
+
+extern "vt_net_listen" func rt_listen(host: ptr[u8], n: usize, port: u16, backlog: i32, out: ptr[isize]) -> i32
+extern "vt_net_accept" func rt_accept(listener: isize, out: ptr[isize]) -> i32
+extern "vt_net_connect" func rt_connect(host: ptr[u8], n: usize, port: u16, out: ptr[isize]) -> i32
+extern "vt_net_recv" func rt_recv(s: isize, buf: ptr[u8], cap: usize, got: ptr[usize]) -> i32
+extern "vt_net_send" func rt_send(s: isize, buf: ptr[u8], len: usize, sent: ptr[usize]) -> i32
+extern "vt_net_shutdown" func rt_shutdown(s: isize, how: i32) -> i32
+extern "vt_net_close" func rt_close(s: isize)
+extern "vt_net_local_port" func rt_local_port(s: isize, port: ptr[u16]) -> i32
+extern "vt_net_set_nodelay" func rt_set_nodelay(s: isize, on: bool) -> i32
+
+/// Why a network operation failed.
+public enum NetError [
+    /// Nothing is listening at the address.
+    ConnectionRefused
+    /// The local address and port are already in use.
+    AddressInUse
+    /// The address is not available on this machine.
+    AddressNotAvailable
+    /// The host name could not be resolved to an IPv4 address.
+    HostNotFound
+    /// The connection was reset or closed by the peer.
+    ConnectionReset
+    /// The operation timed out (as decided by the operating system).
+    TimedOut
+    /// The operating system refused the operation.
+    PermissionDenied
+    /// An argument was not acceptable (for example an empty host name).
+    InvalidInput
+    /// The network library could not be loaded (Windows only).
+    Unavailable
+    /// Another operating-system error: `errno` on POSIX, `WSAGetLastError()`
+    /// on Windows.
+    Other(i32)
+]
+
+impl Display for NetError [
+    func fmt(self, mut f: Formatter) [
+        match self [
+            ConnectionRefused: f.write("connection refused")
+            AddressInUse: f.write("address in use")
+            AddressNotAvailable: f.write("address not available")
+            HostNotFound: f.write("host not found")
+            ConnectionReset: f.write("connection reset")
+            TimedOut: f.write("timed out")
+            PermissionDenied: f.write("permission denied")
+            InvalidInput: f.write("invalid input")
+            Unavailable: f.write("network library unavailable")
+            Other(code): [
+                f.write("network error ")
+                f.write_int(code as i64)
+            ]
+        ]
+    ]
+]
+
+func error_from_status(status: i32) -> NetError [
+    when (status == 1) [
+        return NetError.ConnectionRefused
+    ] else when (status == 2) [
+        return NetError.AddressInUse
+    ] else when (status == 3) [
+        return NetError.AddressNotAvailable
+    ] else when (status == 4) [
+        return NetError.HostNotFound
+    ] else when (status == 5) [
+        return NetError.ConnectionReset
+    ] else when (status == 6) [
+        return NetError.TimedOut
+    ] else when (status == 7) [
+        return NetError.PermissionDenied
+    ] else when (status == 8) [
+        return NetError.InvalidInput
+    ] else when (status == 9) [
+        return NetError.Unavailable
+    ] else when (status >= 1000) [
+        return NetError.Other(status - 1000)
+    ]
+    return NetError.Other(status)
+]
+
+func check(status: i32) -> void ! NetError [
+    when (status != 0) [
+        fail error_from_status(status)
+    ]
+]
+
+/// A socket listening for TCP connections.
+public type TcpListener [
+    handle: isize = -1
+
+    init() []
+
+    deinit [
+        when (self.handle != -1) [
+            unsafe [
+                rt_close(self.handle)
+            ]
+        ]
+    ]
+
+    /// Listens on `address` (an IPv4 address or host name; `"0.0.0.0"` for
+    /// every interface) and `port`. Port 0 picks a free port; read it back
+    /// with `local_port`.
+    public static func bind(address: str, port: u16) -> TcpListener ! NetError [
+        h: isize = -1
+        status: i32 = 0
+        unsafe [
+            status = rt_listen(address.as_ptr(), address.len(), port, 128, addr(h))
+        ]
+        try check(status)
+        l = TcpListener()
+        l.handle = h
+        return l
+    ]
+
+    /// Waits for the next incoming connection.
+    public func accept() -> TcpStream ! NetError [
+        h: isize = -1
+        status: i32 = 0
+        unsafe [
+            status = rt_accept(self.handle, addr(h))
+        ]
+        try check(status)
+        s = TcpStream()
+        s.handle = h
+        return s
+    ]
+
+    /// The local port the listener is bound to.
+    public func local_port() -> u16 ! NetError [
+        port: u16 = 0
+        status: i32 = 0
+        unsafe [
+            status = rt_local_port(self.handle, addr(port))
+        ]
+        try check(status)
+        return port
+    ]
+]
+
+/// A connected TCP stream.
+public type TcpStream [
+    handle: isize = -1
+
+    init() []
+
+    deinit [
+        when (self.handle != -1) [
+            unsafe [
+                rt_close(self.handle)
+            ]
+        ]
+    ]
+
+    /// Connects to `host` (an IPv4 address or a name resolved to IPv4) on
+    /// `port`, trying each resolved address in turn.
+    public static func connect(host: str, port: u16) -> TcpStream ! NetError [
+        h: isize = -1
+        status: i32 = 0
+        unsafe [
+            status = rt_connect(host.as_ptr(), host.len(), port, addr(h))
+        ]
+        try check(status)
+        s = TcpStream()
+        s.handle = h
+        return s
+    ]
+
+    /// Reads up to `buf.len()` bytes and returns how many were read; 0 means
+    /// the peer closed its side.
+    public func read(mut self, mut buf: span[u8]) -> usize ! NetError [
+        when (buf.len() == 0) [
+            return 0
+        ]
+        got: usize = 0
+        status: i32 = 0
+        unsafe [
+            status = rt_recv(self.handle, buf.as_ptr(), buf.len(), addr(got))
+        ]
+        try check(status)
+        return got
+    ]
+
+    /// Writes some of `data` and returns how many bytes were sent.
+    public func write(mut self, data: span[u8]) -> usize ! NetError [
+        when (data.len() == 0) [
+            return 0
+        ]
+        sent: usize = 0
+        status: i32 = 0
+        unsafe [
+            status = rt_send(self.handle, data.as_ptr(), data.len(), addr(sent))
+        ]
+        try check(status)
+        return sent
+    ]
+
+    /// Writes all of `data`.
+    public func write_all(mut self, data: span[u8]) -> void ! NetError [
+        done: usize = 0
+        while (done < data.len()) [
+            n = try self.write(data[done..])
+            when (n == 0) [
+                fail NetError.ConnectionReset
+            ]
+            done += n
+        ]
+    ]
+
+    /// Writes all of `text`.
+    public func write_str(mut self, text: str) -> void ! NetError [
+        try self.write_all(text.bytes())
+    ]
+
+    /// Closes the sending side: the peer's reads then return 0 once the
+    /// data already sent has arrived.
+    public func shutdown_write(mut self) -> void ! NetError [
+        status: i32 = 0
+        unsafe [
+            status = rt_shutdown(self.handle, 1)
+        ]
+        try check(status)
+    ]
+
+    /// Turns Nagle's algorithm off (`true`) so small writes are sent at once.
+    public func set_nodelay(mut self, on: bool) -> void ! NetError [
+        status: i32 = 0
+        unsafe [
+            status = rt_set_nodelay(self.handle, on)
+        ]
+        try check(status)
+    ]
+
+    /// The local port of this connection.
+    public func local_port() -> u16 ! NetError [
+        port: u16 = 0
+        status: i32 = 0
+        unsafe [
+            status = rt_local_port(self.handle, addr(port))
+        ]
+        try check(status)
+        return port
+    ]
+]

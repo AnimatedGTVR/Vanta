@@ -1,0 +1,4 @@
+[package]
+name = "c_interop"
+version = "0.1.0"
+description = "Calling C functions and exporting Vanta functions to C"

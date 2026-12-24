@@ -1,0 +1,11 @@
+func count(limit: i64) -> i64 [
+    region counting [
+        n: i64 = 0
+        each i in 0..limit [ n += 1 ]
+        yield n
+    ] -> result by parallel
+    return result
+]
+
+func main() -> i32 = count(10) as i32
+//! V0611

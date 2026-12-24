@@ -1,0 +1,7 @@
+func main() -> i32 [
+    region work [
+        x = 1
+    ] by [teleport]
+    return 0
+]
+//! V0602

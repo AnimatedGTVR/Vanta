@@ -1,0 +1,49 @@
+module tests.io_test
+
+use std.io
+use std.fs
+use std.fs [File]
+use std.env
+use std.path
+use std.process
+
+compile when (target.os == "linux") [
+    extern "dup2" func c_dup2(from: i32, to: i32) -> i32
+]
+
+test "push_lossy replaces invalid bytes" [
+    s = String()
+    io.push_lossy(s, "ok".bytes())
+    bad = [0x61 as u8, 0xff, 0x62, 0xe2, 0x82, 0xac]
+    io.push_lossy(s, bad[0..6])
+    assert s.as_str() == "oka\u{FFFD}b€", "replacement character"
+]
+
+test "print, write and eprint" [
+    io.write("io.write ")
+    io.print("io.print")
+    io.eprint("io.eprint (stderr)")
+]
+
+test "read_line reads lines from standard input" [
+    compile when (target.os == "linux") [
+        base = env.get("TMPDIR") ?? String.from("/tmp")
+        leaf = concat("vanta_stdlib_stdin_", to_string(process.id()).as_str())
+        p = path.join(base.as_str(), leaf.as_str())
+        fs.write_file(p.as_str(), "first\r\nsecond\n\nlast").unwrap()
+        f = File.open(p.as_str()).unwrap()
+        unsafe [
+            c_dup2(f.raw_handle() as i32, 0)
+        ]
+        a = io.read_line() ?? String.from("?")
+        b = io.read_line() ?? String.from("?")
+        c = io.read_line() ?? String.from("?")
+        d = io.read_line() ?? String.from("?")
+        assert a.as_str() == "first", "CRLF stripped"
+        assert b.as_str() == "second", "second line"
+        assert c.as_str() == "", "empty line"
+        assert d.as_str() == "last", "last line without newline"
+        assert io.read_line() is none, "end of input"
+        fs.remove(p.as_str()).unwrap()
+    ]
+]

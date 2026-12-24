@@ -1,0 +1,58 @@
+use std.io
+
+type Pair[T: Copy] [
+    first: T
+    second: T
+
+    func swap(mut self) [
+        tmp = self.first
+        self.first = self.second
+        self.second = tmp
+    ]
+]
+
+func largest[T: Ord + Copy](items: span[T]) -> T [
+    best = items[0]
+    each v in items [
+        when (v > best) [ best = v ]
+    ]
+    return best
+]
+
+type Stack[T, N: usize] [
+    items: T[N]
+    count: usize = 0
+
+    func push(mut self, own v: T) -> bool [
+        when (count == N) [ return false ]
+        self.items[count] = v
+        self.count += 1
+        return true
+    ]
+]
+
+func main() -> i32 [
+    p = Pair[i32](first: 1, second: 2)
+    p.swap()
+    io.print(p.first)
+    q = Pair(first: 1.5, second: 2.5)
+    io.print(q.second)
+    xs: i64[3] = [4, 99, 7]
+    io.print(largest(xs))
+    cs: char[3] = ['a', 'q', 'c']
+    io.print(largest(cs))
+    s = Stack[i32, 2](items: [0, 0])
+    io.print(s.push(1))
+    io.print(s.push(2))
+    io.print(s.push(3))
+    io.print(s.count)
+    return 0
+]
+//> 2
+//> 2.5
+//> 99
+//> q
+//> true
+//> true
+//> false
+//> 2

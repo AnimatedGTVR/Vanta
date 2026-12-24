@@ -1,0 +1,53 @@
+use std.io
+
+func classify(n: i32) -> str [
+    when (n < 0) [
+        return "negative"
+    ] else when (n == 0) [
+        return "zero"
+    ] else [
+        return "positive"
+    ]
+]
+
+func main() -> i32 [
+    io.print(classify(-4))
+    io.print(classify(0))
+    io.print(classify(9))
+    i = 0
+    while (i < 10) [
+        i += 1
+        when (i == 3) [ continue ]
+        when (i == 6) [ break ]
+        io.print(i)
+    ]
+    sum = 0
+    each k in 0..=10 [
+        sum += k
+    ]
+    io.print(sum)
+    each k in 0..3 [
+        each j in 0..3 [
+            when (j > k) [ break ]
+            sum -= 1
+        ]
+    ]
+    io.print(sum)
+    grade = match sum / 10 [
+        4: "A"
+        5: "B"
+        else: "C"
+    ]
+    io.print(grade)
+    return 0
+]
+//> negative
+//> zero
+//> positive
+//> 1
+//> 2
+//> 4
+//> 5
+//> 55
+//> 49
+//> A

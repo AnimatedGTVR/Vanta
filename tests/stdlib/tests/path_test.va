@@ -1,0 +1,46 @@
+module tests.path_test
+
+use std.path
+
+test "join" [
+    assert path.join("a", "b").as_str() == concat("a", concat(path.SEPARATOR, "b")).as_str(), "inserts the separator"
+    assert path.join("a/", "b").as_str() == "a/b", "keeps an existing separator"
+    assert path.join("a", "/abs").as_str() == "/abs", "absolute second part wins"
+    assert path.join("", "b").as_str() == "b", "empty first part"
+    assert path.join("a", "").as_str() == "a", "empty second part"
+]
+
+test "file_name, extension, stem" [
+    assert path.file_name("/x/y/z.txt") == "z.txt", "file_name"
+    assert path.file_name("dir/sub/") == "sub", "trailing separator"
+    assert path.file_name("C:\\dir\\f.md") == "f.md", "backslashes"
+    assert path.file_name("/") == "" && path.file_name("") == "", "root and empty"
+    assert (path.extension("a.tar.gz") ?? "<none>") == "gz", "extension"
+    assert path.extension(".profile") is none, "leading dot only"
+    assert path.extension("noext") is none, "no dot"
+    assert path.stem("dir/a.tar.gz") == "a.tar", "stem"
+    assert path.stem(".profile") == ".profile", "stem of a dotfile"
+]
+
+test "parent" [
+    assert (path.parent("a/b/c") ?? "<none>") == "a/b", "relative"
+    assert (path.parent("/a") ?? "<none>") == "/", "child of root"
+    assert (path.parent("C:\\a") ?? "<none>") == "C:\\", "child of a drive root"
+    assert (path.parent("a/b//") ?? "<none>") == "a", "trailing separators"
+    assert path.parent("a") is none, "no separator"
+    assert path.parent("/") is none, "root"
+    assert path.parent("") is none, "empty"
+]
+
+test "is_absolute and is_separator" [
+    assert path.is_absolute("/usr") && path.is_absolute("\\x"), "rooted"
+    assert path.is_absolute("C:\\x") && path.is_absolute("d:/x"), "drives"
+    assert !path.is_absolute("C:x") && !path.is_absolute("rel/x"), "relative"
+    assert path.is_separator(47) && path.is_separator(92) && !path.is_separator(58), "separators"
+]
+
+test "with_extension" [
+    assert path.with_extension("dir/a.txt", "md").as_str() == "dir/a.md", "replace"
+    assert path.with_extension("dir/a", "md").as_str() == "dir/a.md", "add"
+    assert path.with_extension("dir/a.txt", "").as_str() == "dir/a", "remove"
+]

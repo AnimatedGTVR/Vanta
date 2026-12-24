@@ -1,0 +1,58 @@
+/// Running other programs and ending this one.
+module std.process
+
+use std.fs [IOError]
+use std.fs
+use std.memory
+
+extern "vt_exit" func rt_exit(code: i32) -> never
+extern "vt_process_run" func rt_run(ptrs: ptr[ptr[u8]], lens: ptr[usize], argc: usize, code: ptr[i32]) -> i32
+extern "vt_process_id" func rt_process_id() -> u32
+
+/// Ends the program with exit status `code`. Values still in scope are not
+/// dropped (their memory is returned to the OS); standard output written
+/// through `io` is unbuffered, so nothing is lost.
+public func exit(code: i32) -> never [
+    unsafe [
+        rt_exit(code)
+    ]
+]
+
+/// Runs `program` with `args` and waits for it to finish, returning its
+/// exit status. `program` is looked up on `PATH` when it has no directory
+/// part. The child shares this process's standard input, output and error.
+///
+/// On POSIX a program ended by signal `n` returns `128 + n`. A program that
+/// cannot be started fails with `NotFound` (or another `IOError`).
+/// On Windows the arguments are quoted for the Microsoft C runtime's
+/// command-line parsing; programs that parse their command line
+/// differently (such as `cmd.exe`) may see them differently.
+public func run(program: str, args: span[str]) -> i32 ! IOError [
+    n = args.len() + 1
+    code: i32 = 0
+    status: i32 = 0
+    unsafe [
+        ptrs = memory.alloc[ptr[u8]](n)
+        lens = memory.alloc[usize](n)
+        ptrs[0] = program.as_ptr()
+        lens[0] = program.len()
+        each i, a in args [
+            ptrs[i + 1] = a.as_ptr()
+            lens[i + 1] = a.len()
+        ]
+        status = rt_run(ptrs, lens, n, addr(code))
+        memory.free[ptr[u8]](ptrs, n)
+        memory.free[usize](lens, n)
+    ]
+    when (status != 0) [
+        fail fs.error_from_status(status)
+    ]
+    return code
+]
+
+/// The operating system's identifier for this process.
+public func id() -> u32 [
+    unsafe [
+        return rt_process_id()
+    ]
+]

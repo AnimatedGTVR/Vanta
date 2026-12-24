@@ -1,0 +1,435 @@
+/// Text functions over `str`.
+///
+/// Positions are byte offsets. Searching works on bytes, which is correct for
+/// UTF-8 because a valid pattern only matches at character boundaries. Case
+/// conversion and whitespace trimming are ASCII-only.
+module std.strings
+
+use std.collections [List]
+
+extern "vt_parse_f64" func rt_parse_f64(p: ptr[u8], n: usize, out: ptr[f64]) -> bool
+
+/// Why `parse_int` or `parse_float` rejected its input.
+public enum ParseError [
+    /// The text was empty (or only a sign).
+    Empty
+    /// The text contains a character that is not part of a number.
+    InvalidDigit
+    /// The number does not fit in the result type.
+    Overflow
+]
+
+impl Display for ParseError [
+    func fmt(self, mut f: Formatter) [
+        match self [
+            Empty: f.write("cannot parse a number from empty text")
+            InvalidDigit: f.write("invalid character in number")
+            Overflow: f.write("number is out of range")
+        ]
+    ]
+]
+
+// ----- Searching ------------------------------------------------------------
+
+/// The byte offset of the first occurrence of `pattern` in `text`. An empty
+/// pattern matches at 0.
+public func find(text: str, pattern: str) -> usize? = find_from(text, pattern, 0)
+
+/// The byte offset of the first occurrence of `pattern` at or after `start`.
+public func find_from(text: str, pattern: str, start: usize) -> usize? [
+    n = text.len()
+    m = pattern.len()
+    when (m > n || start > n - m) [
+        return none
+    ]
+    t = text.bytes()
+    p = pattern.bytes()
+    i = start
+    while (i + m <= n) [
+        j: usize = 0
+        while (j < m && t[i + j] == p[j]) [
+            j += 1
+        ]
+        when (j == m) [
+            return i
+        ]
+        i += 1
+    ]
+    return none
+]
+
+/// The byte offset of the last occurrence of `pattern` in `text`.
+public func rfind(text: str, pattern: str) -> usize? [
+    n = text.len()
+    m = pattern.len()
+    when (m > n) [
+        return none
+    ]
+    t = text.bytes()
+    p = pattern.bytes()
+    i = n - m + 1
+    while (i > 0) [
+        i -= 1
+        j: usize = 0
+        while (j < m && t[i + j] == p[j]) [
+            j += 1
+        ]
+        when (j == m) [
+            return i
+        ]
+    ]
+    return none
+]
+
+/// Whether `pattern` occurs in `text`.
+public func contains(text: str, pattern: str) -> bool = find(text, pattern) is some(_)
+
+/// Whether `text` begins with `prefix`.
+public func starts_with(text: str, prefix: str) -> bool [
+    when (prefix.len() > text.len()) [
+        return false
+    ]
+    t = text.bytes()
+    p = prefix.bytes()
+    each i in 0..p.len() [
+        when (t[i] != p[i]) [
+            return false
+        ]
+    ]
+    return true
+]
+
+/// Whether `text` ends with `suffix`.
+public func ends_with(text: str, suffix: str) -> bool [
+    when (suffix.len() > text.len()) [
+        return false
+    ]
+    t = text.bytes()
+    s = suffix.bytes()
+    off = t.len() - s.len()
+    each i in 0..s.len() [
+        when (t[off + i] != s[i]) [
+            return false
+        ]
+    ]
+    return true
+]
+
+/// Number of non-overlapping occurrences of `pattern`. An empty pattern
+/// counts 0.
+public func count(text: str, pattern: str) -> usize [
+    when (pattern.len() == 0) [
+        return 0
+    ]
+    n: usize = 0
+    pos: usize = 0
+    while (find_from(text, pattern, pos) is some(i)) [
+        n += 1
+        pos = i + pattern.len()
+    ]
+    return n
+]
+
+// ----- Trimming -------------------------------------------------------------
+
+/// Whether `b` is ASCII whitespace: space, tab, line feed, vertical tab,
+/// form feed or carriage return.
+public func is_space(b: u8) -> bool = b == 32 || (b >= 9 && b <= 13)
+
+/// Whether `b` is an ASCII digit.
+public func is_digit(b: u8) -> bool = b >= 48 && b <= 57
+
+/// Whether `b` is an ASCII letter.
+public func is_alpha(b: u8) -> bool = (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+
+/// `text` without leading ASCII whitespace.
+public func trim_start(text: str) -> str [
+    b = text.bytes()
+    i: usize = 0
+    while (i < b.len() && is_space(b[i])) [
+        i += 1
+    ]
+    return text[i..]
+]
+
+/// `text` without trailing ASCII whitespace.
+public func trim_end(text: str) -> str [
+    b = text.bytes()
+    n = b.len()
+    while (n > 0 && is_space(b[n - 1])) [
+        n -= 1
+    ]
+    return text[0..n]
+]
+
+/// `text` without leading and trailing ASCII whitespace.
+public func trim(text: str) -> str = trim_end(trim_start(text))
+
+// ----- Splitting and joining ------------------------------------------------
+
+/// The pieces of `text` between occurrences of `sep`, copied into strings.
+/// Adjacent separators produce empty pieces; `split("", ",")` is one empty
+/// piece. An empty `sep` returns the whole text as one piece.
+public func split(text: str, sep: str) -> List[String] [
+    out = List[String]()
+    when (sep.len() == 0) [
+        out.push(String.from(text))
+        return out
+    ]
+    start: usize = 0
+    while (find_from(text, sep, start) is some(i)) [
+        out.push(String.from(text[start..i]))
+        start = i + sep.len()
+    ]
+    out.push(String.from(text[start..]))
+    return out
+]
+
+/// The pieces of `text` separated by ASCII whitespace; empty pieces are
+/// skipped.
+public func split_whitespace(text: str) -> List[String] [
+    out = List[String]()
+    b = text.bytes()
+    i: usize = 0
+    while (i < b.len()) [
+        while (i < b.len() && is_space(b[i])) [
+            i += 1
+        ]
+        start = i
+        while (i < b.len() && !is_space(b[i])) [
+            i += 1
+        ]
+        when (i > start) [
+            out.push(String.from(text[start..i]))
+        ]
+    ]
+    return out
+]
+
+/// The lines of `text`, without their `\n` or `\r\n` endings. A final line
+/// ending does not start another (empty) line.
+public func lines(text: str) -> List[String] [
+    out = List[String]()
+    start: usize = 0
+    b = text.bytes()
+    while (start < b.len()) [
+        end = find_from(text, "\n", start) ?? b.len()
+        next = end + 1
+        when (end > start && b[end - 1] == 13) [
+            end -= 1
+        ]
+        out.push(String.from(text[start..end]))
+        start = next
+    ]
+    return out
+]
+
+/// The strings of `parts` with `sep` between them.
+public func join(parts: span[String], sep: str) -> String [
+    out = String()
+    each i in 0..parts.len() [
+        when (i > 0) [
+            out.push(sep)
+        ]
+        out.push(parts[i].as_str())
+    ]
+    return out
+]
+
+/// Like `join`, for a span of `str` views.
+public func join_str(parts: span[str], sep: str) -> String [
+    out = String()
+    each i, p in parts [
+        when (i > 0) [
+            out.push(sep)
+        ]
+        out.push(p)
+    ]
+    return out
+]
+
+// ----- Building new strings -------------------------------------------------
+
+/// `text` with ASCII letters converted to upper case.
+public func to_upper(text: str) -> String [
+    out = String.with_capacity(text.len())
+    each b in text.bytes() [
+        when (b >= 97 && b <= 122) [
+            out.push_byte(b - 32)
+        ] else [
+            out.push_byte(b)
+        ]
+    ]
+    return out
+]
+
+/// `text` with ASCII letters converted to lower case.
+public func to_lower(text: str) -> String [
+    out = String.with_capacity(text.len())
+    each b in text.bytes() [
+        when (b >= 65 && b <= 90) [
+            out.push_byte(b + 32)
+        ] else [
+            out.push_byte(b)
+        ]
+    ]
+    return out
+]
+
+/// Whether `a` and `b` are equal ignoring ASCII case.
+public func equal_ignore_case(a: str, b: str) -> bool [
+    when (a.len() != b.len()) [
+        return false
+    ]
+    x = a.bytes()
+    y = b.bytes()
+    each i in 0..x.len() [
+        when (ascii_lower(x[i]) != ascii_lower(y[i])) [
+            return false
+        ]
+    ]
+    return true
+]
+
+func ascii_lower(b: u8) -> u8 [
+    when (b >= 65 && b <= 90) [
+        return b + 32
+    ]
+    return b
+]
+
+/// `text` repeated `n` times.
+public func repeat(text: str, n: usize) -> String [
+    out = String.with_capacity(text.len() * n)
+    each _ in 0..n [
+        out.push(text)
+    ]
+    return out
+]
+
+/// `text` with every non-overlapping occurrence of `from` replaced by `to`.
+/// An empty `from` leaves the text unchanged.
+public func replace(text: str, from: str, to: str) -> String [
+    out = String.with_capacity(text.len())
+    when (from.len() == 0) [
+        out.push(text)
+        return out
+    ]
+    start: usize = 0
+    while (find_from(text, from, start) is some(i)) [
+        out.push(text[start..i])
+        out.push(to)
+        start = i + from.len()
+    ]
+    out.push(text[start..])
+    return out
+]
+
+/// Number of characters (Unicode scalar values) in `text`.
+public func char_count(text: str) -> usize [
+    n: usize = 0
+    each b in text.bytes() [
+        // Count every byte that is not a UTF-8 continuation byte.
+        when ((b & 0xC0) != 0x80) [
+            n += 1
+        ]
+    ]
+    return n
+]
+
+// ----- Numbers ----------------------------------------------------------------
+
+/// Parses a decimal integer with an optional `+` or `-` sign. No spaces,
+/// underscores or prefixes are accepted.
+public func parse_int(text: str) -> i64 ! ParseError [
+    b = text.bytes()
+    i: usize = 0
+    negative = false
+    when (b.len() > 0 && (b[0] == 43 || b[0] == 45)) [
+        negative = b[0] == 45
+        i = 1
+    ]
+    when (i == b.len()) [
+        fail ParseError.Empty
+    ]
+    // Accumulate as a negative number so the smallest i64 parses too.
+    v: i64 = 0
+    min: i64 = -9223372036854775807 - 1
+    while (i < b.len()) [
+        c = b[i]
+        when (!is_digit(c)) [
+            fail ParseError.InvalidDigit
+        ]
+        d = (c - 48) as i64
+        when (v < (min + d) / 10) [
+            fail ParseError.Overflow
+        ]
+        v = v * 10 - d
+        i += 1
+    ]
+    when (negative) [
+        return v
+    ]
+    when (v == min) [
+        fail ParseError.Overflow
+    ]
+    return -v
+]
+
+/// Parses an unsigned decimal integer (an optional `+` sign is allowed).
+public func parse_uint(text: str) -> u64 ! ParseError [
+    b = text.bytes()
+    i: usize = 0
+    when (b.len() > 0 && b[0] == 43) [
+        i = 1
+    ]
+    when (i == b.len()) [
+        fail ParseError.Empty
+    ]
+    v: u64 = 0
+    max: u64 = 18446744073709551615
+    while (i < b.len()) [
+        c = b[i]
+        when (!is_digit(c)) [
+            fail ParseError.InvalidDigit
+        ]
+        d = (c - 48) as u64
+        when (v > (max - d) / 10) [
+            fail ParseError.Overflow
+        ]
+        v = v * 10 + d
+        i += 1
+    ]
+    return v
+]
+
+/// Parses a floating-point number such as `3.25`, `-1e9`, `inf` or `nan`
+/// (C `strtod` syntax in the "C" locale, without surrounding spaces).
+/// Values too large for `f64` become infinity.
+public func parse_float(text: str) -> f64 ! ParseError [
+    when (text.len() == 0) [
+        fail ParseError.Empty
+    ]
+    b = text.bytes()
+    when (is_space(b[0])) [
+        fail ParseError.InvalidDigit
+    ]
+    out: f64 = 0.0
+    ok = false
+    unsafe [
+        ok = rt_parse_f64(text.as_ptr(), text.len(), addr(out))
+    ]
+    when (!ok) [
+        fail ParseError.InvalidDigit
+    ]
+    return out
+]
+
+/// The decimal text of `value`.
+public func from_int(value: i64) -> String = to_string(value)
+
+/// The decimal text of `value`.
+public func from_uint(value: u64) -> String = to_string(value)
+
+/// The shortest decimal text that reads back as `value`.
+public func from_float(value: f64) -> String = to_string(value)

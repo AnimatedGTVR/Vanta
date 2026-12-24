@@ -1,0 +1,9 @@
+func take(own s: String) []
+
+func main() -> i32 [
+    s = String.from("x")
+    take(s)
+    take(s)
+    return 0
+]
+//! V0315

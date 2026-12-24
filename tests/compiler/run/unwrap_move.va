@@ -1,0 +1,21 @@
+use std.io
+
+enum E [ Bad ]
+
+func make(ok: bool) -> String ! E [
+    when (!ok) [ fail E.Bad ]
+    return String.from("payload")
+]
+
+func main() -> i32 [
+    r = make(true)
+    when (r is err(_)) [ return 1 ]
+    s = r.unwrap()
+    io.print(s.as_str())
+    o: String? = String.from("optional")
+    t = o.unwrap()
+    io.print(t.as_str())
+    return 0
+]
+//> payload
+//> optional

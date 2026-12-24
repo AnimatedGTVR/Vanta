@@ -1,0 +1,6 @@
+/// Test project for the standard library: the tests live in tests/*_test.va.
+use std.io
+
+func main() [
+    io.print("run `vanta test tests/stdlib` to test the standard library")
+]

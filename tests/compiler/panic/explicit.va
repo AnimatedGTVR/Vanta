@@ -1,0 +1,5 @@
+func main() -> i32 [
+    panic("something went wrong")
+    return 0
+]
+//! panic: something went wrong

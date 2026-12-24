@@ -1,0 +1,24 @@
+{
+  "name": "vanta",
+  "displayName": "Vanta",
+  "description": "Syntax highlighting and language server support for the Vanta programming language",
+  "version": "0.1.0",
+  "publisher": "vanta-lang",
+  "license": "GPL-3.0-or-later",
+  "repository": { "type": "git", "url": "https://github.com/AnimatedGTVR/Vanta" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{
+      "id": "vanta",
+      "aliases": ["Vanta", "vanta"],
+      "extensions": [".va"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "vanta",
+      "scopeName": "source.vanta",
+      "path": "./syntaxes/vanta.tmLanguage.json"
+    }]
+  }
+}

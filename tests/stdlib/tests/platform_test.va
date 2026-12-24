@@ -1,0 +1,19 @@
+module tests.platform_test
+
+use std.platform.linux
+use std.platform.windows
+use std.process
+
+test "platform-specific process ids match the portable one" [
+    compile when (target.os == "linux") [
+        assert linux.getpid() as u32 == process.id(), "getpid"
+        assert linux.getppid() > 0, "getppid"
+        assert linux.geteuid() == linux.getuid() || linux.getuid() >= 0, "uids"
+    ]
+    compile when (target.os == "windows") [
+        assert windows.get_current_process_id() == process.id(), "GetCurrentProcessId"
+        assert windows.get_current_thread_id() > 0, "GetCurrentThreadId"
+        assert windows.get_tick_count64() > 0, "GetTickCount64"
+        windows.get_last_error()
+    ]
+]

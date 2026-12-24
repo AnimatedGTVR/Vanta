@@ -1,0 +1,6 @@
+func find() -> i32? = none
+
+func main() -> i32 [
+    return find().unwrap()
+]
+//! panic: unwrap of `none`

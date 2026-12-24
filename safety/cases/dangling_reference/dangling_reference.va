@@ -1,0 +1,11 @@
+use std.io
+
+func make() -> str [
+    s = String.from("temporary")
+    return s.as_str()
+]
+
+func main() -> i32 [
+    io.print(make())
+    return 0
+]

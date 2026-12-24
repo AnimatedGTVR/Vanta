@@ -1,0 +1,21 @@
+use std.io
+
+func work(n: i64) -> i64 [
+    total: i64 = 0
+    each i in 0..n [
+        total += i
+    ]
+    return total
+]
+
+func main() -> i32 [
+    task a = spawn work(1000)
+    task b = spawn work(2000)
+    x = await a
+    y = await b
+    io.print(x)
+    io.print(y)
+    return 0
+]
+//> 499500
+//> 1999000

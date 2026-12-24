@@ -1,0 +1,42 @@
+/// Raw Win32 calls from `kernel32`. PLATFORM-SPECIFIC: these items exist
+/// only when compiling for Windows; on other targets the module is empty.
+/// Prefer the portable modules (`std.process`, `std.thread`, ...) when they
+/// suffice.
+module std.platform.windows
+
+compile when (target.os == "windows") [
+    extern "GetCurrentProcessId" func c_get_current_process_id() -> u32
+    extern "GetCurrentThreadId" func c_get_current_thread_id() -> u32
+    extern "GetLastError" func c_get_last_error() -> u32
+    extern "GetTickCount64" func c_get_tick_count64() -> u64
+
+    /// The process ID (`GetCurrentProcessId`).
+    public func get_current_process_id() -> u32 [
+        unsafe [
+            return c_get_current_process_id()
+        ]
+    ]
+
+    /// The thread ID (`GetCurrentThreadId`).
+    public func get_current_thread_id() -> u32 [
+        unsafe [
+            return c_get_current_thread_id()
+        ]
+    ]
+
+    /// The calling thread's last-error code (`GetLastError`). Most standard
+    /// library calls overwrite it, so read it right after the call of
+    /// interest.
+    public func get_last_error() -> u32 [
+        unsafe [
+            return c_get_last_error()
+        ]
+    ]
+
+    /// Milliseconds since the system started (`GetTickCount64`).
+    public func get_tick_count64() -> u64 [
+        unsafe [
+            return c_get_tick_count64()
+        ]
+    ]
+]

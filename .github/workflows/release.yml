@@ -1,0 +1,131 @@
+name: Release
+
+# Runs when a version tag is pushed. Every archive is built from the tag,
+# tested, installed into a clean directory and smoke-tested before anything is
+# published. An existing release is never overwritten.
+#
+# Pushes to release/** branches run everything except publishing, as a dry
+# run of the release.
+on:
+  push:
+    tags: ['v*']
+    branches: ['release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-linux
+            archive: tar.gz
+          - os: windows-2025
+            target: x86_64-windows
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Tag matches the crate version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Package
+        shell: bash
+        run: python3 scripts/package.py --target ${{ matrix.target }} --out dist
+      - name: Install into a clean directory and smoke-test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/extract" "$RUNNER_TEMP/work"
+          tar -xzf dist/vanta-*-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP/extract"
+          VANTA_PREFIX="$RUNNER_TEMP/prefix" VANTA_BIN_DIR="$RUNNER_TEMP/bin" "$RUNNER_TEMP"/extract/vanta-*/install.sh
+          cd "$RUNNER_TEMP/work"
+          export PATH="$RUNNER_TEMP/bin:$PATH" VANTA_HOME="$RUNNER_TEMP/home"
+          vanta version
+          vanta new smoke && cd smoke
+          test "$(vanta run --quiet)" = "Hello from smoke!"
+          vanta test
+          vanta build --release
+          vanta fmt --check
+          vanta doc
+      - name: Install into a clean directory and smoke-test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $extract = Join-Path $env:RUNNER_TEMP 'extract'
+          Expand-Archive -Path (Get-Item dist\vanta-*-${{ matrix.target }}.zip).FullName -DestinationPath $extract
+          $env:VANTA_PREFIX = Join-Path $env:RUNNER_TEMP 'prefix'
+          & (Get-Item "$extract\vanta-*\install.ps1").FullName
+          $vanta = Join-Path $env:VANTA_PREFIX 'bin\vanta.exe'
+          $env:VANTA_HOME = Join-Path $env:RUNNER_TEMP 'home'
+          $work = Join-Path $env:RUNNER_TEMP 'work'
+          New-Item -ItemType Directory -Path $work | Out-Null
+          Set-Location $work
+          & $vanta new smoke; if ($LASTEXITCODE) { exit 1 }
+          Set-Location smoke
+          $out = & $vanta run --quiet; if ($LASTEXITCODE -or $out -ne 'Hello from smoke!') { exit 1 }
+          & $vanta test; if ($LASTEXITCODE) { exit 1 }
+          & $vanta build --release; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vanta-${{ matrix.target }}
+          path: dist/vanta-*.${{ matrix.archive }}
+          if-no-files-found: error
+
+  source:
+    name: Source archive
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir dist
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          git archive --format=tar.gz --prefix="vanta-$version-src/" -o "dist/vanta-$version-src.tar.gz" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vanta-src
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish the GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, source]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum vanta-* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create the release (fails if it already exists)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="docs/release-notes/${GITHUB_REF_NAME}.md"
+          test -f "$notes"
+          title="$(head -1 "$notes" | sed 's/^# //')"
+          tail -n +2 "$notes" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" dist/*

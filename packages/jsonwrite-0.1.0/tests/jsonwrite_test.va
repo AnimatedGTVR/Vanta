@@ -1,0 +1,41 @@
+module jsonwrite_test
+
+use jsonwrite [Writer]
+
+test "nested objects and arrays" [
+    w = Writer()
+    w.begin_object()
+    w.key("name")
+    w.string("vanta")
+    w.key("version")
+    w.int(1)
+    w.key("tags")
+    w.begin_array()
+    w.string("a")
+    w.boolean(true)
+    w.null_value()
+    w.number(2.5)
+    w.end_array()
+    w.key("empty")
+    w.begin_object()
+    w.end_object()
+    w.end_object()
+    text = w.finish()
+    assert text.as_str() == "{\"name\":\"vanta\",\"version\":1,\"tags\":[\"a\",true,null,2.5],\"empty\":{}}"
+]
+
+test "escaping" [
+    w = Writer()
+    w.string("quote \" backslash \\ newline \n tab \t bell \x07 é")
+    text = w.finish()
+    assert text.as_str() == "\"quote \\\" backslash \\\\ newline \\n tab \\t bell \\u0007 é\""
+]
+
+test "non-finite numbers become null" [
+    w = Writer()
+    w.begin_array()
+    w.number(1.0 / 0.0)
+    w.number(0.0 / 0.0)
+    w.end_array()
+    assert w.finish().as_str() == "[null,null]"
+]

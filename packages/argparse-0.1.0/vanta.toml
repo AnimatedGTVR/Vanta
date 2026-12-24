@@ -1,0 +1,8 @@
+[package]
+name = "argparse"
+version = "0.1.0"
+description = "Command-line flags, options and positional arguments"
+license = "GPL-3.0-or-later"
+
+[build]
+entry = "src/lib.va"

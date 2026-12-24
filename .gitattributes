@@ -1,0 +1,4 @@
+# Keep line endings exactly as committed: examples and tests compare bytes.
+* text=auto eol=lf
+*.png binary
+*.ps1 text eol=crlf

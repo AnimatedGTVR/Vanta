@@ -1,0 +1,239 @@
+/// Numeric helpers and the C math library (`libm`) for `f64`.
+///
+/// The generic helpers (`abs`, `min`, `max`, `clamp`, `sign`) work for every
+/// numeric type. Floating-point functions take and return `f64`; convert
+/// `f32` values with `as f64`. On Linux the build links `-lm`; on Windows the
+/// functions come from the C runtime.
+module std.math
+
+extern "sqrt" func c_sqrt(x: f64) -> f64
+extern "cbrt" func c_cbrt(x: f64) -> f64
+extern "pow" func c_pow(x: f64, y: f64) -> f64
+extern "exp" func c_exp(x: f64) -> f64
+extern "log" func c_log(x: f64) -> f64
+extern "log2" func c_log2(x: f64) -> f64
+extern "log10" func c_log10(x: f64) -> f64
+extern "sin" func c_sin(x: f64) -> f64
+extern "cos" func c_cos(x: f64) -> f64
+extern "tan" func c_tan(x: f64) -> f64
+extern "asin" func c_asin(x: f64) -> f64
+extern "acos" func c_acos(x: f64) -> f64
+extern "atan" func c_atan(x: f64) -> f64
+extern "atan2" func c_atan2(y: f64, x: f64) -> f64
+extern "sinh" func c_sinh(x: f64) -> f64
+extern "cosh" func c_cosh(x: f64) -> f64
+extern "tanh" func c_tanh(x: f64) -> f64
+extern "hypot" func c_hypot(x: f64, y: f64) -> f64
+extern "floor" func c_floor(x: f64) -> f64
+extern "ceil" func c_ceil(x: f64) -> f64
+extern "round" func c_round(x: f64) -> f64
+extern "trunc" func c_trunc(x: f64) -> f64
+extern "fmod" func c_fmod(x: f64, y: f64) -> f64
+
+/// The ratio of a circle's circumference to its diameter.
+public const PI: f64 = 3.141592653589793
+/// Euler's number, the base of natural logarithms.
+public const E: f64 = 2.718281828459045
+/// `2 * PI`, a full turn in radians.
+public const TAU: f64 = 6.283185307179586
+/// The square root of 2.
+public const SQRT2: f64 = 1.4142135623730951
+/// The natural logarithm of 2.
+public const LN2: f64 = 0.6931471805599453
+/// The natural logarithm of 10.
+public const LN10: f64 = 2.302585092994046
+/// Positive infinity.
+public const INF: f64 = 1.0 / 0.0
+
+/// A quiet not-a-number value.
+public func nan() -> f64 [
+    zero = 0.0
+    return zero / zero
+]
+
+// ----- Generic helpers ------------------------------------------------------
+
+/// The absolute value. For signed integers the most negative value has no
+/// positive counterpart, so `abs` panics with an overflow for it.
+public func abs[T: Numeric](x: T) -> T [
+    when (x < x - x) [
+        return -x
+    ]
+    return x
+]
+
+/// The smaller of `a` and `b` (`a` if they are equal or unordered).
+public func min[T: Ord](a: T, b: T) -> T [
+    when (b < a) [
+        return b
+    ]
+    return a
+]
+
+/// The larger of `a` and `b` (`a` if they are equal or unordered).
+public func max[T: Ord](a: T, b: T) -> T [
+    when (b > a) [
+        return b
+    ]
+    return a
+]
+
+/// `x` limited to the range `lo..=hi`. Panics when `lo > hi`.
+public func clamp[T: Ord](x: T, lo: T, hi: T) -> T [
+    when (lo > hi) [
+        panic("math.clamp: lower bound is above upper bound")
+    ]
+    when (x < lo) [
+        return lo
+    ]
+    when (x > hi) [
+        return hi
+    ]
+    return x
+]
+
+/// -1, 0 or 1 as `x` is negative, zero or positive (in `x`'s type). NaN
+/// returns NaN.
+public func sign[T: Numeric](x: T) -> T [
+    zero = x - x
+    when (x > zero) [
+        return x / x
+    ]
+    when (x < zero) [
+        return zero - x / x
+    ]
+    return zero
+]
+
+// ----- Floating point -------------------------------------------------------
+
+/// Whether `x` is NaN.
+public func is_nan(x: f64) -> bool = x != x
+
+/// Whether `x` is positive or negative infinity.
+public func is_infinite(x: f64) -> bool = x == INF || x == -INF
+
+/// Whether `x` is neither NaN nor infinite.
+public func is_finite(x: f64) -> bool = !is_nan(x) && !is_infinite(x)
+
+/// The square root; NaN for negative input.
+public func sqrt(x: f64) -> f64 [
+    unsafe [ return c_sqrt(x) ]
+]
+
+/// The cube root.
+public func cbrt(x: f64) -> f64 [
+    unsafe [ return c_cbrt(x) ]
+]
+
+/// `x` raised to the power `y`.
+public func pow(x: f64, y: f64) -> f64 [
+    unsafe [ return c_pow(x, y) ]
+]
+
+/// `e` raised to the power `x`.
+public func exp(x: f64) -> f64 [
+    unsafe [ return c_exp(x) ]
+]
+
+/// The natural logarithm.
+public func log(x: f64) -> f64 [
+    unsafe [ return c_log(x) ]
+]
+
+/// The base-2 logarithm.
+public func log2(x: f64) -> f64 [
+    unsafe [ return c_log2(x) ]
+]
+
+/// The base-10 logarithm.
+public func log10(x: f64) -> f64 [
+    unsafe [ return c_log10(x) ]
+]
+
+/// The sine of `x` radians.
+public func sin(x: f64) -> f64 [
+    unsafe [ return c_sin(x) ]
+]
+
+/// The cosine of `x` radians.
+public func cos(x: f64) -> f64 [
+    unsafe [ return c_cos(x) ]
+]
+
+/// The tangent of `x` radians.
+public func tan(x: f64) -> f64 [
+    unsafe [ return c_tan(x) ]
+]
+
+/// The arcsine, in radians.
+public func asin(x: f64) -> f64 [
+    unsafe [ return c_asin(x) ]
+]
+
+/// The arccosine, in radians.
+public func acos(x: f64) -> f64 [
+    unsafe [ return c_acos(x) ]
+]
+
+/// The arctangent, in radians.
+public func atan(x: f64) -> f64 [
+    unsafe [ return c_atan(x) ]
+]
+
+/// The angle of the point `(x, y)` from the positive x axis, in radians
+/// (`-PI..=PI`).
+public func atan2(y: f64, x: f64) -> f64 [
+    unsafe [ return c_atan2(y, x) ]
+]
+
+/// The hyperbolic sine.
+public func sinh(x: f64) -> f64 [
+    unsafe [ return c_sinh(x) ]
+]
+
+/// The hyperbolic cosine.
+public func cosh(x: f64) -> f64 [
+    unsafe [ return c_cosh(x) ]
+]
+
+/// The hyperbolic tangent.
+public func tanh(x: f64) -> f64 [
+    unsafe [ return c_tanh(x) ]
+]
+
+/// `sqrt(x * x + y * y)` without intermediate overflow.
+public func hypot(x: f64, y: f64) -> f64 [
+    unsafe [ return c_hypot(x, y) ]
+]
+
+/// The largest integer value not above `x`.
+public func floor(x: f64) -> f64 [
+    unsafe [ return c_floor(x) ]
+]
+
+/// The smallest integer value not below `x`.
+public func ceil(x: f64) -> f64 [
+    unsafe [ return c_ceil(x) ]
+]
+
+/// `x` rounded to the nearest integer value, halfway cases away from zero.
+public func round(x: f64) -> f64 [
+    unsafe [ return c_round(x) ]
+]
+
+/// `x` with its fractional part removed (rounded toward zero).
+public func trunc(x: f64) -> f64 [
+    unsafe [ return c_trunc(x) ]
+]
+
+/// The floating-point remainder of `x / y`, with the sign of `x`.
+public func fmod(x: f64, y: f64) -> f64 [
+    unsafe [ return c_fmod(x, y) ]
+]
+
+/// Converts degrees to radians.
+public func to_radians(degrees: f64) -> f64 = degrees * (PI / 180.0)
+
+/// Converts radians to degrees.
+public func to_degrees(radians: f64) -> f64 = radians * (180.0 / PI)

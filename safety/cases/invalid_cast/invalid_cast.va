@@ -1,0 +1,8 @@
+use std.io
+
+func main() -> i32 [
+    big: i64 = 300
+    small = big as u8
+    io.print(small)
+    return 0
+]

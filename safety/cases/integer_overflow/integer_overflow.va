@@ -1,0 +1,8 @@
+use std.io
+
+func main() -> i32 [
+    x: i32 = 2147483600
+    each i in 0..100 [ x += 1 ]
+    io.print(x)
+    return 0
+]

@@ -1,0 +1,49 @@
+use std.io
+
+func dot(a: span[f64], b: span[f64]) -> f64 [
+    region products [
+        acc = 0.0
+        each i in 0..a.len() [
+            acc += a[i] * b[i]
+        ]
+        yield acc
+    ] -> result by [reduce, simd]
+    return result
+]
+
+func scale(mut data: span[i32], k: i32) [
+    region work [
+        each ref v in data [
+            v *= k
+        ]
+    ] by [unroll(4)]
+]
+
+func count_big(data: span[i64]) -> i64 [
+    region counting [
+        n: i64 = 0
+        each v in data [
+            when (v > 50000) [ n += 1 ]
+        ]
+        yield n
+    ] -> result by [parallel, reduce]
+    return result
+]
+
+func main() -> i32 [
+    a: f64[3] = [1.0, 2.0, 3.0]
+    b: f64[3] = [4.0, 5.0, 6.0]
+    io.print(dot(a, b))
+    v: i32[4] = [1, 2, 3, 4]
+    scale(v, 10)
+    io.print(v[3])
+    big: i64[100000] = zeroed[i64[100000]]()
+    each i in 0..100000 [
+        big[i] = i as i64
+    ]
+    io.print(count_big(big))
+    return 0
+]
+//> 32.0
+//> 40
+//> 49999

@@ -1,0 +1,42 @@
+/// Vanta calls C through `extern` declarations; every call to foreign code
+/// needs `unsafe`, because the compiler cannot check what C does.
+/// `export "name"` gives a Vanta function a stable C symbol, so C code (or a
+/// function pointer passed to C) can call it.
+module c_interop
+
+use std.io
+
+extern "strlen" func c_strlen(s: ptr[u8]) -> usize
+extern "abs" func c_abs(x: i32) -> i32
+extern "qsort" func c_qsort(base: ptr[i32], count: usize, size: usize, cmp: func(ptr[i32], ptr[i32]) -> i32)
+
+/// Called by C's `qsort`.
+export "vanta_compare" func compare(a: ptr[i32], b: ptr[i32]) -> i32 [
+    unsafe [
+        x = a[0]
+        y = b[0]
+        when (x < y) [ return -1 ]
+        when (x > y) [ return 1 ]
+        return 0
+    ]
+]
+
+func main() -> i32 [
+    // C strings are NUL-terminated byte arrays.
+    text: u8[6] = ['h' as u8, 'e' as u8, 'l' as u8, 'l' as u8, 'o' as u8, 0]
+    unsafe [
+        io.print(c_strlen(text.as_ptr()))
+        io.print(c_abs(-42))
+    ]
+
+    numbers: i32[6] = [42, 7, -3, 19, 0, 7]
+    unsafe [
+        c_qsort(numbers.as_ptr(), 6, sizeof[i32], compare)
+    ]
+    each n in numbers [
+        io.write(to_string(n).as_str())
+        io.write(" ")
+    ]
+    io.print("")
+    return 0
+]

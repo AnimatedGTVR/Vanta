@@ -1,0 +1,132 @@
+/// Writes JSON text incrementally: objects, arrays, strings (escaped per
+/// RFC 8259), numbers, booleans and null. Commas are inserted automatically.
+///
+/// ```
+/// w = jsonwrite.Writer()
+/// w.begin_object()
+/// w.key("name")
+/// w.string("vanta")
+/// w.end_object()
+/// text = w.finish()      // {"name":"vanta"}
+/// ```
+///
+/// The writer does not validate nesting (an `end_array` after `begin_object`
+/// produces invalid JSON); it only handles separators and escaping.
+module jsonwrite
+
+use std.collections [List]
+use std.memory
+
+public type Writer [
+    out: String = String()
+    /// One entry per open container: whether it already has an element.
+    has_items: List[bool] = List[bool]()
+    after_key: bool = false
+
+    func separator(mut self) [
+        when (self.after_key) [
+            self.after_key = false
+            return
+        ]
+        n = self.has_items.len()
+        when (n > 0) [
+            when (self.has_items[n - 1]) [ self.out.push(",") ]
+            self.has_items.set(n - 1, true)
+        ]
+    ]
+
+    public func begin_object(mut self) [
+        self.separator()
+        self.out.push("{")
+        self.has_items.push(false)
+    ]
+
+    public func end_object(mut self) [
+        self.out.push("}")
+        self.has_items.pop()
+    ]
+
+    public func begin_array(mut self) [
+        self.separator()
+        self.out.push("[")
+        self.has_items.push(false)
+    ]
+
+    public func end_array(mut self) [
+        self.out.push("]")
+        self.has_items.pop()
+    ]
+
+    /// An object key; the next value written belongs to it.
+    public func key(mut self, name: str) [
+        self.separator()
+        self.quoted(name)
+        self.out.push(":")
+        self.after_key = true
+    ]
+
+    public func string(mut self, value: str) [
+        self.separator()
+        self.quoted(value)
+    ]
+
+    public func int(mut self, value: i64) [
+        self.separator()
+        self.out.push(to_string(value).as_str())
+    ]
+
+    /// NaN and infinities have no JSON form and are written as `null`.
+    public func number(mut self, value: f64) [
+        self.separator()
+        when (value != value || value - value != 0.0) [
+            self.out.push("null")
+        ] else [
+            self.out.push(to_string(value).as_str())
+        ]
+    ]
+
+    public func boolean(mut self, value: bool) [
+        self.separator()
+        self.out.push(when_str(value, "true", "false"))
+    ]
+
+    public func null_value(mut self) [
+        self.separator()
+        self.out.push("null")
+    ]
+
+    func quoted(mut self, text: str) [
+        hex = "0123456789abcdef"
+        self.out.push("\"")
+        each b in text.bytes() [
+            when (b == 34) [
+                self.out.push("\\\"")
+            ] else when (b == 92) [
+                self.out.push("\\\\")
+            ] else when (b == 10) [
+                self.out.push("\\n")
+            ] else when (b == 13) [
+                self.out.push("\\r")
+            ] else when (b == 9) [
+                self.out.push("\\t")
+            ] else when (b < 32) [
+                self.out.push("\\u00")
+                self.out.push_byte(hex.bytes()[(b / 16) as usize])
+                self.out.push_byte(hex.bytes()[(b % 16) as usize])
+            ] else [
+                self.out.push_byte(b)
+            ]
+        ]
+        self.out.push("\"")
+    ]
+
+    /// The JSON text written so far.
+    public func finish(own self) -> String [
+        return memory.replace(self.out, String())
+    ]
+]
+
+func when_str(c: bool, a: str, b: str) -> str [
+    when (c) [ return a ]
+    return b
+]

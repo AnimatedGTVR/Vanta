@@ -1,0 +1,34 @@
+use std.io
+
+func main() -> i32 [
+    s = String.from("Hello")
+    s.push(", ")
+    s.push("Vanta")
+    s.push_char('!')
+    io.print(s.as_str())
+    io.print(s.len())
+    t: str = "größe"
+    io.print(t.len())
+    count = 0
+    each c in t [ count += 1 ]
+    io.print(count)
+    io.print("abc" == "abc")
+    io.print("abc" < "abd")
+    f = Formatter()
+    f.write("x=")
+    f.write_int(-42)
+    f.write(" hex=")
+    f.write_hex(255)
+    out = f.finish()
+    io.print(out.as_str())
+    io.print(to_string(3.25).as_str())
+    return 0
+]
+//> Hello, Vanta!
+//> 13
+//> 7
+//> 5
+//> true
+//> true
+//> x=-42 hex=ff
+//> 3.25

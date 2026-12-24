@@ -1,0 +1,7 @@
+use std.collections [List]
+
+func main() -> i32 [
+    names = List[str]()
+    return names.len() as i32
+]
+//! V0301

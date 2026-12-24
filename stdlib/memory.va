@@ -1,0 +1,196 @@
+/// Raw memory helpers and `Buffer`, an owned fixed-length heap array.
+///
+/// The allocation functions are `unsafe`: the compiler does not track what
+/// they return. Everything else in this module is safe to call.
+///
+/// A write through a raw pointer (`p[i] = v`) stores the value without
+/// dropping what was there before, because raw memory may be uninitialized.
+/// Reading `v = p[i]` moves the value out bit for bit; the code that owns the
+/// memory must make sure each value is dropped exactly once.
+module std.memory
+
+extern "vt_alloc" func rt_alloc(size: usize, align: usize) -> ptr[u8]
+extern "vt_free" func rt_free(p: ptr[u8], size: usize, align: usize)
+extern "vt_copy" func rt_copy(dst: ptr[u8], src: ptr[u8], n: usize)
+
+/// Allocates uninitialized memory for `n` values of `T` with the alignment
+/// of `T`. Panics when memory runs out or `n * sizeof[T]` overflows.
+/// Release it with `free[T](p, n)` using the same `n`.
+public unsafe func alloc[T](n: usize) -> ptr[T] [
+    p: ptr[T] = null
+    unsafe [
+        p = rt_alloc(n * sizeof[T], alignof[T]) as ptr[T]
+    ]
+    return p
+]
+
+/// Releases memory from `alloc[T](n)`. It does not drop the values stored
+/// there. Passing `null` does nothing.
+public unsafe func free[T](p: ptr[T], n: usize) [
+    unsafe [
+        rt_free(p as ptr[u8], n * sizeof[T], alignof[T])
+    ]
+]
+
+/// Copies `n` values of `T` from `src` to `dst` bit for bit. The ranges may
+/// overlap. The copy does not run `deinit`, so for types that need cleanup the
+/// caller decides which copy stays alive.
+public unsafe func copy[T](dst: ptr[T], src: ptr[T], n: usize) [
+    unsafe [
+        rt_copy(dst as ptr[u8], src as ptr[u8], n * sizeof[T])
+    ]
+]
+
+/// Copies as many elements as fit from `src` into `dst` and returns how many
+/// were copied: the smaller of the two lengths.
+public func copy_span[T: Copy](mut dst: span[T], src: span[T]) -> usize [
+    n = dst.len()
+    when (src.len() < n) [
+        n = src.len()
+    ]
+    each i in 0..n [
+        dst[i] = src[i]
+    ]
+    return n
+]
+
+/// Stores `value` in `place` and returns the value that was there.
+public func replace[T](mut place: T, own value: T) -> T [
+    unsafe [
+        p = addr(place)
+        old = p[0]
+        p[0] = value
+        return old
+    ]
+]
+
+/// Exchanges the values of `a` and `b`.
+public func swap[T](mut a: T, mut b: T) [
+    unsafe [
+        pa = addr(a)
+        pb = addr(b)
+        tmp = pa[0]
+        pa[0] = pb[0]
+        pb[0] = tmp
+    ]
+]
+
+/// An owned heap array with a length fixed at creation. Every element is
+/// initialized. The memory is freed when the buffer goes out of scope.
+public type Buffer[T: Copy] [
+    data: ptr[T] = null
+    length: usize = 0
+
+    /// An empty buffer. Use `Buffer.filled` or `Buffer.from` for contents.
+    init() []
+
+    /// A buffer of `n` elements, each set to `fill`.
+    public static func filled(n: usize, fill: T) -> Buffer[T] [
+        b = Buffer[T]()
+        when (n > 0) [
+            unsafe [
+                b.data = alloc[T](n)
+                each i in 0..n [
+                    b.data[i] = fill
+                ]
+            ]
+            b.length = n
+        ]
+        return b
+    ]
+
+    /// A buffer holding a copy of `items`.
+    public static func from(items: span[T]) -> Buffer[T] [
+        b = Buffer[T]()
+        when (items.len() > 0) [
+            unsafe [
+                b.data = alloc[T](items.len())
+                copy[T](b.data, items.as_ptr(), items.len())
+            ]
+            b.length = items.len()
+        ]
+        return b
+    ]
+
+    deinit [
+        when (self.length > 0) [
+            unsafe [
+                free[T](self.data, self.length)
+            ]
+        ]
+    ]
+
+    /// Number of elements.
+    public func len() -> usize = self.length
+
+    /// Whether there are no elements.
+
+    /// Whether it holds nothing.
+    public func is_empty() -> bool = self.length == 0
+
+    /// The element at `i`, or `none` when `i` is out of range.
+    public func get(i: usize) -> T? [
+        when (i >= self.length) [
+            return none
+        ]
+        unsafe [
+            return self.data[i]
+        ]
+    ]
+
+    /// Replaces the element at `i`. Panics when `i` is out of range.
+    public func set(mut self, i: usize, value: T) [
+        when (i >= self.length) [
+            panic("Buffer.set: index out of range")
+        ]
+        unsafe [
+            self.data[i] = value
+        ]
+    ]
+
+    /// Sets every element to `value`.
+    public func fill(mut self, value: T) [
+        each i in 0..self.length [
+            unsafe [
+                self.data[i] = value
+            ]
+        ]
+    ]
+
+    /// The elements as a read-only span.
+    public func as_span() -> span[T] [
+        s: span[T] = []
+        when (self.length > 0) [
+            unsafe [
+                s = raw_span[T](self.data, self.length)
+            ]
+        ]
+        return s
+    ]
+
+    /// The elements as a span that can be written through.
+    public func as_mut_span(mut self) -> span[T] [
+        s: span[T] = []
+        when (self.length > 0) [
+            unsafe [
+                s = raw_span[T](self.data, self.length)
+            ]
+        ]
+        return s
+    ]
+]
+
+impl[T: Copy] AsSpan[T] for Buffer[T] [
+    func as_span(self) -> span[T] = self.as_span()
+]
+
+impl[T: Copy] Index[T] for Buffer[T] [
+    func index(self, i: usize) -> ref[T] [
+        when (i >= self.length) [
+            panic("Buffer index out of range")
+        ]
+        unsafe [
+            return ref self.data[i]
+        ]
+    ]
+]

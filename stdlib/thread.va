@@ -1,0 +1,42 @@
+/// Helpers for the current thread.
+///
+/// Concurrency itself is part of the language: `task t = spawn f(args)`
+/// runs `f` on a new OS thread and `await t` waits for it and yields its
+/// result. See `std.sync` for sharing data between tasks and for what the
+/// compiler does and does not check in 0.1.
+module std.thread
+
+use std.time [Duration]
+use std.time
+use std.system
+
+extern "vt_thread_yield" func rt_yield()
+extern "vt_thread_current_id" func rt_current_id() -> u64
+
+/// Blocks the current thread for at least `d`.
+public func sleep(d: Duration) [
+    time.sleep(d)
+]
+
+/// Blocks the current thread for at least `ms` milliseconds.
+public func sleep_ms(ms: u64) [
+    time.sleep(Duration.millis(ms))
+]
+
+/// Lets the operating system run another thread.
+public func yield_now() [
+    unsafe [
+        rt_yield()
+    ]
+]
+
+/// An identifier for the current thread, unique among running threads
+/// (`pthread_self` on POSIX, `GetCurrentThreadId` on Windows).
+public func current_id() -> u64 [
+    unsafe [
+        return rt_current_id()
+    ]
+]
+
+/// Number of logical CPUs: a sensible upper bound for parallel tasks.
+public func cpu_count() -> usize = system.cpu_count()

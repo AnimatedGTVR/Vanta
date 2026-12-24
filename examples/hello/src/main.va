@@ -1,0 +1,9 @@
+/// The smallest Vanta program.
+module hello
+
+use std.io
+
+func main() -> i32 [
+    io.print("Hello, Vanta!")
+    return 0
+]

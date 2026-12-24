@@ -1,0 +1,128 @@
+/// Durations, a monotonic clock and wall-clock time.
+module std.time
+
+extern "vt_time_monotonic_ns" func rt_monotonic_ns() -> u64
+extern "vt_time_unix_ns" func rt_unix_ns() -> i64
+extern "vt_time_sleep_ns" func rt_sleep_ns(ns: u64)
+
+/// A span of time with nanosecond resolution (up to about 584 years).
+/// Arithmetic saturates instead of overflowing.
+public type Duration [
+    nanos: u64 = 0
+
+    /// A duration of `n` nanoseconds.
+    public static func nanoseconds(n: u64) -> Duration = Duration(nanos: n)
+
+    /// A duration of `n` microseconds (saturating).
+    public static func micros(n: u64) -> Duration = Duration(nanos: saturating_mul(n, 1000))
+
+    /// A duration of `n` milliseconds (saturating).
+    public static func millis(n: u64) -> Duration = Duration(nanos: saturating_mul(n, 1000000))
+
+    /// A duration of `n` seconds (saturating).
+    public static func seconds(n: u64) -> Duration = Duration(nanos: saturating_mul(n, 1000000000))
+
+    /// A duration of `s` seconds; negative or NaN input gives zero, huge
+    /// input saturates.
+    public static func from_secs_f64(s: f64) -> Duration [
+        when (!(s > 0.0)) [
+            return Duration(nanos: 0)
+        ]
+        ns = s * 1000000000.0
+        when (ns >= 18446744073709549568.0) [
+            return Duration(nanos: 18446744073709551615)
+        ]
+        return Duration(nanos: ns as u64)
+    ]
+
+    /// Whole nanoseconds.
+    public func as_nanos() -> u64 = self.nanos
+
+    /// Whole microseconds (truncated).
+    public func as_micros() -> u64 = self.nanos / 1000
+
+    /// Whole milliseconds (truncated).
+    public func as_millis() -> u64 = self.nanos / 1000000
+
+    /// Whole seconds (truncated).
+    public func as_secs() -> u64 = self.nanos / 1000000000
+
+    /// Seconds as a floating-point number.
+    public func as_secs_f64() -> f64 = (self.nanos as f64) / 1000000000.0
+
+    /// The sum of two durations (saturating).
+    public func add(other: Duration) -> Duration [
+        when (self.nanos > 18446744073709551615 - other.nanos) [
+            return Duration(nanos: 18446744073709551615)
+        ]
+        return Duration(nanos: self.nanos + other.nanos)
+    ]
+
+    /// The difference, or zero if `other` is longer.
+    public func sub(other: Duration) -> Duration [
+        when (other.nanos >= self.nanos) [
+            return Duration(nanos: 0)
+        ]
+        return Duration(nanos: self.nanos - other.nanos)
+    ]
+]
+
+impl Display for Duration [
+    func fmt(self, mut f: Formatter) [
+        f.write_f64(self.as_secs_f64())
+        f.write("s")
+    ]
+]
+
+func saturating_mul(a: u64, b: u64) -> u64 [
+    when (a != 0 && b > 18446744073709551615 / a) [
+        return 18446744073709551615
+    ]
+    return a * b
+]
+
+/// A point on a monotonic clock: it never goes backwards and is not affected
+/// by changes to the system time. Only differences between instants mean
+/// anything.
+public type Instant [
+    nanos: u64 = 0
+
+    /// The current time on the monotonic clock.
+    public static func now() -> Instant [
+        unsafe [
+            return Instant(nanos: rt_monotonic_ns())
+        ]
+    ]
+
+    /// The time from `earlier` to this instant (zero if `earlier` is later).
+    public func since(earlier: Instant) -> Duration [
+        when (earlier.nanos >= self.nanos) [
+            return Duration.nanoseconds(0)
+        ]
+        return Duration.nanoseconds(self.nanos - earlier.nanos)
+    ]
+
+    /// The time since this instant was taken.
+    public func elapsed() -> Duration = Instant.now().since(self)
+]
+
+/// Blocks the current thread for at least `d` (rounded up to a millisecond
+/// on Windows).
+public func sleep(d: Duration) [
+    unsafe [
+        rt_sleep_ns(d.nanos)
+    ]
+]
+
+/// Nanoseconds since 1970-01-01 00:00:00 UTC (negative before then).
+public func unix_nanos() -> i64 [
+    unsafe [
+        return rt_unix_ns()
+    ]
+]
+
+/// Milliseconds since 1970-01-01 00:00:00 UTC.
+public func unix_millis() -> i64 = unix_nanos() / 1000000
+
+/// Whole seconds since 1970-01-01 00:00:00 UTC.
+public func unix_seconds() -> i64 = unix_nanos() / 1000000000

@@ -1,0 +1,36 @@
+/// Freestanding code uses no operating system and no C library: no heap, no
+/// I/O, no threads. `vanta build` (the manifest sets `target =
+/// "freestanding"`) produces an object file to link into firmware, a kernel or
+/// another program. Overflow and bounds checks still apply; a failed check
+/// executes a trap instruction because there is nowhere to print a message.
+module freestanding
+
+/// Fletcher-16 checksum of `len` bytes at `data`, callable from C as
+/// `uint16_t fletcher16(const uint8_t *data, size_t len)`.
+export "fletcher16" func fletcher16(data: ptr[u8], len: usize) -> u16 [
+    sum1: u32 = 0
+    sum2: u32 = 0
+    unsafe [
+        // The caller promises that `data` points to `len` readable bytes.
+        each b in raw_span[u8](data, len) [
+            sum1 = (sum1 + b) % 255
+            sum2 = (sum2 + sum1) % 255
+        ]
+    ]
+    return ((sum2 << 8) | sum1) as u16
+]
+
+/// Counts set bits; a pure function the optimizer can inline anywhere.
+export "popcount32" func popcount32(value: u32) -> u32 [
+    v = value
+    count: u32 = 0
+    while (v != 0) [
+        v = v & (v - 1)
+        count += 1
+    ]
+    return count
+]
+
+/// The platform's start code calls `vt_start`, which runs `main`.
+func main() [
+]

@@ -1,0 +1,29 @@
+use std.io
+
+// The start below 3,000,000 with the longest Collatz chain (integer
+// arithmetic; Vanta checks every operation for overflow).
+func main() -> i32 [
+    best: u64 = 0
+    best_len: u64 = 0
+    n: u64 = 1
+    while (n < 3000000) [
+        x = n
+        len: u64 = 1
+        while (x != 1) [
+            when (x % 2 == 0) [
+                x = x / 2
+            ] else [
+                x = 3 * x + 1
+            ]
+            len += 1
+        ]
+        when (len > best_len) [
+            best_len = len
+            best = n
+        ]
+        n += 1
+    ]
+    io.print(best)
+    io.print(best_len)
+    return 0
+]

@@ -1,0 +1,22 @@
+use std.io
+
+func safe_div(a: i32, b: i32) -> i32
+    require b != 0
+    ensure result * b <= a
+[
+    return a / b
+]
+
+compile [
+    assert sizeof[i64] == 8
+]
+
+const LIMIT: i32 = 4 * 25
+
+func main() -> i32 [
+    io.print(safe_div(17, 5))
+    io.print(LIMIT)
+    return 0
+]
+//> 3
+//> 100

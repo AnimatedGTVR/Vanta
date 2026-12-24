@@ -1,0 +1,6 @@
+func main() -> i32 [
+    a: i32[3] = [1, 2, 3]
+    i = 5
+    return a[i]
+]
+//! panic: out of bounds

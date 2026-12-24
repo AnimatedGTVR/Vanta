@@ -1,0 +1,4 @@
+[package]
+name = "allocator"
+version = "0.1.0"
+description = "A bump (arena) allocator built on std.memory"

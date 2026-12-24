@@ -1,0 +1,21 @@
+module tests.thread_test
+
+use std.thread
+use std.time [Duration, Instant]
+
+func id_of_task() -> u64 = thread.current_id()
+
+test "sleep, sleep_ms and yield_now" [
+    t = Instant.now()
+    thread.sleep_ms(5)
+    thread.sleep(Duration.millis(5))
+    thread.yield_now()
+    assert t.elapsed().as_millis() >= 10, "slept"
+]
+
+test "tasks run on other threads" [
+    task a = spawn id_of_task()
+    other = await a
+    assert other != thread.current_id(), "different thread id"
+    assert thread.cpu_count() >= 1, "cpu_count"
+]

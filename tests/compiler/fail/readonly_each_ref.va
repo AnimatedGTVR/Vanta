@@ -1,0 +1,8 @@
+func clear_all(items: span[String]) [
+    each ref s in items [
+        s.clear()
+    ]
+]
+
+func main() -> i32 = 0
+//! V0308

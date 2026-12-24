@@ -1,0 +1,133 @@
+/// Parses command-line arguments: boolean flags (`-v`, `--verbose`), options
+/// with values (`-o file`, `--out=file`), positional arguments, and `--`.
+///
+/// ```
+/// p = argparse.Parser()
+/// p.flag("verbose", "v")
+/// p.option("out", "o")
+/// args = try p.parse(env.args().as_span(), 1)
+/// ```
+module argparse
+
+use std.collections [List]
+use std.strings
+
+public enum ArgError [
+    UnknownOption(String)
+    MissingValue(String)
+]
+
+impl Display for ArgError [
+    func fmt(self, mut f: Formatter) [
+        match self [
+            UnknownOption(name): [
+                f.write("unknown option ")
+                f.write(name.as_str())
+            ]
+            MissingValue(name): [
+                f.write("option ")
+                f.write(name.as_str())
+                f.write(" needs a value")
+            ]
+        ]
+    ]
+]
+
+type Spec [
+    long: String
+    short: String
+    takes_value: bool
+]
+
+/// The parsed arguments.
+public type Args [
+    flags: List[String] = List[String]()
+    keys: List[String] = List[String]()
+    vals: List[String] = List[String]()
+    positional: List[String] = List[String]()
+
+    /// Whether the flag with this long name was given.
+    public func has(name: str) -> bool [
+        each ref f in flags.as_span() [
+            when (f.as_str() == name) [ return true ]
+        ]
+        return false
+    ]
+
+    /// The last value given for the option with this long name.
+    public func value(name: str) -> String? [
+        found: String? = none
+        each i, ref k in keys.as_span() [
+            when (k.as_str() == name) [ found = vals[i].clone() ]
+        ]
+        return found
+    ]
+
+    /// Positional arguments, in order.
+    public func positionals() -> span[String] = positional.as_span()
+]
+
+public type Parser [
+    specs: List[Spec] = List[Spec]()
+
+    /// Declares a boolean flag `--long` / `-short` (pass "" for no short form).
+    public func flag(mut self, long: str, short: str) [
+        self.specs.push(Spec(long: String.from(long), short: String.from(short), takes_value: false))
+    ]
+
+    /// Declares an option that takes a value.
+    public func option(mut self, long: str, short: str) [
+        self.specs.push(Spec(long: String.from(long), short: String.from(short), takes_value: true))
+    ]
+
+    func find(arg: str) -> usize? [
+        each i, ref s in specs.as_span() [
+            when (strings.starts_with(arg, "--") && s.long.as_str() == arg[2..]) [ return i ]
+            when (!strings.starts_with(arg, "--") && s.short.len() > 0 && s.short.as_str() == arg[1..]) [ return i ]
+        ]
+        return none
+    ]
+
+    /// Parses `items[start..]` (use start 1 to skip the program name).
+    public func parse(items: span[String], start: usize) -> Args ! ArgError [
+        out = Args()
+        only_positional = false
+        i = start
+        while (i < items.len()) [
+            arg = items[i].as_str()
+            i += 1
+            when (only_positional || arg == "-" || !strings.starts_with(arg, "-")) [
+                out.positional.push(String.from(arg))
+                continue
+            ]
+            when (arg == "--") [
+                only_positional = true
+                continue
+            ]
+            // `--name=value`
+            name = arg
+            inline: String? = none
+            when (strings.starts_with(arg, "--") && strings.find(arg, "=") is some(eq)) [
+                name = arg[0..eq]
+                inline = String.from(arg[eq + 1..])
+            ]
+            idx = self.find(name)
+            when (idx is none) [ fail ArgError.UnknownOption(String.from(name)) ]
+            spec = specs[idx ?? 0].long.as_str()
+            when (!specs[idx ?? 0].takes_value) [
+                out.flags.push(String.from(spec))
+                continue
+            ]
+            when (inline is some(v)) [
+                out.keys.push(String.from(spec))
+                out.vals.push(v.clone())
+                continue
+            ]
+            when (i >= items.len()) [ fail ArgError.MissingValue(String.from(name)) ]
+            out.keys.push(String.from(spec))
+            out.vals.push(items[i].clone())
+            i += 1
+        ]
+        return out
+    ]
+]

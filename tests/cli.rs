@@ -1,350 +1,186 @@
-//! End-to-end tests of the `vanta` binary: arguments, exit status, modules, output.
+//! Tests of the `vanta` command line: output modes, exit codes and the
+//! project workflow (new, build, run, test, fmt, doc).
 
-use std::fs;
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
-fn vanta() -> Command {
+fn vanta(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_vanta"))
+        .args(args)
+        .current_dir(dir)
+        .env("NO_COLOR", "1")
+        .env("VANTA_HOME", dir.join(".vanta-home"))
+        .env_remove("CI")
+        .output()
+        .unwrap()
 }
 
-/// A fresh directory with `files` written into it.
-fn project(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("vanta-cli-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    for (path, contents) in files {
-        let file = dir.join(path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, contents).unwrap();
+fn text(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr)
+}
+
+fn temp(name: &str) -> PathBuf {
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli").join(name);
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[test]
+fn version_and_help() {
+    let d = temp("version");
+    let o = vanta(&d, &["version"]);
+    assert!(o.status.success());
+    assert!(text(&o).starts_with(&format!("vanta {}", env!("CARGO_PKG_VERSION"))));
+    let o = vanta(&d, &["--version"]);
+    assert!(o.status.success());
+    let o = vanta(&d, &["help"]);
+    assert!(o.status.success());
+    let t = text(&o);
+    for cmd in ["build", "run", "check", "test", "fmt", "doc", "new", "add", "lsp"] {
+        assert!(t.contains(cmd), "help lacks {cmd}");
     }
-    dir
+    let o = vanta(&d, &["help", "build"]);
+    assert!(text(&o).contains("--release"));
 }
 
 #[test]
-fn rule_functions_choose_one_result_in_both_execution_modes() {
-    let dir = project(
-        "rules",
-        &[("retry.vanta", include_str!("../examples/retry.vanta"))],
-    );
-    let source = dir.join("retry.vanta");
-    let executable = dir.join(format!("retry{}", std::env::consts::EXE_SUFFIX));
-    let build = vanta()
-        .arg("build")
-        .arg(&source)
-        .arg("-o")
-        .arg(&executable)
-        .output()
-        .unwrap();
-    assert!(
-        build.status.success(),
-        "{}",
-        String::from_utf8_lossy(&build.stderr)
-    );
+fn unknown_command_suggests() {
+    let d = temp("unknown");
+    let o = vanta(&d, &["buidl"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(text(&o).contains("vanta build"), "{}", text(&o));
+}
 
-    for (input, expected) in [
-        ("-1", "0\n"),
-        ("3", "750\n"),
-        ("9223372036854775807", "2000\n"),
-    ] {
-        let interpreted = vanta().arg("run").arg(&source).arg(input).output().unwrap();
-        let native = Command::new(&executable).arg(input).output().unwrap();
-        for result in [interpreted, native] {
-            assert!(
-                result.status.success(),
-                "{}",
-                String::from_utf8_lossy(&result.stderr)
-            );
-            assert_eq!(result.stdout, expected.as_bytes());
-        }
+#[test]
+fn no_color_and_plain_output() {
+    let d = temp("plain");
+    std::fs::write(d.join("hello.va"), "use std.io\n\nfunc main() -> i32 [\n    io.print(\"hi\")\n    return 0\n]\n").unwrap();
+    let o = vanta(&d, &["run", "hello.va"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(!text(&o).contains('\u{1b}'), "escape codes with NO_COLOR");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "hi\n");
+    let o = vanta(&d, &["run", "--quiet", "hello.va"]);
+    assert_eq!(String::from_utf8_lossy(&o.stderr), "");
+}
+
+#[test]
+fn json_diagnostics() {
+    let d = temp("json");
+    std::fs::write(d.join("bad.va"), "func main() -> i32 [\n    x: i32 = true\n    return x\n]\n").unwrap();
+    let o = vanta(&d, &["check", "--json", "bad.va"]);
+    assert_eq!(o.status.code(), Some(1));
+    let out = String::from_utf8_lossy(&o.stdout);
+    let line = out.lines().find(|l| l.contains("\"code\":\"V0204\"")).expect("a V0204 diagnostic line");
+    assert!(line.starts_with('{') && line.ends_with('}'));
+    assert!(line.contains("\"line\":2"), "{line}");
+}
+
+#[test]
+fn diagnostics_are_rendered_like_rustc() {
+    let d = temp("render");
+    std::fs::write(d.join("bad.va"), "func main() -> i32 [\n    x: i32 = true\n    return x\n]\n").unwrap();
+    let o = vanta(&d, &["check", "bad.va"]);
+    let t = text(&o);
+    assert!(t.contains("error[V0204]: incompatible types"), "{t}");
+    assert!(t.contains("--> bad.va:2:"), "{t}");
+    assert!(t.contains("2 |     x: i32 = true"), "{t}");
+    assert!(t.contains('^'), "{t}");
+}
+
+#[test]
+fn project_workflow() {
+    let d = temp("workflow");
+    let o = vanta(&d, &["new", "demo"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let p = d.join("demo");
+    for f in ["vanta.toml", "vanta.lock", "README.md", ".gitignore", "src/main.va", "tests/main_test.va"] {
+        assert!(p.join(f).is_file(), "missing {f}");
     }
-    fs::remove_dir_all(dir).unwrap();
+    let o = vanta(&p, &["run"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "Hello from demo!\n");
+    let o = vanta(&p, &["build", "--release"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("release ["), "{}", text(&o));
+    let exe = if cfg!(windows) { "demo.exe" } else { "demo" };
+    let target = if cfg!(windows) { "x86_64-windows" } else { "x86_64-linux" };
+    assert!(p.join("build").join(target).join("release").join(exe).is_file());
+    // A second build is a cache hit.
+    let o = vanta(&p, &["build", "--release"]);
+    assert!(text(&o).contains("up to date"), "{}", text(&o));
+    let o = vanta(&p, &["test"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("PASS"), "{}", text(&o));
+    assert!(text(&o).contains("1 passed, 0 failed"), "{}", text(&o));
+    let o = vanta(&p, &["fmt", "--check"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let o = vanta(&p, &["doc"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(p.join("build/doc/index.html").is_file());
+    let o = vanta(&p, &["check"]);
+    assert!(o.status.success(), "{}", text(&o));
 }
 
 #[test]
-fn rule_functions_require_a_final_unconditional_clause() {
-    for (function, expected) in [
-        (
-            "Start() -> void\nwhen true: emit(1)",
-            "needs a final `else` fallback",
-        ),
-        (
-            "Start() -> void\nwhen true: emit(1)\nelse: emit(2)\nelse: emit(3)",
-            "fallback clause must be last",
-        ),
-        (
-            "Start [] -> void\n| true => emit(1)",
-            "needs a final `| =>` fallback",
-        ),
-        (
-            "Start [] -> void\n| => emit(1)\n| true => emit(2)",
-            "fallback clause must be last",
-        ),
-    ] {
-        let source = format!("module Main\n{function}");
-        let error = vanta::run(&source).unwrap_err();
-        assert!(error.message.contains(expected), "{error}");
-    }
+fn failing_test_is_reported() {
+    let d = temp("failing");
+    assert!(vanta(&d, &["new", "t"]).status.success());
+    let p = d.join("t");
+    std::fs::write(
+        p.join("tests/main_test.va"),
+        "module t_test\n\ntest \"good\" [\n    assert 1 == 1\n]\n\ntest \"bad\" [\n    assert 1 == 2, \"one is not two\"\n]\n",
+    )
+    .unwrap();
+    let o = vanta(&p, &["test"]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    let t = text(&o);
+    assert!(t.contains("PASS") && t.contains("FAIL"), "{t}");
+    assert!(t.contains("one is not two"), "{t}");
+    assert!(t.contains("1 passed, 1 failed"), "{t}");
+    let o = vanta(&p, &["test", "good"]);
+    assert!(o.status.success(), "{}", text(&o));
 }
 
 #[test]
-fn when_is_contextual_and_rule_forms_can_call_each_other() {
-    let source = "module Main
-Pick(value: int) -> int
-    when value > 0: when(value)
-    else: 0
-when(value: int) -> int = value + 1
-Start [] -> void
-    | => emit(Pick(6))";
-    assert_eq!(vanta::run(source).unwrap(), "7\n");
+fn library_builds() {
+    let d = temp("lib");
+    let o = vanta(&d, &["new", "--lib", "mathlib"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let p = d.join("mathlib");
+    let o = vanta(&p, &["build"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let target = if cfg!(windows) { "x86_64-windows" } else { "x86_64-linux" };
+    let out = p.join("build").join(target).join("debug");
+    // MinGW-w64 and Unix toolchains name it libmathlib.a; MSVC-style clang names it mathlib.lib.
+    assert!(out.join("libmathlib.a").is_file() || out.join("mathlib.lib").is_file(), "no static library in {}", out.display());
+    assert!(out.join("mathlib.h").is_file());
+    let o = vanta(&p, &["build", "--shared"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let dynl = if cfg!(windows) { "mathlib.dll" } else { "libmathlib.so" };
+    assert!(out.join(dynl).is_file());
 }
 
 #[test]
-fn native_build_preserves_output_failures_and_exit_status() {
-    let dir = project(
-        "native",
-        &[(
-            "main.vanta",
-            r#"module Main;
-            func Count(let rounds::int)::int {
-                mut x = 0;
-                while x < rounds { x = x + 1; }
-                return x;
-            }
-            func Start()::void {
-                let args = Env.Args();
-                let rounds = String.ToInt(args[0]);
-                if rounds == 5 || 1 / 0 == 0 {
-                    let total = Count(rounds);
-                    emit("count: {total}");
-                    emit(`raw: {total}\n`);
-                    emitError("finished");
-                    Process.Exit(7);
-                }
-            }"#,
-        )],
-    );
-    let source = dir.join("main.vanta");
-    let executable = dir.join(format!("native{}", std::env::consts::EXE_SUFFIX));
-    let build = vanta()
-        .arg("build")
-        .arg(&source)
-        .arg("-o")
-        .arg(&executable)
-        .output()
-        .unwrap();
-    assert!(
-        build.status.success(),
-        "{}",
-        String::from_utf8_lossy(&build.stderr)
-    );
-    for arguments in [&["5"][..], &["2"][..], &["bad"][..], &[]] {
-        let interpreted = vanta()
-            .arg("run")
-            .arg(&source)
-            .args(arguments)
-            .output()
-            .unwrap();
-        let native = Command::new(&executable).args(arguments).output().unwrap();
-        assert_eq!(native.status.code(), interpreted.status.code());
-        assert_eq!(native.stdout, interpreted.stdout);
-        assert_eq!(native.stderr, interpreted.stderr);
-    }
-    fs::remove_dir_all(dir).unwrap();
+fn fmt_rewrites_and_checks() {
+    let d = temp("fmt");
+    std::fs::write(d.join("a.va"), "func main()->i32 [\n  x=1+2\n      return x\n]\n").unwrap();
+    let o = vanta(&d, &["fmt", "--check", "a.va"]);
+    assert_eq!(o.status.code(), Some(1));
+    let o = vanta(&d, &["fmt", "a.va"]);
+    assert!(o.status.success());
+    assert_eq!(std::fs::read_to_string(d.join("a.va")).unwrap(), "func main() -> i32 [\n    x = 1 + 2\n    return x\n]\n");
 }
 
 #[test]
-fn native_build_rejects_its_source_as_output() {
-    let program = "module Main; func Start()::void { emit(42); }";
-    let dir = project("native-source", &[("main.vanta", program)]);
-    let source = dir.join("main.vanta");
-    let build = vanta()
-        .arg("build")
-        .arg(&source)
-        .arg("-o")
-        .arg(&source)
-        .output()
-        .unwrap();
-    assert_eq!(build.status.code(), Some(1));
-    assert!(
-        String::from_utf8_lossy(&build.stderr).contains("output path names the Vanta source file")
-    );
-    assert_eq!(fs::read_to_string(source).unwrap(), program);
-    fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn passes_arguments_and_exit_status() {
-    let dir = project(
-        "args",
-        &[(
-            "main.vanta",
-            r#"module Main;
-            func Start()::void {
-                let args = Env.Args();
-                emit(List.Join(args, "|"));
-                if List.Length(args) > 0 && args[0] == "fail" {
-                    Process.Exit(3);
-                }
-                emit("unreachable only when failing");
-            }"#,
-        )],
-    );
-    let ok = vanta()
-        .arg("run")
-        .arg(dir.join("main.vanta"))
-        .args(["channel", "set edge"])
-        .output()
-        .unwrap();
-    assert_eq!(ok.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8_lossy(&ok.stdout),
-        "channel|set edge\nunreachable only when failing\n"
-    );
-
-    let failed = vanta()
-        .arg("run")
-        .arg(dir.join("main.vanta"))
-        .arg("fail")
-        .output()
-        .unwrap();
-    assert_eq!(failed.status.code(), Some(3));
-    assert_eq!(String::from_utf8_lossy(&failed.stdout), "fail\n");
-    fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn imports_public_functions_from_modules() {
-    let dir = project(
-        "modules",
-        &[
-            (
-                "main.vanta",
-                r#"module Main;
-                @use Updater.Guard;
-                func Start()::void {
-                    emit(Guard.Allows("4.0", "v4.1"));
-                }"#,
-            ),
-            (
-                "Updater/Guard.vanta",
-                r#"module Updater.Guard;
-                pub func Allows(let current::string, let selected::string)::bool {
-                    return Strip(selected) != current;
-                }
-                func Strip(let tag::string)::string {
-                    return String.Replace(tag, "v", "");
-                }"#,
-            ),
-        ],
-    );
-    let run = vanta()
-        .arg("run")
-        .arg(dir.join("main.vanta"))
-        .output()
-        .unwrap();
-    assert_eq!(String::from_utf8_lossy(&run.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&run.stdout), "true\n");
-    assert_eq!(run.status.code(), Some(0));
-    fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn keeps_module_functions_private_by_default() {
-    let dir = project(
-        "private",
-        &[
-            (
-                "main.vanta",
-                "module Main; @use Tools; func Start()::void { Tools.Helper(); }",
-            ),
-            (
-                "Tools.vanta",
-                "module Tools; func Helper()::void { emit(\"hidden\"); }",
-            ),
-        ],
-    );
-    let run = vanta()
-        .arg("run")
-        .arg(dir.join("main.vanta"))
-        .output()
-        .unwrap();
-    assert_eq!(run.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&run.stderr).contains("private to module `Tools`"));
-    fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn reports_modules_that_declare_the_wrong_name() {
-    let dir = project(
-        "wrong-name",
-        &[
-            (
-                "main.vanta",
-                "module Main; @use Tools; func Start()::void { }",
-            ),
-            ("Tools.vanta", "module Other; func Start()::void { }"),
-        ],
-    );
-    let run = vanta()
-        .arg("run")
-        .arg(dir.join("main.vanta"))
-        .output()
-        .unwrap();
-    assert_eq!(run.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&run.stderr).contains("expected `module Tools;`"));
-    fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn streams_output_before_the_program_ends() {
-    let dir = project(
-        "stream",
-        &[(
-            "main.vanta",
-            r#"module Main;
-            func Start()::void {
-                emit("before");
-                Process.Exec(["sh", "-c", "echo child"]);
-                emit("after");
-                Process.Exit(0);
-            }"#,
-        )],
-    );
-    let run = vanta()
-        .arg("run")
-        .arg(dir.join("main.vanta"))
-        .output()
-        .unwrap();
-    assert_eq!(
-        String::from_utf8_lossy(&run.stdout),
-        "before\nchild\nafter\n"
-    );
-    fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn writes_errors_to_stderr() {
-    let dir = project(
-        "stderr",
-        &[(
-            "main.vanta",
-            "module Main; func Start()::void { emit(\"out\"); emitError(\"usage: tool <ref>\"); Process.Exit(2); }",
-        )],
-    );
-    let run = vanta()
-        .arg("run")
-        .arg(dir.join("main.vanta"))
-        .output()
-        .unwrap();
-    assert_eq!(run.status.code(), Some(2));
-    assert_eq!(String::from_utf8_lossy(&run.stdout), "out\n");
-    assert_eq!(String::from_utf8_lossy(&run.stderr), "usage: tool <ref>\n");
-    fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn prints_usage_without_a_program() {
-    let run = vanta().output().unwrap();
-    assert_eq!(run.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&run.stderr).contains("vanta run <file.vanta> [arguments...]"));
+fn bad_flags_are_rejected() {
+    let d = temp("flags");
+    let o = vanta(&d, &["build", "--target", "mars-64"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(text(&o).contains("unknown target"));
+    let o = vanta(&d, &["build", "--frobnicate"]);
+    assert_eq!(o.status.code(), Some(2));
+    let o = vanta(&d, &["build"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(text(&o).contains("vanta.toml"));
 }

@@ -1,0 +1,26 @@
+module geometry_test
+
+use geometry [Vec2, Vec3, triangle_area]
+
+test "vec2 arithmetic" [
+    a = Vec2(x: 3.0, y: 4.0)
+    assert a.length() == 5.0
+    assert a.add(Vec2(x: 1.0, y: 1.0)).x == 4.0
+    assert a.dot(Vec2(x: 1.0, y: 0.0)) == 3.0
+    assert to_string(a).as_str() == "(3.0, 4.0)"
+]
+
+test "normalizing the zero vector gives none" [
+    assert Vec2(x: 0.0, y: 0.0).normalized() is none
+    n = Vec2(x: 0.0, y: 2.0).normalized() ?? Vec2(x: 0.0, y: 0.0)
+    assert n.y == 1.0
+]
+
+test "vec3 cross product" [
+    c = Vec3(x: 1.0, y: 0.0, z: 0.0).cross(Vec3(x: 0.0, y: 1.0, z: 0.0))
+    assert c.z == 1.0 && c.x == 0.0 && c.y == 0.0
+]
+
+test "triangle area" [
+    assert triangle_area(Vec2(x: 0.0, y: 0.0), Vec2(x: 4.0, y: 0.0), Vec2(x: 0.0, y: 3.0)) == 6.0
+]
