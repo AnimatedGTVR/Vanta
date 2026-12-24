@@ -137,7 +137,15 @@ fn project_for(req: &Request, term: &Term) -> Result<(Project, Option<Manifest>)
     let resolution = pkg::resolve::resolve(&manifest, &options, term)?;
     let package = manifest.package.name.clone();
     let src = manifest.dir.join("src");
-    let mut roots = vec![std_root(), Root { prefix: String::new(), dir: src.clone(), package: package.clone(), entry: None }];
+    // A library's own modules are named the way its dependents see them:
+    // `src/lib.va` is module `<name>` and `src/x.va` is `<name>.x`.
+    let own_root = if manifest.is_lib() {
+        let entry = src.join("lib.va");
+        Root { prefix: pkg::module_name(&package), dir: src.clone(), package: package.clone(), entry: entry.is_file().then_some(entry) }
+    } else {
+        Root { prefix: String::new(), dir: src.clone(), package: package.clone(), entry: None }
+    };
+    let mut roots = vec![std_root(), own_root];
     let mut link_libs: Vec<String> = manifest.link_libraries(&os).to_vec();
     for dep in &resolution.packages {
         let dsrc = dep.dir.join("src");

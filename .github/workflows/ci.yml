@@ -29,7 +29,7 @@ jobs:
       - name: Vanta sources are formatted
         run: |
           cargo build --quiet
-          ./target/debug/vanta fmt --check stdlib examples tests/compiler/run tests/stdlib
+          ./target/debug/vanta fmt --check stdlib examples packages tests/compiler/run tests/stdlib
 
   test:
     name: Test (${{ matrix.os }})
@@ -48,9 +48,11 @@ jobs:
         run: gcc --version
       - run: cargo build --locked
       - run: cargo test --locked
-      - name: Standard library tests
+      - name: Standard library and source library tests
         shell: bash
-        run: ./target/debug/vanta test tests/stdlib
+        run: |
+          ./target/debug/vanta test tests/stdlib
+          for p in packages/*/; do ./target/debug/vanta test "$p"; done
       - name: Native executables (debug and release)
         shell: bash
         run: |

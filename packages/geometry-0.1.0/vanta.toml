@@ -1,0 +1,8 @@
+[package]
+name = "geometry"
+version = "0.1.0"
+description = "2D and 3D vectors with the usual operations"
+license = "GPL-3.0-or-later"
+
+[build]
+entry = "src/lib.va"

@@ -437,6 +437,8 @@ impl<'p> Checker<'p> {
         let tactics = Collector::new(self.p, self.diags).tactics(tactics, file, super::super::collect::TacticSite::Loop);
         self.push_scope();
         let depth = self.depth();
+        // `each ref` over a read-only collection gives read-only references.
+        let mut ref_writable = true;
         let (kind, value_ty, root) = if let E::Range { lo, hi, inclusive } = &iter.kind {
             let (Some(lo), Some(hi)) = (lo, hi) else {
                 self.err("V0213", iter.span, "a loop range needs both ends: `a..b`", "open range");
@@ -474,7 +476,7 @@ impl<'p> Checker<'p> {
             match self.p.types.kind(it.ty).clone() {
                 TyKind::Array(el, _) | TyKind::Span(el) => {
                     if binding.by_ref {
-                        self.require_mutable(&it, iter.span, "iterate by reference over");
+                        ref_writable = self.is_writable(&it, iter.span);
                     }
                     (IterKind::Span(it), el, root)
                 }
@@ -488,7 +490,7 @@ impl<'p> Checker<'p> {
                 _ => {
                     if let Some(view) = self.view_as_span(it.clone(), iter.span) {
                         if binding.by_ref {
-                            self.require_mutable(&it, iter.span, "iterate by reference over");
+                            ref_writable = self.is_writable(&it, iter.span);
                         }
                         let el = match self.p.types.kind(view.ty) {
                             TyKind::Span(e) => *e,
@@ -519,14 +521,15 @@ impl<'p> Checker<'p> {
         // The collection is frozen while the loop runs.
         if let Some(r) = root {
             self.check_not_mut_borrowed(r, iter.span);
-            self.add_borrow(r, binding.by_ref, iter.span, depth, if binding.by_ref { "iterated by reference" } else { "being iterated" });
+            let exclusive = binding.by_ref && ref_writable;
+            self.add_borrow(r, exclusive, iter.span, depth, if exclusive { "iterated by reference" } else { "being iterated" });
         }
         let index = binding.index.as_ref().map(|i| self.declare_local(&i.name, USIZE, i.span, None));
         let vty = if binding.by_ref { self.p.types.reference(value_ty) } else { value_ty };
         let value = self.declare_local(&binding.value.name, vty, binding.value.span, None);
         if binding.by_ref {
             self.fs().locals[value.0 as usize].is_ref = true;
-            self.fs().info[value.0 as usize].view_mut = true;
+            self.fs().info[value.0 as usize].view_mut = ref_writable;
             if let Some(r) = root {
                 self.fs().info[value.0 as usize].roots = vec![r];
             }
@@ -1062,6 +1065,15 @@ impl<'p> Checker<'p> {
     }
 
     pub fn check_parallel_capture(&mut self, _l: LocalId, _span: Span, _write: bool) {}
+
+    /// Whether `e` may be written, without reporting anything.
+    fn is_writable(&mut self, e: &Expr, span: Span) -> bool {
+        let before = self.diags.list.len();
+        self.require_mutable(e, span, "write");
+        let ok = self.diags.list.len() == before;
+        self.diags.list.truncate(before);
+        ok
+    }
 
     /// Views bound by a pattern borrow from the scrutinee, like `x = scrutinee`.
     pub fn bind_pattern_views(&mut self, pat: &Pattern, scrut: &Expr, span: Span) {
