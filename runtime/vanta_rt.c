@@ -865,8 +865,18 @@ int32_t vt_env_get(const uint8_t *name, size_t n, uint8_t **out, size_t *len) {
 #if defined(_WIN32)
     wchar_t *w = vt_wide(name, n);
     if (!w || n == 0) { free(w); return 0; }
+    SetLastError(0);
     DWORD need = GetEnvironmentVariableW(w, NULL, 0);
-    if (need == 0) { free(w); return 0; }
+    if (need == 0) {
+        /* 0 is returned both for an unset variable and for an empty value. */
+        DWORD err = GetLastError();
+        free(w);
+        if (err == ERROR_ENVVAR_NOT_FOUND) return 0;
+        *out = (uint8_t *)malloc(1);
+        if (!*out) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+        *len = 0;
+        return 1;
+    }
     wchar_t *v = (wchar_t *)malloc((size_t)need * sizeof(wchar_t));
     if (!v) vt_panic_cstr("out of memory", __FILE__, __LINE__);
     DWORD got = GetEnvironmentVariableW(w, v, need);

@@ -34,8 +34,12 @@ test "get, set, remove" [
 test "current_dir and set_current_dir" [
     start = env.current_dir().unwrap()
     assert start.len() > 0, "non-empty"
-    env.set_current_dir("/").unwrap()
-    assert env.current_dir().unwrap().as_str() == "/", "changed"
+    // The parent directory exists on every system and differs from `start`
+    // unless `start` is a root.
+    env.set_current_dir("..").unwrap()
+    parent = env.current_dir().unwrap()
+    assert parent.len() <= start.len(), "changed to the parent"
     env.set_current_dir(start.as_str()).unwrap()
+    assert env.current_dir().unwrap().as_str() == start.as_str(), "changed back"
     assert env.set_current_dir("/definitely/not/here") is err(IOError.NotFound), "missing directory"
 ]
