@@ -1,0 +1,134 @@
+/// `find PATTERN [FILE...]`: prints the lines that contain PATTERN, reading
+/// standard input when no file is given. Options: `-i` ignore case, `-n`
+/// show line numbers, `-c` print only the count, `-h` help.
+/// Exit status: 0 if a line matched, 1 if none did, 2 on errors (like grep).
+module cli_utility
+
+use std.io
+use std.env
+use std.fs
+use std.strings
+use std.collections [List]
+
+type Options [
+    pattern: String = String()
+    ignore_case: bool = false
+    numbers: bool = false
+    count_only: bool = false
+    files: List[String] = List[String]()
+]
+
+enum ArgError [
+    MissingPattern
+    UnknownOption(String)
+]
+
+func parse_args() -> Options ! ArgError [
+    opts = Options()
+    have_pattern = false
+    args = env.args()
+    each i in 1..args.len() [
+        arg = args[i].as_str()
+        when (arg == "-i") [
+            opts.ignore_case = true
+        ] else when (arg == "-n") [
+            opts.numbers = true
+        ] else when (arg == "-c") [
+            opts.count_only = true
+        ] else when (strings.starts_with(arg, "-") && arg.len() > 1) [
+            fail ArgError.UnknownOption(String.from(arg))
+        ] else when (!have_pattern) [
+            opts.pattern = String.from(arg)
+            have_pattern = true
+        ] else [
+            opts.files.push(String.from(arg))
+        ]
+    ]
+    when (!have_pattern) [ fail ArgError.MissingPattern ]
+    return opts
+]
+
+func matches(opts: Options, line: str) -> bool [
+    when (opts.ignore_case) [
+        a = strings.to_lower(line)
+        b = strings.to_lower(opts.pattern.as_str())
+        return strings.contains(a.as_str(), b.as_str())
+    ]
+    return strings.contains(line, opts.pattern.as_str())
+]
+
+/// Prints matching lines and returns how many matched.
+func search(opts: Options, text: str, label: str) -> usize [
+    found: usize = 0
+    lines = strings.lines(text)
+    each n, ref line in lines.as_span() [
+        when (matches(opts, line.as_str())) [
+            found += 1
+            when (!opts.count_only) [
+                out = String.from(label)
+                when (opts.numbers) [
+                    out.push(to_string(n + 1).as_str())
+                    out.push(":")
+                ]
+                out.push(line.as_str())
+                io.print(out.as_str())
+            ]
+        ]
+    ]
+    return found
+]
+
+func usage() [
+    io.eprint("usage: find [-i] [-n] [-c] PATTERN [FILE...]")
+]
+
+func main() -> i32 [
+    when (env.arg(1) is some(first)) [
+        when (first.as_str() == "-h" || first.as_str() == "--help") [
+            usage()
+            return 0
+        ]
+    ]
+    parsed = parse_args()
+    when (parsed is err(e)) [
+        match e [
+            MissingPattern: io.eprint("find: missing PATTERN")
+            UnknownOption(o): io.eprint(concat("find: unknown option ", o.as_str()).as_str())
+        ]
+        usage()
+        return 2
+    ]
+    opts = parsed.unwrap()
+    total: usize = 0
+    when (opts.files.is_empty()) [
+        input = String()
+        while (io.read_line() is some(line)) [
+            input.push(line.as_str())
+            input.push("\n")
+        ]
+        total += search(opts, input.as_str(), "")
+    ] else [
+        many = opts.files.len() > 1
+        each ref path in opts.files.as_span() [
+            match fs.read_file(path.as_str()) [
+                ok(text): [
+                    label = when_label(many, path.as_str())
+                    total += search(opts, text.as_str(), label.as_str())
+                ]
+                err(e): [
+                    io.eprint(concat(concat("find: ", path.as_str()).as_str(), concat(": ", to_string(e).as_str()).as_str()).as_str())
+                    return 2
+                ]
+            ]
+        ]
+    ]
+    when (opts.count_only) [ io.print(total) ]
+    when (total == 0) [ return 1 ]
+    return 0
+]
+
+/// With several files, each line is prefixed with its file name.
+func when_label(many: bool, path: str) -> String [
+    when (many) [ return concat(path, ":") ]
+    return String()
+]

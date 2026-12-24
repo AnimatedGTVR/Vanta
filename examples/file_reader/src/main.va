@@ -1,0 +1,45 @@
+/// Reads a file given on the command line (default: assets/sample.txt) and
+/// prints its line, word and byte counts. Shows `std.fs`, error results and
+/// handling a missing file.
+module file_reader
+
+use std.io
+use std.fs
+use std.env
+use std.strings
+
+func report(path: str) -> void ! fs.IOError [
+    text = try fs.read_file(path)
+    lines = strings.lines(text.as_str())
+    words: usize = 0
+    each ref line in lines.as_span() [
+        words += strings.split_whitespace(line.as_str()).len()
+    ]
+    io.print(concat("file:  ", path).as_str())
+    io.print(concat("lines: ", to_string(lines.len()).as_str()).as_str())
+    io.print(concat("words: ", to_string(words).as_str()).as_str())
+    io.print(concat("bytes: ", to_string(text.len()).as_str()).as_str())
+]
+
+func main() -> i32 [
+    path = env.arg(1) ?? String.from("assets/sample.txt")
+    match report(path.as_str()) [
+        ok(_): io.print("")
+        err(e): [
+            msg = concat("cannot read ", path.as_str())
+            msg.push(": ")
+            msg.push(to_string(e).as_str())
+            io.eprint(msg.as_str())
+            return 1
+        ]
+    ]
+    // A missing file is an ordinary error value, not a crash.
+    match fs.read_file("assets/missing.txt") [
+        ok(_): io.print("unexpected")
+        err(e): match e [
+            NotFound: io.print("assets/missing.txt: not found")
+            else: io.print("assets/missing.txt: other error")
+        ]
+    ]
+    return 0
+]

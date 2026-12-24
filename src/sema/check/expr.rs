@@ -63,6 +63,7 @@ impl<'p> Checker<'p> {
                 let scrut = self.check_expr(inner, None);
                 let scrut = self.default_literal(scrut);
                 let pat = self.check_pattern(pat, scrut.ty, true);
+                self.bind_pattern_views(&pat, &scrut, span);
                 self.mk(ExprKind::Is(Box::new(scrut), Box::new(pat)), BOOL, span)
             }
             E::Array(items) => self.check_array(items, span, expected),

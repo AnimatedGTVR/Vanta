@@ -1,0 +1,4 @@
+[package]
+name = "file_reader"
+version = "0.1.0"
+description = "Reads a text file and reports line, word and byte counts"

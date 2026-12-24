@@ -54,7 +54,7 @@ jobs:
       - name: Native executables (debug and release)
         shell: bash
         run: |
-          for e in hello calculator regions multithreaded c_interop; do
+          for e in hello calculator file_reader allocator generic_collection regions multithreaded c_interop; do
             (cd "examples/$e" && ../../target/debug/vanta run --quiet > out.txt && diff --strip-trailing-cr out.txt expected_output.txt)
             (cd "examples/$e" && ../../target/debug/vanta run --release --quiet > out.txt && diff --strip-trailing-cr out.txt expected_output.txt)
           done

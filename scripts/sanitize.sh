@@ -9,12 +9,15 @@ cc="${CC:-gcc}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
-check() { # name, c file, expected stdout file or "", expected exit code
-    local name="$1" c="$2" expected="$3" want="$4"
+check() { # name, c file, expected stdout file or "", expected exit code, [run dir]
+    local name="$1" c="$2" expected="$3" want="$4" dir="${5:-$work}"
+    local args=() input=/dev/null
+    [ -f "$dir/args.txt" ] && mapfile -t args < "$dir/args.txt"
+    [ -f "$dir/stdin.txt" ] && input="$dir/stdin.txt"
     "$cc" -std=gnu11 -fno-strict-aliasing -fopenmp-simd -w -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
         -I"$root/runtime" "$c" "$root/runtime/vanta_rt.c" -lm -pthread -o "$work/$name"
     set +e
-    ASAN_OPTIONS=detect_leaks=1 "$work/$name" > "$work/$name.out" 2> "$work/$name.err"
+    (cd "$dir" && ASAN_OPTIONS=detect_leaks=1 "$work/$name" "${args[@]}" < "$input" > "$work/$name.out" 2> "$work/$name.err")
     local code=$?
     set -e
     if grep -q -E 'ERROR: (Address|Leak)Sanitizer|runtime error' "$work/$name.err"; then
@@ -41,6 +44,6 @@ for d in "$root"/examples/*/; do
     cp -r "$d" "$work/ex_$e"
     rm -rf "$work/ex_$e/build"
     (cd "$work/ex_$e" && "$vanta" build --quiet --emit-c)
-    check "example_$e" "$work/ex_$e/build/"*/debug/"$e.c" "$d/expected_output.txt" 0
+    check "example_$e" "$work/ex_$e/build/"*/debug/"$e.c" "$d/expected_output.txt" 0 "$work/ex_$e"
 done
 exit $failed

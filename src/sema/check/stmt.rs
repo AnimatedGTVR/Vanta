@@ -814,6 +814,9 @@ impl<'p> Checker<'p> {
         for arm in arms {
             self.push_scope();
             let patterns: Vec<Pattern> = arm.patterns.iter().map(|p| self.check_pattern(p, s.ty, false)).collect();
+            for p in &patterns {
+                self.bind_pattern_views(p, &s, arm.span);
+            }
             if patterns.len() > 1 && patterns.iter().any(pattern_binds) {
                 self.err("V0250", arm.span, "alternative patterns cannot bind names", "binding in `|` pattern");
             }
@@ -1029,6 +1032,15 @@ impl<'p> Checker<'p> {
 
     pub fn check_parallel_capture(&mut self, _l: LocalId, _span: Span, _write: bool) {}
 
+    /// Views bound by a pattern borrow from the scrutinee, like `x = scrutinee`.
+    pub fn bind_pattern_views(&mut self, pat: &Pattern, scrut: &Expr, span: Span) {
+        let mut locals = Vec::new();
+        pattern_locals(pat, &mut locals);
+        for l in locals {
+            self.bind_view(l, scrut, span);
+        }
+    }
+
     /// Records the provenance of a new view local and borrows its roots.
     pub fn bind_view(&mut self, l: LocalId, init: &Expr, span: Span) {
         let ty = self.local(l).ty;
@@ -1105,7 +1117,8 @@ impl<'p> Checker<'p> {
                     for r in &info.roots {
                         push(out, *r);
                     }
-                } else if !self.p.types.is_numeric(local.ty) && local.ty != BOOL && local.ty != CHAR {
+                } else if !self.p.types.is_numeric(local.ty) && local.ty != BOOL && local.ty != CHAR && !matches!(self.p.types.kind(local.ty), TyKind::Ptr(_)) {
+                    // A raw pointer owns nothing: a view made from it (in `unsafe`) is not tied to the pointer variable.
                     push(out, *l);
                 }
             }
@@ -1176,6 +1189,15 @@ fn through_raw_pointer(e: &Expr) -> bool {
 
 fn is_ptr_deref(_e: &Expr) -> bool {
     false
+}
+
+fn pattern_locals(p: &Pattern, out: &mut Vec<LocalId>) {
+    match p {
+        Pattern::Bind(l) => out.push(*l),
+        Pattern::Some(i) | Pattern::Ok(i) | Pattern::Err(i) => pattern_locals(i, out),
+        Pattern::Variant { fields, .. } => fields.iter().for_each(|f| pattern_locals(f, out)),
+        _ => {}
+    }
 }
 
 fn pattern_binds(p: &Pattern) -> bool {

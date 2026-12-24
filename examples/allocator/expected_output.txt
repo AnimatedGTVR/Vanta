@@ -1,0 +1,7 @@
+81
+-0.5
+104
+2
+arena full
+0
+arena released

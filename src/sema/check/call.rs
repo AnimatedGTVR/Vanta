@@ -631,6 +631,8 @@ impl<'p> Checker<'p> {
             self.err("V0229", span, format!("expected {expect_args} argument(s), found {}", args.len()), "wrong number of arguments");
             return self.error_expr(span);
         }
+        // Unwrapping a payload that owns resources moves it out of the receiver.
+        let recv = if b == Builtin::Unwrap && self.p.needs_drop(ty) { self.consume(recv) } else { recv };
         let mut all = vec![recv];
         match b {
             Builtin::StrCompare => {

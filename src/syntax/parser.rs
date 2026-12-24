@@ -1184,9 +1184,11 @@ impl<'a> Parser<'a> {
             }
             Tk::Each => {
                 self.bump();
-                let by_ref = self.eat(Tk::Ref);
+                let mut by_ref = self.eat(Tk::Ref);
                 let first = self.ident("loop variable name")?;
                 let (index, value) = if self.eat(Tk::Comma) {
+                    // `each i, ref x in ...` is the same as `each ref i, x in ...`.
+                    by_ref |= self.eat(Tk::Ref);
                     (Some(first), self.ident("loop value name")?)
                 } else {
                     (None, first)

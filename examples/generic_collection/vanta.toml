@@ -1,0 +1,4 @@
+[package]
+name = "generic_collection"
+version = "0.1.0"
+description = "A generic fixed-capacity ring buffer and the standard collections"

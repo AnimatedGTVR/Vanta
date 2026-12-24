@@ -1,0 +1,78 @@
+/// An arena allocator: one block of memory, handed out in pieces by bumping
+/// an offset, freed all at once in `deinit`. The raw-memory work happens inside
+/// `unsafe` blocks in the `Arena` type; its public API is safe to call.
+module allocator
+
+use std.io
+use std.memory
+
+type Arena [
+    base: ptr[u8] = null
+    capacity: usize = 0
+    used: usize = 0
+    allocations: usize = 0
+
+    init(capacity: usize) [
+        unsafe [
+            self.base = memory.alloc[u8](capacity)
+        ]
+        self.capacity = capacity
+    ]
+
+    deinit [
+        unsafe [
+            memory.free[u8](self.base, self.capacity)
+        ]
+        io.print("arena released")
+    ]
+
+    /// Reserves `n` values of type `T`, aligned for `T`, and returns them as a
+    /// zeroed span, or `none` when the arena is full. The span borrows the
+    /// arena, so it cannot outlive it.
+    func take[T: Copy](mut self, n: usize) -> span[T]? [
+        align = alignof[T]
+        start = (self.used + align - 1) / align * align
+        bytes = n * sizeof[T]
+        when (start + bytes > self.capacity) [ return none ]
+        self.used = start + bytes
+        self.allocations += 1
+        unsafe [
+            p = self.base.offset(start as isize) as ptr[T]
+            each i in 0..n [ p[i] = zeroed[T]() ]
+            return raw_span[T](p, n)
+        ]
+    ]
+
+    /// Forgets every allocation; the memory is reused.
+    func reset(mut self) [
+        self.used = 0
+        self.allocations = 0
+    ]
+]
+
+type Point [
+    x: f64
+    y: f64
+]
+
+func main() -> i32 [
+    arena = Arena(1024)
+    when (arena.take[i32](10) is some(numbers)) [
+        each i in 0..numbers.len() [ numbers[i] = (i * i) as i32 ]
+        io.print(numbers[9])
+    ]
+    when (arena.take[Point](4) is some(points)) [
+        points[3] = Point(x: 1.5, y: -2.0)
+        io.print(points[3].x + points[3].y)
+    ]
+    io.print(arena.used)
+    io.print(arena.allocations)
+    when (arena.take[u8](4096) is none) [
+        io.print("arena full")
+    ]
+    // Keeping a span from `take` alive across `reset()` is a compile error
+    // (V0309): the span borrows the arena.
+    arena.reset()
+    io.print(arena.used)
+    return 0
+]

@@ -1,0 +1,4 @@
+[package]
+name = "cli_utility"
+version = "0.1.0"
+description = "A small grep: search lines for a pattern"

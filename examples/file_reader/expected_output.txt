@@ -1,0 +1,6 @@
+file:  assets/sample.txt
+lines: 3
+words: 13
+bytes: 70
+
+assets/missing.txt: not found

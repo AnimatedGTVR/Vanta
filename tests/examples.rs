@@ -38,8 +38,8 @@ fn run_example(src: &Path) -> Result<(), String> {
         }
         let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" };
         let obj = dir.join(format!("build/{arch}-freestanding/debug/{name}.o"));
-        let host = dir.join(if cfg!(windows) { "host.exe" } else { "host" });
-        let cc = std::env::var("CC").unwrap_or_else(|_| if cfg!(windows) { "clang".into() } else { "cc".into() });
+        let host = dir.join(if cfg!(windows) { "host-bin.exe" } else { "host-bin" });
+        let cc = std::env::var("CC").unwrap_or_else(|_| if cfg!(windows) { "gcc".into() } else { "cc".into() });
         let l = Command::new(&cc).arg(dir.join("host/host.c")).arg(&obj).arg("-o").arg(&host).output().map_err(|e| format!("{name}: cannot run {cc}: {e}"))?;
         if !l.status.success() {
             return Err(format!("{name}: linking the host failed\n{}", String::from_utf8_lossy(&l.stderr)));
