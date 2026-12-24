@@ -17,9 +17,9 @@ import argparse
 import os
 import platform
 import shutil
+import re
 import sys
 import tarfile
-import tomllib
 import zipfile
 from pathlib import Path
 
@@ -54,7 +54,8 @@ def main():
     ap.add_argument("--binary", help="path to the vanta binary (default: target/release)")
     args = ap.parse_args()
 
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
+    # A regular expression instead of tomllib, which needs Python 3.11.
+    version = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(), re.M).group(1)
     windows = args.target.endswith("windows")
     exe = "vanta.exe" if windows else "vanta"
     binary = Path(args.binary) if args.binary else ROOT / "target" / "release" / exe
