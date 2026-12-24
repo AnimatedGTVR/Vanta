@@ -1,7 +1,10 @@
 # Installing Vanta
 
-Vanta 0.1.0 runs on **Linux x86-64** and **Windows x86-64**. Both are
-first-class: every release is built, tested and smoke-tested on both.
+Vanta 0.1.0 runs on **Linux x86-64** (glibc 2.34 or newer: Ubuntu 22.04,
+Debian 12, Fedora 35, RHEL 9 or later; CI tests on Ubuntu 22.04 and 24.04)
+and **Windows x86-64** (Windows 10 or later; CI tests on Windows Server
+2025). Both are first-class: every release is built, tested and smoke-tested
+on both.
 
 Vanta compiles your program to C and then calls a C compiler to produce the
 native executable, so you also need **GCC or Clang**:
