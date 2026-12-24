@@ -1,0 +1,15 @@
+use std.io
+
+func bump(mut counter: i64) [
+    each i in 0..1000000 [ counter += 1 ]
+]
+
+func main() -> i32 [
+    counter: i64 = 0
+    task a = spawn bump(counter)
+    task b = spawn bump(counter)
+    await a
+    await b
+    io.print(counter)
+    return 0
+]

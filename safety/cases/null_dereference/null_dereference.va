@@ -1,0 +1,12 @@
+use std.io
+
+func find(key: i32) -> i32? [
+    when (key == 1) [ return 10 ]
+    return none
+]
+
+func main() -> i32 [
+    v: i32 = find(2)
+    io.print(v)
+    return 0
+]

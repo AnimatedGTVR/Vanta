@@ -1,0 +1,25 @@
+use std.io
+
+func pick(flag: bool) -> i32 [
+    x: i32
+    when (flag) [
+        x = 1
+    ] else [
+        x = 2
+    ]
+    return x
+]
+
+func main() -> i32 [
+    buffer: u8[4]
+    buffer[2] = 7
+    io.print(buffer[0] as i32 + buffer[2] as i32)
+    io.print(pick(false))
+    s: String
+    s = String.from("assigned later")
+    io.print(s.as_str())
+    return 0
+]
+//> 7
+//> 2
+//> assigned later

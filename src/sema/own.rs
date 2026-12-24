@@ -25,6 +25,11 @@ struct Flow<'a> {
     declared: Vec<HashSet<LocalId>>,
     /// Locals moved on at least one path (need drop flags).
     pub moved_any: HashSet<LocalId>,
+    /// Locals declared without a value: the state maps them to their
+    /// declaration until every path assigns them.
+    uninit_decl: HashMap<LocalId, Span>,
+    /// Fixed-size arrays declared without a value are zero-filled buffers.
+    zero_filled: HashSet<LocalId>,
 }
 
 pub fn check_program(p: &mut Program, diags: &mut Diagnostics) {
@@ -32,7 +37,8 @@ pub fn check_program(p: &mut Program, diags: &mut Diagnostics) {
         let Some(body) = p.funcs[fi].body.take() else { continue };
         let (out, moved) = {
             let f = &p.funcs[fi];
-            let mut flow = Flow { locals: &f.locals, file: f.file, diags: Vec::new(), reported: HashSet::new(), loop_breaks: Vec::new(), in_defer: 0, defer_outer: Vec::new(), declared: vec![HashSet::new()], moved_any: HashSet::new() };
+            let zero_filled: HashSet<LocalId> = f.locals.iter().enumerate().filter(|(_, l)| matches!(p.types.kind(l.ty), super::types::TyKind::Array(..))).map(|(i, _)| LocalId(i as u32)).collect();
+            let mut flow = Flow { locals: &f.locals, file: f.file, diags: Vec::new(), reported: HashSet::new(), loop_breaks: Vec::new(), in_defer: 0, defer_outer: Vec::new(), declared: vec![HashSet::new()], moved_any: HashSet::new(), uninit_decl: HashMap::new(), zero_filled };
             let mut st: State = Some(HashMap::new());
             flow.block(&body, &mut st);
             (flow.diags, flow.moved_any)
@@ -63,6 +69,18 @@ impl Flow<'_> {
     fn use_local(&mut self, l: LocalId, span: Span, st: &State) {
         let Some(s) = st else { return };
         if let Some(moved_at) = s.get(&l) {
+            if self.uninit_decl.get(&l) == Some(moved_at) {
+                if self.reported.insert(l) {
+                    let name = &self.locals[l.0 as usize].name;
+                    self.diags.push(
+                        Diagnostic::error("V0317", format!("`{name}` is used before it is assigned a value"))
+                            .at(self.file, span, "used here")
+                            .also(self.file, *moved_at, "declared here without a value")
+                            .help(format!("give `{name}` an initial value, or assign it on every path before this use")),
+                    );
+                }
+                return;
+            }
             if self.reported.insert(l) {
                 let name = &self.locals[l.0 as usize].name;
                 let again = *moved_at == span;
@@ -117,6 +135,12 @@ impl Flow<'_> {
                     d.insert(*l);
                 }
                 self.reinit(*l, st);
+                if init.is_none() && !self.zero_filled.contains(l) {
+                    self.uninit_decl.insert(*l, s.span);
+                    if let Some(m) = st {
+                        m.insert(*l, s.span);
+                    }
+                }
             }
             StmtKind::Assign(place, value) => {
                 self.expr(value, st);

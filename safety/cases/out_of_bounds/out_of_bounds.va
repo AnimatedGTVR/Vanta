@@ -1,0 +1,8 @@
+use std.io
+
+func main() -> i32 [
+    data: i32[4] = [1, 2, 3, 4]
+    i = 4
+    io.print(data[i])
+    return 0
+]
