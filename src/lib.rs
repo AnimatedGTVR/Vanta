@@ -1,4 +1,6 @@
 //! The Vanta toolchain: compiler, package manager and developer tools.
 
-pub mod term;
+pub mod diag;
 pub mod paths;
+pub mod syntax;
+pub mod term;
