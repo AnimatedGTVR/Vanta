@@ -1,0 +1,12 @@
+// A constant cannot call a function that does I/O.
+use std.io
+
+func noisy() -> i32 [
+    io.print("hi")
+    return 1
+]
+
+const X = noisy()
+//! V0403
+
+func main() -> i32 [ return X ]

@@ -2312,24 +2312,30 @@ error[V0402]: `n` is not a constant
 
 ### V0403
 
-**not evaluable at compile time** (error). A constant or static assertion uses something that cannot be evaluated at compile time, such as a function call.
+**not evaluable at compile time** (error). A constant or static assertion uses something that cannot be evaluated at compile time: a function that does I/O, allocates, calls C or uses `unsafe` code, a variable, or a constant that depends on itself.
 
-Fix: Compute the value with constant operators only.
+Fix: Compute the value in `main` instead, or remove the part that cannot run at compile time. The message names the calls that led to it.
 
 <!-- fails -->
 ```vanta
 // error[V0403] (intentional)
-func square(x: i32) -> i32 = x * x
+use std.collections [List]
 
-const AREA = square(4)
+func count() -> usize [
+    mut items = List[i32]()
+    items.push(1)
+    return items.len()
+]
+
+const COUNT = count()
 ```
 
 ```text
 error[V0403]: constant value must be computable at compile time
- --> example.va:4:14
-  |
-4 | const AREA = square(4)
-  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.2
+  --> example.va:10:15
+   |
+10 | const COUNT = count()
+   |               ^^^^^^^ calls the initializer `List.init`, which cannot run at compile time (reached through `main.count`)
 ```
 
 ### V0404

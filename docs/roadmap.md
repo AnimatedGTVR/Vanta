@@ -6,12 +6,12 @@ in the [specification](spec.md) and its gaps in [limitations.md](limitations.md)
 
 ## 0.3
 
-- **Compile-time function evaluation**: calling ordinary functions in
-  constants and `compile` blocks.
+- **More compile-time evaluation**: allocation (`String`, `List`) and
+  results in functions called from constants.
 - **The `fuse` tactic**: merging consecutive loops over the same range in a
   region (accepted with warning `V0612` today).
-- **Moving out of patterns**: `match r [ ok(v): ... ]` that moves an owned
-  payload, so `unwrap` is not needed for that.
+- **Moving out of more patterns**: enum variants with fields and matched
+  variables, not only `some`/`ok`/`err` on temporaries.
 - **Result values as parameters and fields.**
 - **Saturating arithmetic** and unchecked indexing in `unsafe` code
   (wrapping `+%`, `-%`, `*%` exist today).

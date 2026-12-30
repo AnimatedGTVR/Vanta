@@ -28,17 +28,20 @@ something that is not on this page, please open an issue.
 
 ## Language
 
-- **Function calls are not evaluated at compile time.** Constants,
-  `compile` blocks and compile-time asserts accept literals, constants,
-  arithmetic, comparisons and `target.*` facts, but calling a function in a
-  constant expression is an error (`V0403`).
+- **Compile-time function calls are limited.** A constant can call a
+  function, but the function cannot do I/O, allocate, call C, use `unsafe`
+  code, references, optionals or results (`V0403`). Array sizes in types
+  (`u8[N]`) cannot call functions; use a constant: `const N = f()` and
+  `u8[N]` inside a function body.
 - **`when` and `unsafe` are statements**, not expressions. Use `match` or a
   value block for a conditional value.
 - **Result types cannot be parameter types.** `-> T ! E` is allowed in
   return position only. Unwrap or handle the result before passing it on.
-- **Pattern bindings borrow.** In `match r [ ok(v): ... ]`, `v` is a view of
-  the payload, so it cannot be moved out when the payload owns a resource.
-  Use `r.unwrap()` (which moves) after checking `r is ok(_)`, or `try`.
+- **Most pattern bindings borrow.** Only `some(v)`, `ok(v)` and `err(e)` on a
+  temporary (`match make() [ ... ]`) move the payload into the binding. Matching
+  a variable, a variant with fields or an arm with a guard binds by reference,
+  so an owned payload cannot be moved out there. Use `r.unwrap()` (which moves)
+  after checking `r is ok(_)`, or `try`.
 - **The borrow checker is lexical.** There are no lifetime annotations: a
   function can return a view only of its parameters, and a view stored in a
   struct ties the struct to the scope of the borrowed value. Some correct

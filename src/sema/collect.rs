@@ -409,6 +409,7 @@ impl<'p> Collector<'p> {
                     span: name.span,
                     value: None,
                     init: None,
+                    init_span: None,
                     mutable,
                     public,
                     doc: item.doc.clone(),

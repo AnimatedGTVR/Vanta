@@ -319,7 +319,13 @@ impl<'g, 'p> FnGen<'g, 'p> {
     // ----- blocks and scopes -------------------------------------------------
 
     fn block_body(&mut self, b: &Block, kind: SKind) {
-        self.scopes.push(Scope { kind, exits: Vec::new() });
+        self.block_body_with(b, kind, Vec::new());
+    }
+
+    /// Like `block_body`, with cleanups registered before the first statement
+    /// (for values a `match` arm took ownership of).
+    fn block_body_with(&mut self, b: &Block, kind: SKind, exits: Vec<Exit>) {
+        self.scopes.push(Scope { kind, exits });
         for s in &b.stmts {
             self.scopes.push(Scope { kind: SKind::Stmt, exits: Vec::new() });
             self.stmt(s);
@@ -519,7 +525,8 @@ impl<'g, 'p> FnGen<'g, 'p> {
                         }
                     }
                 }
-                self.emit_exits(idx + 1);
+                // Includes the value block's own scope: its locals end here too.
+                self.emit_exits(idx);
                 self.line(&format!("goto {end};"));
             }
             StmtKind::Break | StmtKind::Continue => {
@@ -1837,7 +1844,20 @@ impl<'g, 'p> FnGen<'g, 'p> {
     fn match_expr(&mut self, scrut: &Expr, arms: &[Arm], ty: TyId) -> String {
         let st = self.t(scrut.ty);
         let sc = self.g.cty(st);
-        let p = self.addr_of(scrut);
+        // A temporary that owns memory keeps a drop flag here, so that an arm
+        // that moves its payload into a binding can cancel the drop.
+        let mut temp_flag = None;
+        let p = if !is_place(scrut) && self.g.p.needs_drop(st) && !matches!(scrut.kind, ExprKind::Move(_)) {
+            let v = self.expr(scrut);
+            let t = self.temp(st);
+            let f = format!("{t}_f");
+            self.decl(format!("bool {f} = 0;"));
+            self.push_temp_exit(t.clone(), st, f.clone());
+            temp_flag = Some(f.clone());
+            format!("({t} = {v}, {f} = 1, &{t})")
+        } else {
+            self.addr_of(scrut)
+        };
         let sp = self.g.fresh("ms");
         let end = self.label("match_end");
         let res = if ty == VOID || ty == NEVER { None } else { Some(self.temp(ty)) };
@@ -1850,18 +1870,38 @@ impl<'g, 'p> FnGen<'g, 'p> {
             let tests: Vec<String> = arm.patterns.iter().map(|pt| self.pat_test(pt, &path, st)).collect();
             let test = if tests.len() == 1 { tests[0].clone() } else { format!("({})", tests.join(" || ")) };
             self.line(&format!("if ({test}) {{"));
+            let mut owned_exits = Vec::new();
             if arm.patterns.len() == 1 {
                 let mut binds = Vec::new();
                 self.pat_binds(&arm.patterns[0], &path, st, &mut binds);
                 for b in binds {
                     self.line(&format!("{b};"));
                 }
+                // Bindings that own the payload: the temporary no longer drops it.
+                let mut bound = HashSet::new();
+                pattern_locals(&arm.patterns[0], &mut bound);
+                let mut bound: Vec<LocalId> = bound.into_iter().collect();
+                bound.sort_by_key(|l| l.0);
+                for l in bound {
+                    let lt = self.t(self.def.locals[l.0 as usize].ty);
+                    if matches!(self.g.p.types.kind(lt), TyKind::Ref(_)) || !self.g.p.needs_drop(lt) {
+                        continue;
+                    }
+                    if let Some(f) = &temp_flag {
+                        self.line(&format!("{f} = 0;"));
+                    }
+                    let flag = self.flags[l.0 as usize].clone();
+                    if let Some(f) = &flag {
+                        self.line(&format!("{f} = 1;"));
+                    }
+                    owned_exits.push(Exit::Drop { lv: self.local_name(l), ty: lt, flag });
+                }
             }
             let guard = arm.guard.as_ref().map(|g| self.expr(g));
             if let Some(g) = &guard {
                 self.line(&format!("if ({g}) {{"));
             }
-            self.block_body(&arm.body, SKind::Value { res: res.clone(), end: end.clone() });
+            self.block_body_with(&arm.body, SKind::Value { res: res.clone(), end: end.clone() }, owned_exits);
             self.line(&format!("goto {end};"));
             if guard.is_some() {
                 self.line("}");

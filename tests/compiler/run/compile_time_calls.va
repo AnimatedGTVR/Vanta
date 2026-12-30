@@ -1,0 +1,82 @@
+// Constants can call ordinary functions: their bodies run at compile time.
+use std.io
+
+func fib(n: i64) -> i64 [
+    when (n < 2) [ return n ]
+    return fib(n - 1) + fib(n - 2)
+]
+
+func is_prime(n: i32) -> bool [
+    when (n < 2) [ return false ]
+    mut d = 2
+    while (d * d <= n) [
+        when (n % d == 0) [ return false ]
+        d += 1
+    ]
+    return true
+]
+
+func count_primes(limit: i32) -> i32 [
+    mut count = 0
+    each n in 0..limit [
+        when (is_prime(n)) [ count += 1 ]
+    ]
+    return count
+]
+
+func squares() -> i32[5] [
+    mut out: i32[5]
+    each i in 0..5 [ out[i] = (i * i) as i32 ]
+    return out
+]
+
+func kind(n: i32) -> str = match n [
+    0: "zero"
+    1..=9: "small"
+    else: "big"
+]
+
+func digits(text: str) -> i32 [
+    mut n = 0
+    each c in text [
+        when (c >= '0' && c <= '9') [ n += 1 ]
+    ]
+    return n
+]
+
+type Size [
+    w: i32
+    h: i32
+]
+
+func area(s: Size) -> i32 = s.w * s.h
+
+const FIB_20 = fib(20)
+const PRIMES_BELOW_100 = count_primes(100)
+const SQUARES = squares()
+const KIND = kind(5)
+const TABLE_SIZE = area(Size(w: 4, h: 8))
+assert TABLE_SIZE == 32
+assert digits("a1b2c3") == 3
+
+func main() -> i32 [
+    const LOCAL = fib(10) * 2
+    buf: u8[TABLE_SIZE]
+    io.print(FIB_20)
+    io.print(PRIMES_BELOW_100)
+    io.print(SQUARES[4])
+    io.print(KIND)
+    io.print(LOCAL)
+    io.print(buf.len())
+    return 0
+]
+//> 6765
+//> 25
+//> 16
+//> small
+//> 110
+//> 32
+
+const B = A * 2 // refers to a constant declared later
+const A = 15
+assert B == 30
