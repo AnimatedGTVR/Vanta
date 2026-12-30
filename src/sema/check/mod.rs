@@ -946,13 +946,73 @@ pub fn block_leaves(b: &Block) -> bool {
     })
 }
 
+/// Whether a `break` in the block leaves the loop it is in: also inside
+/// `match` arms and other expressions, but not inside a nested loop (whose
+/// `break`s are its own).
 fn contains_break(b: &Block) -> bool {
     b.stmts.iter().any(|s| match &s.kind {
         StmtKind::Break => true,
-        StmtKind::When(_, t, e) => contains_break(t) || e.as_ref().is_some_and(contains_break),
+        StmtKind::When(c, t, e) => expr_breaks(c) || contains_break(t) || e.as_ref().is_some_and(contains_break),
         StmtKind::Block(b) | StmtKind::Claim(b) | StmtKind::Unsafe(b) => contains_break(b),
+        StmtKind::While(c, _, _) => expr_breaks(c),
+        StmtKind::Let(_, Some(e)) | StmtKind::Expr(e) | StmtKind::Return(Some(e)) | StmtKind::Yield(e) | StmtKind::Fail(e) => expr_breaks(e),
+        StmtKind::Assign(a, b) | StmtKind::OpAssign(_, a, b) => expr_breaks(a) || expr_breaks(b),
         _ => false,
     })
+}
+
+fn expr_breaks(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Match(scrut, arms) => expr_breaks(scrut) || arms.iter().any(|a| a.guard.as_ref().is_some_and(expr_breaks) || contains_break(&a.body)),
+        ExprKind::Block(b) => contains_break(b),
+        _ => expr_children(e).into_iter().any(expr_breaks),
+    }
+}
+
+/// The sub-expressions of an expression, not counting blocks (`match` arms, block expressions).
+fn expr_children(e: &Expr) -> Vec<&Expr> {
+    match &e.kind {
+        ExprKind::Field(b, _)
+        | ExprKind::Component(b, _)
+        | ExprKind::VariantField(b, _, _)
+        | ExprKind::Deref(b)
+        | ExprKind::RefOf(b)
+        | ExprKind::ArrayToSpan(b)
+        | ExprKind::Unary(_, b)
+        | ExprKind::Cast(b, _)
+        | ExprKind::Widen(b)
+        | ExprKind::WrapSome(b)
+        | ExprKind::WrapOk(b)
+        | ExprKind::WrapErr(b)
+        | ExprKind::Try(b)
+        | ExprKind::Await(b)
+        | ExprKind::ToDyn(b, _, _)
+        | ExprKind::ArrayRepeat(b, _)
+        | ExprKind::Is(b, _) => vec![b],
+        ExprKind::Index(a, b)
+        | ExprKind::PtrIndex(a, b)
+        | ExprKind::StrIndex(a, b)
+        | ExprKind::Binary(_, a, b)
+        | ExprKind::Coalesce(a, b)
+        | ExprKind::StrConcat(a, b) => vec![a, b],
+        ExprKind::Slice { base, lo, hi, .. } => {
+            let mut v: Vec<&Expr> = vec![base];
+            v.extend(lo.as_deref());
+            v.extend(hi.as_deref());
+            v
+        }
+        ExprKind::Call { args, .. }
+        | ExprKind::CallIface { args, .. }
+        | ExprKind::CallDyn { args, .. }
+        | ExprKind::Builtin(_, args)
+        | ExprKind::Array(args)
+        | ExprKind::Spawn { args, .. }
+        | ExprKind::Variant { fields: args, .. } => args.iter().collect(),
+        ExprKind::CallPtr(c, args) => std::iter::once(&**c).chain(args).collect(),
+        ExprKind::Struct { fields, components, .. } => fields.iter().chain(components).collect(),
+        ExprKind::Match(s, _) => vec![s],
+        _ => Vec::new(),
+    }
 }
 
 pub fn collect_callees(b: &Block, out: &mut Vec<FuncId>) {

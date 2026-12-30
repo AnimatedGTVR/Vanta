@@ -1,6 +1,5 @@
 // Example programs for the playground's menu. "Find the mistakes" has errors
-// on purpose; the others compile. Their output is shown as comments, since the
-// playground checks programs but does not run them.
+// on purpose; the others compile and run.
 var VANTA_EXAMPLES = [
 { name: "Hello, world", code:
 `use std.io
@@ -9,9 +8,6 @@ func main() -> i32 [
     io.print("Hello, world!")
     return 0
 ]
-
-// When you run it:
-// Hello, world!
 `},
 { name: "Variables", code:
 `use std.io
@@ -24,13 +20,9 @@ func main() -> i32 [
     io.print(name)
     io.print(score)
 
-    // Try removing \`mut\` above, then press Check.
+    // Try removing \`mut\` above.
     return 0
 ]
-
-// When you run it:
-// Ada
-// 15
 `},
 { name: "Find the mistakes", code:
 `use std.io
@@ -53,8 +45,8 @@ func main() -> i32 [
     return 0
 ]
 
-// This program has two mistakes. Press Check to see what the
-// compiler says, then click an error to jump to it.
+// This program has two mistakes. The errors are listed on the
+// right: click one to jump to it.
 `},
 { name: "Your own types", code:
 `use std.io
@@ -77,10 +69,6 @@ func main() -> i32 [
     io.print(hero.is_alive())
     return 0
 ]
-
-// When you run it:
-// 70
-// true
 `},
 { name: "Enums and match", code:
 `use std.io
@@ -100,10 +88,6 @@ func main() -> i32 [
     io.print(area(Shape.Square(side: 3.0)))
     return 0
 ]
-
-// When you run it:
-// 3.14
-// 9.0
 `},
 { name: "Errors", code:
 `use std.io
@@ -134,11 +118,6 @@ func main() -> i32 [
     ]
     return 0
 ]
-
-// When you run it:
-// could not read the age: not a number
-// 18
-// 42
 `},
 { name: "Lists", code:
 `use std.io
@@ -158,10 +137,27 @@ func main() -> i32 [
     io.print(scores.len())
     return 0
 ]
+`},
+{ name: "Reading input", code:
+`use std.io
 
-// When you run it:
-// 87
-// 3
+// Type some names in the Input box below the output, one per
+// line, then press Run.
+func main() -> i32 [
+    mut count = 0
+    while (true) [
+        match io.read_line() [
+            some(line): [
+                io.write("Hello, ")
+                io.print(line.as_str())
+                count += 1
+            ]
+            none: [ break ]
+        ]
+    ]
+    io.print(count)
+    return 0
+]
 `},
 { name: "Compile-time values", code:
 `use std.io
@@ -197,9 +193,5 @@ func main() -> i32 [
     io.print(PRIMES)
     return 0
 ]
-
-// When you run it:
-// 6765
-// 25
 `},
 ];

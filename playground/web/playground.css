@@ -43,7 +43,7 @@ main { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr; min-height: 0;
 
 .editor-pane { min-height: 0; border-right: 1px solid var(--border); }
 .editor { display: flex; height: 100%; overflow: auto; }
-.gutter, .highlight, textarea {
+.gutter, .highlight, #source {
   font: 14px/1.55 "Source Code Pro", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
   tab-size: 4; margin: 0; padding: 14px 0;
 }
@@ -54,14 +54,14 @@ main { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr; min-height: 0;
 .gutter div.err { color: var(--err); font-weight: 700; }
 .gutter div.warn { color: var(--warn); font-weight: 700; }
 .code { position: relative; flex: 1 0 auto; }
-.highlight, textarea { padding-left: 14px; padding-right: 14px; white-space: pre; overflow-wrap: normal; }
+.highlight, #source { padding-left: 14px; padding-right: 14px; white-space: pre; overflow-wrap: normal; }
 .highlight { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .highlight code { font: inherit; }
-textarea {
+#source {
   position: relative; display: block; width: 100%; min-height: 100%; resize: none; border: 0; outline: 0;
   background: transparent; color: transparent; caret-color: var(--fg); overflow: hidden;
 }
-textarea::selection { background: var(--sel); color: transparent; }
+#source::selection { background: var(--sel); color: transparent; }
 .line-err { background: var(--err-bg); }
 .line-warn { background: var(--warn-bg); }
 
@@ -91,3 +91,14 @@ textarea::selection { background: var(--sel); color: transparent; }
   white-space: pre; overflow: auto; color: var(--fg);
 }
 .note { padding: 8px 16px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); background: var(--panel); }
+
+.output .err { color: var(--err); }
+.output .note { color: var(--muted); font-style: italic; }
+.stdin { border-top: 1px solid var(--border); padding: 8px 16px; margin-top: auto; }
+.stdin summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.stdin summary span { font-size: 13px; }
+.stdin textarea {
+  width: 100%; margin-top: 8px; padding: 8px; resize: vertical; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--fg); font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace;
+}
+button[hidden] { display: none; }

@@ -22,13 +22,21 @@ before 1.0, minor versions may change the language.
   completion (names, keywords, members after `.`, modules after `use std.`)
   and go to definition into imported modules and the standard library.
 - A browser playground on the website: the compiler built to WebAssembly
-  (`playground/`) checks, formats and shows the C of a program as you type.
+  (`playground/`) checks, formats and shows the C of a program as you type,
+  and runs it: the C is compiled in the page by wcc
+  ([xcc](https://github.com/tyfkda/xcc)) and run as WebAssembly.
+- The runtime has a browser mode (`VT_WEB`): an in-memory `std.fs`, tasks and
+  parallel loops on one thread, and errors for processes and the network.
+- `VT_PORTABLE`: generated C and the runtime work with smaller C compilers
+  (no `__int128`, overflow builtins, asm labels or `_Static_assert`).
 - The VS Code extension starts the language server, has `vanta.path` and
   **Vanta: Restart Language Server**, and is attached to each release as
   `vanta-vscode-<version>.vsix`.
 
 ### Fixed
 
+- `while (true)` with a `break` inside a `match` arm no longer warns that the
+  code after the loop is unreachable.
 - An owning local declared inside a value-producing `match` arm was not freed
   when the arm yielded its value.
 

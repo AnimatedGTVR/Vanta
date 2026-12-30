@@ -166,7 +166,12 @@ fn contains_break(b: &Block) -> bool {
 
 impl<'g, 'p> FnGen<'g, 'p> {
     fn new(g: &'g mut Gen<'p>, def: FuncDef, subst: Subst) -> Self {
-        let file_path = if def.body.is_some() { g.p.sources.get(def.file).path.display().to_string() } else { String::new() };
+        let file_path = match def.body.is_some() {
+            // The playground's files have no real paths: use the name shown in errors.
+            true if g.opts.portable => g.p.sources.get(def.file).display.clone(),
+            true => g.p.sources.get(def.file).path.display().to_string(),
+            false => String::new(),
+        };
         let ret_ty = g.p.types.subst(def.ret, &subst);
         let result_ty = def.error.map(|e| {
             let e = g.p.types.subst(e, &subst);
@@ -408,6 +413,7 @@ impl<'g, 'p> FnGen<'g, 'p> {
                             return;
                         }
                         let v = self.owned(e);
+                        let v = self.hoist_value_block(e, v);
                         self.line(&format!("{name} = {v};"));
                     }
                     None => {
@@ -426,6 +432,7 @@ impl<'g, 'p> FnGen<'g, 'p> {
             StmtKind::Assign(place, value) => {
                 let ty = self.t(place.ty);
                 let v = self.owned(value);
+                let v = self.hoist_value_block(value, v);
                 // A write through a raw pointer (`p[i] = v`) does not drop the
                 // previous contents: raw memory may be uninitialized, so the
                 // unsafe code that owns it decides when values are dropped.
@@ -469,7 +476,14 @@ impl<'g, 'p> FnGen<'g, 'p> {
                     self.line(&format!("{{ {ct} vt_v = {v}; {df}(&vt_v); }}"));
                 } else {
                     let v = self.expr(e);
-                    if !v.is_empty() {
+                    let statement_form =
+                        (ty == VOID || ty == NEVER) && matches!(e.kind, ExprKind::Match(..) | ExprKind::Block(_)) && v.starts_with("({") && v.ends_with("})");
+                    if statement_form {
+                        // A `match` or block used as a statement: a plain C block, not a
+                        // statement expression, so `break`/`continue` inside it are
+                        // ordinary jumps (smaller C compilers such as wcc need this).
+                        self.line(&v[1..v.len() - 1]);
+                    } else if !v.is_empty() {
                         self.line(&format!("(void)({v});"));
                     }
                 }
@@ -1057,6 +1071,25 @@ impl<'g, 'p> FnGen<'g, 'p> {
         self.expr(e)
     }
 
+    /// For `x = match ...` and `x = [ ... ]` (also `ask ... else`): emits the
+    /// block as plain statements and returns the variable holding its result,
+    /// instead of a statement expression. The same behaviour, but `break` and
+    /// `continue` inside are ordinary jumps (smaller C compilers such as wcc
+    /// cannot jump out of a statement expression).
+    fn hoist_value_block(&mut self, e: &Expr, v: String) -> String {
+        if !matches!(e.kind, ExprKind::Match(..) | ExprKind::Block(_)) {
+            return v;
+        }
+        // Both are generated as `({ <statements> <label>: ; <result>; })`.
+        let Some(inner) = v.strip_prefix("({").and_then(|x| x.strip_suffix("; })")) else { return v };
+        let Some((code, result)) = inner.rsplit_once(' ') else { return v };
+        if result.is_empty() || !result.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || !code.trim_end().ends_with(": ;") {
+            return v;
+        }
+        self.line(&format!("{{{code}}}"));
+        result.to_string()
+    }
+
     /// An expression that is only read. Fresh owned values become temporaries
     /// dropped at the end of the statement.
     fn borrowed(&mut self, e: &Expr) -> String {
@@ -1217,9 +1250,14 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 let lo_n = self.g.fresh("a");
                 let hi_n = self.g.fresh("b");
                 let check = if is_str { "vt_check_str_slice" } else { "vt_check_slice" };
+                // The pointer type, written out (some C compilers get `__typeof__(&a[0])` wrong).
+                let pty = match self.g.p.types.kind(ty).clone() {
+                    TyKind::Span(e) => format!("{} *", self.g.cty(e)),
+                    _ => "const uint8_t *".to_string(),
+                };
                 // `ptr` must be evaluated before `len` (it may assign the temporary that `len` reads).
                 format!(
-                    "({{ __typeof__(&({ptr})[0]) {ptr_n} = {ptr}; size_t {lo_n} = (size_t)({lo_s}), {hi_n} = {hi_s}; {check}((const uint8_t*){ptr_n}, {lo_n}, {hi_n}, {len}, __FILE__, __LINE__); ({rc}){{ {ptr_n} + {lo_n}, {hi_n} - {lo_n} }}; }})"
+                    "({{ {pty}{ptr_n} = {ptr}; size_t {lo_n} = (size_t)({lo_s}), {hi_n} = {hi_s}; {check}((const uint8_t*){ptr_n}, {lo_n}, {hi_n}, {len}, __FILE__, __LINE__); ({rc}){{ {ptr_n} + {lo_n}, {hi_n} - {lo_n} }}; }})"
                 )
             }
             ExprKind::Deref(b) => {
@@ -1552,10 +1590,15 @@ impl<'g, 'p> FnGen<'g, 'p> {
                 };
                 match (from, to_int) {
                     (Some((fmin, fmax)), Some(t)) if fmin >= t.min() && fmax <= t.max() => format!("(({ct}){v})"),
+                    // An unsigned source only needs the upper bound (every target allows 0).
+                    (Some((fmin, _)), Some(t)) if fmin >= 0 => {
+                        format!("(({ct})vt_range_u((uint64_t)({v}), {}, __FILE__, __LINE__))", int_lit(t.max().min(u64::MAX as i128)))
+                    }
+                    // A signed source fits in 64 bits, so the bounds can be clamped to i64.
                     (_, Some(t)) => format!(
-                        "(({ct})vt_check_range((__int128)({v}), (__int128){}, (__int128){}, __FILE__, __LINE__))",
-                        int128_lit(t.min()),
-                        int128_lit(t.max())
+                        "(({ct})vt_range_s((int64_t)({v}), {}, {}, __FILE__, __LINE__))",
+                        int_lit(t.min().max(i64::MIN as i128)),
+                        int_lit(t.max().min(i64::MAX as i128))
                     ),
                     _ => format!("(({ct}){v})"),
                 }
@@ -1563,7 +1606,8 @@ impl<'g, 'p> FnGen<'g, 'p> {
             CastKind::IntWrap | CastKind::BoolToInt | CastKind::IntToFloat | CastKind::Float | CastKind::Ptr => format!("(({ct}){v})"),
             CastKind::FloatToInt => {
                 let t = to_int.unwrap_or(IntTy::I64);
-                format!("(({ct})vt_float_to_int((double)({v}), {}, {}, __FILE__, __LINE__))", float_bound(t.min(), true), float_bound(t.max(), false))
+                let f = if t.min() < 0 { "vt_float_to_s" } else { "vt_float_to_u" };
+                format!("(({ct}){f}((double)({v}), {}, {}, __FILE__, __LINE__))", float_bound(t.min(), true), float_bound(t.max(), false))
             }
             CastKind::IntToChar => format!("vt_int_to_char((int64_t)({v}), __FILE__, __LINE__)"),
             CastKind::Distinct => v,
@@ -2029,7 +2073,8 @@ impl<'g, 'p> FnGen<'g, 'p> {
     }
 }
 
-fn int128_lit(v: i128) -> String {
+/// A 64-bit integer literal (signed or unsigned) for a bound.
+fn int_lit(v: i128) -> String {
     if v == i64::MIN as i128 {
         "(-9223372036854775807LL - 1)".into()
     } else if v > i64::MAX as i128 {

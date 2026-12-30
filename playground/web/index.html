@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vanta Playground</title>
-<meta name="description" content="Write Vanta in your browser: see errors as you type, format your code and read the C it compiles to.">
+<meta name="description" content="Write and run Vanta in your browser: errors as you type, and your program runs right in the page.">
 <meta property="og:title" content="Vanta Playground">
-<meta property="og:description" content="Write Vanta in your browser: see errors as you type, format your code and read the C it compiles to.">
+<meta property="og:description" content="Write and run Vanta in your browser: errors as you type, and your program runs right in the page.">
 <meta property="og:image" content="https://animatedgtvr.github.io/Vanta/images/social-preview.png">
 <link rel="icon" href="../favicon.png">
 <link rel="stylesheet" href="playground.css">
@@ -27,7 +27,8 @@
     <select id="examples"></select>
   </label>
   <div class="actions">
-    <button id="check" class="primary" title="Ctrl+Enter">Check</button>
+    <button id="run" class="primary" title="Ctrl+Enter">▶ Run</button>
+    <button id="stop" hidden>■ Stop</button>
     <button id="format" title="Shift+Alt+F">Format</button>
     <button id="show-c">Show C</button>
     <button id="share">Share</button>
@@ -49,13 +50,18 @@
     <div class="status" id="status">Loading the compiler…</div>
     <ul class="problems" id="problems"></ul>
     <pre class="output" id="output"></pre>
+    <details class="stdin" id="stdin-box">
+      <summary>Input <span>(what the program reads with <code>io.read_line()</code>)</span></summary>
+      <textarea id="stdin" spellcheck="false" rows="4" placeholder="Type lines of input here"></textarea>
+    </details>
   </section>
 </main>
 
 <footer class="note">
-  The playground checks your program with the real Vanta compiler, running in
-  your browser. It cannot run programs: Vanta compiles to C, and running needs a C
-  compiler. <a href="../install.html">Install Vanta</a> to run them, it takes a minute.
+  Your program is compiled to WebAssembly and runs in your browser: nothing is
+  sent to a server. There is no network or other programs, and files written with
+  <code>std.fs</code> last until the program ends.
+  C compiler: <a href="https://github.com/tyfkda/xcc">xcc</a> (MIT).
 </footer>
 
 <script src="highlight.js"></script>

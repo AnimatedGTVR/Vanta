@@ -4,10 +4,10 @@
 //! action, and reads a JSON result from `result_ptr`/`result_len`:
 //!
 //! ```json
-//! {"ok": true, "output": "...", "diagnostics": [{"line": 3, "column": 5, ...}]}
+//! {"ok": true, "output": "warnings...", "c": "...", "diagnostics": [{"line": 3, ...}]}
 //! ```
 //!
-//! Actions: 0 checks the program, 1 also generates C, 2 formats it.
+//! Actions: 0 checks the program, 1 also generates C (`c`), 2 formats it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -103,13 +103,14 @@ fn compile(source: &str, emit_c: bool) -> Json {
         }
     }
     let ok = !diags.has_errors() && program.is_some();
-    let mut output = report;
+    let mut c = String::new();
     if ok && emit_c {
         let mut program = program.unwrap();
-        let cg = vanta::codegen::CgOptions { debug: true, contracts: true, line_directives: false, test: false, freestanding: false, library: false };
-        output.push_str(&vanta::codegen::generate(&mut program, &cg).c_source);
+        let cg =
+            vanta::codegen::CgOptions { debug: true, contracts: true, line_directives: true, test: false, freestanding: false, library: false, portable: true };
+        c = vanta::codegen::generate(&mut program, &cg).c_source;
     }
-    obj(vec![("ok", Json::Bool(ok)), ("output", Json::Str(output)), ("diagnostics", Json::Arr(list))])
+    obj(vec![("ok", Json::Bool(ok)), ("output", Json::Str(report)), ("c", Json::Str(c)), ("diagnostics", Json::Arr(list))])
 }
 
 /// A diagnostic in the program itself, as a position the editor can mark.
