@@ -96,7 +96,7 @@
         const v = source.value;
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            check(true);
+            runProgram();
             return;
         }
         if (e.key === "F" && e.shiftKey && e.altKey) {
@@ -169,8 +169,8 @@
     let showingC = false;
 
     function check(fromUser) {
-        if (!wasm) {
-            return;
+        if (!wasm || running) {
+            return null;
         }
         const result = compile(source.value, showingC ? 1 : 0);
         marks = new Map();
@@ -203,11 +203,121 @@
         }
 
         if (showingC && result.ok) {
-            // The C output comes after any warnings.
-            outputEl.textContent = result.output;
-        } else {
-            outputEl.textContent = result.output.trim() ? result.output : (fromUser ? "Install Vanta and use `vanta run` to run it." : "");
+            outputEl.textContent = result.output + result.c;
+        } else if (result.output.trim() || !hasRunOutput) {
+            outputEl.textContent = result.output.trim() ? result.output : (result.ok ? "Press Run (Ctrl+Enter) to run it." : "");
+            hasRunOutput = false;
         }
+        return result;
+    }
+
+    // ----- running -------------------------------------------------------------
+
+    const RUN_TIME_LIMIT = 30000;
+    let worker = null;
+    let running = false;
+    let hasRunOutput = false;
+    let runTimer = null;
+
+    function append(text, cls) {
+        const span = document.createElement("span");
+        if (cls) span.className = cls;
+        span.textContent = text;
+        outputEl.appendChild(span);
+        outputEl.scrollTop = outputEl.scrollHeight;
+    }
+
+    function setRunning(on) {
+        running = on;
+        $("run").hidden = on;
+        $("stop").hidden = !on;
+        clearTimeout(runTimer);
+        if (on) {
+            runTimer = setTimeout(() => stop("Stopped after " + RUN_TIME_LIMIT / 1000 + " seconds."), RUN_TIME_LIMIT);
+        }
+    }
+
+    function stop(reason) {
+        if (worker) {
+            worker.terminate();
+            worker = null; // a fresh one next time (it keeps the compiler in memory otherwise)
+        }
+        if (running) {
+            append("\n" + reason + "\n", "note");
+            setStatus("bad", reason);
+            setRunning(false);
+        }
+    }
+
+    function runProgram() {
+        if (!wasm || running) return;
+        const wasShowingC = showingC;
+        showingC = true; // ask the compiler for C as well
+        const result = check(true);
+        showingC = wasShowingC;
+        if (!result || !result.ok) {
+            return; // the errors are shown
+        }
+        outputEl.textContent = "";
+        if (result.output.trim()) append(result.output + "\n", "note");
+        hasRunOutput = true;
+        if (!worker) {
+            worker = new Worker("run-worker.js");
+            worker.onmessage = onWorkerMessage;
+            worker.onerror = (e) => {
+                e.preventDefault();
+                onWorkerMessage({ data: { type: "crash", text: "The runner failed: " + (e.message || "unknown error") } });
+                worker = null;
+            };
+        }
+        setRunning(true);
+        worker.postMessage({ type: "run", c: result.c, stdin: $("stdin").value });
+    }
+
+    function onWorkerMessage(ev) {
+        const m = ev.data;
+        switch (m.type) {
+        case "status":
+            setStatus("", m.text);
+            break;
+        case "output":
+            append(m.text, m.isError ? "err" : "");
+            break;
+        case "exit":
+            setRunning(false);
+            if (m.code === 0) {
+                setStatus("ok", `✓ Finished in ${formatMs(m.ms)}.`);
+            } else {
+                setStatus("bad", `Finished with exit code ${m.code} (${formatMs(m.ms)}).`);
+            }
+            if (!outputEl.textContent) append("(no output)", "note");
+            break;
+        case "crash":
+            setRunning(false);
+            setStatus("bad", "The program stopped.");
+            append("\n" + m.text + "\n", "err");
+            break;
+        case "compile-error":
+            setRunning(false);
+            setStatus("bad", "The playground could not run this program.");
+            append(explainCompileError(m.text), "err");
+            break;
+        }
+    }
+
+    function formatMs(ms) {
+        return ms < 1000 ? Math.max(1, Math.round(ms)) + " ms" : (ms / 1000).toFixed(2) + " s";
+    }
+
+    // wcc, the browser's C compiler, is smaller than GCC; explain its known limits.
+    function explainCompileError(text) {
+        if (/only escape goto supported/.test(text)) {
+            return "The playground's C compiler cannot handle `break` or `continue` inside a " +
+                "`match` or `ask` that produces a value. Use a `when` statement for the " +
+                "`break`/`continue` instead, or run the program with the installed Vanta.\n";
+        }
+        return "Vanta checked this program, but the playground's C compiler could not compile " +
+            "the generated C. Please report it: https://github.com/AnimatedGTVR/Vanta/issues\n\n" + text;
     }
 
     function plural(n, word) {
@@ -235,11 +345,14 @@
         }
     }
 
-    $("check").addEventListener("click", () => check(true));
+    $("run").addEventListener("click", runProgram);
+    $("stop").addEventListener("click", () => stop("Stopped."));
     $("format").addEventListener("click", format);
     $("show-c").addEventListener("click", () => {
+        if (running) return;
         showingC = !showingC;
         $("show-c").textContent = showingC ? "Hide C" : "Show C";
+        hasRunOutput = false;
         check(true);
     });
 
@@ -262,6 +375,7 @@
         }
         source.value = VANTA_EXAMPLES[Number(select.value)].code;
         history.replaceState(null, "", location.pathname);
+        hasRunOutput = false;
         onEdit();
         check(true);
     });

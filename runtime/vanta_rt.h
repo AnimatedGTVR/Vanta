@@ -1,7 +1,9 @@
 /* Vanta runtime interface, included by every generated C file.
  *
- * Requires a C11 compiler with GNU extensions (GCC or Clang): statement
- * expressions, __builtin_*_overflow and __int128.
+ * Written for GCC and Clang (C11 with statement expressions and
+ * __builtin_*_overflow). VT_PORTABLE replaces the builtins with plain C, for
+ * smaller compilers such as xcc/wcc, which the browser playground uses to
+ * compile to WebAssembly.
  */
 #ifndef VANTA_RT_H
 #define VANTA_RT_H
@@ -15,12 +17,44 @@
 #include <math.h>
 #endif
 
+#if defined(__XCC) && !defined(VT_PORTABLE)
+#define VT_PORTABLE 1
+#endif
+
+#if defined(VT_PORTABLE)
+#define VT_UNLIKELY(x) (x)
+/* Overflow checks in plain C: compute the wrapped result, then compare signs. */
+#define VT_ADD_OVF(T, U, MIN, a, b, r) \
+    (*(r) = (T)(U)((uint64_t)(U)(a) + (uint64_t)(U)(b)), \
+     ((T)-1 < 0) ? ((((a) < 0) == ((b) < 0)) && ((*(r) < 0) != ((a) < 0))) : (*(r) < (a)))
+#define VT_SUB_OVF(T, U, MIN, a, b, r) \
+    (*(r) = (T)(U)((uint64_t)(U)(a) - (uint64_t)(U)(b)), \
+     ((T)-1 < 0) ? ((((a) < 0) != ((b) < 0)) && ((*(r) < 0) != ((a) < 0))) : ((a) < (b)))
+#define VT_MUL_OVF(T, U, MIN, a, b, r) \
+    (*(r) = (T)(U)((uint64_t)(U)(a) * (uint64_t)(U)(b)), \
+     (a) != 0 && (((T)-1 < 0 && (a) == (T)-1 && (b) == (T)(MIN)) || *(r) / (a) != (b)))
+#else
+#define VT_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#define VT_ADD_OVF(T, U, MIN, a, b, r) __builtin_add_overflow(a, b, r)
+#define VT_SUB_OVF(T, U, MIN, a, b, r) __builtin_sub_overflow(a, b, r)
+#define VT_MUL_OVF(T, U, MIN, a, b, r) __builtin_mul_overflow(a, b, r)
+#endif
+
 #define VT_NORETURN __attribute__((noreturn))
 #define VT_COLD __attribute__((cold, noinline))
+#if defined(VT_PORTABLE)
+#define VT_PRAGMA(x)
+#else
 #define VT_PRAGMA(x) _Pragma(#x)
+#endif
 #define VT_MAX_WORKERS 64
+#if defined(VT_PORTABLE)
+/* 32-bit targets have smaller pointers than the compiler's model; not checked. */
+#define VT_LAYOUT(T, size, align) extern int vt_layout_not_checked
+#else
 #define VT_LAYOUT(T, size, align) \
     _Static_assert(sizeof(T) == (size) && _Alignof(T) == (align), "layout of " #T " differs from the compiler's model")
+#endif
 
 #if defined(VT_FREESTANDING)
 static inline double fmod(double a, double b) { return __builtin_fmod(a, b); }
@@ -111,18 +145,18 @@ static inline uint32_t vt_utf8_next(vt_str s, size_t *pos) {
 
 /* ---- bounds ---- */
 static inline size_t vt_bounds(size_t i, size_t len, const char *file, int line) {
-    if (__builtin_expect(i >= len, 0)) { vt_panic_bounds(i, len, file, line); }
+    if (VT_UNLIKELY(i >= len)) { vt_panic_bounds(i, len, file, line); }
     return i;
 }
 
 #define VT_SPAN_AT(s, i) \
     ({ __typeof__(s) vt_s_ = (s); size_t vt_i_ = (i); \
-       if (__builtin_expect(vt_i_ >= vt_s_.len, 0)) { vt_panic_bounds(vt_i_, vt_s_.len, __FILE__, __LINE__); } \
+       if (VT_UNLIKELY(vt_i_ >= vt_s_.len)) { vt_panic_bounds(vt_i_, vt_s_.len, __FILE__, __LINE__); } \
        &vt_s_.ptr[vt_i_]; })
 
 static inline void vt_check_slice(const uint8_t *p, size_t lo, size_t hi, size_t len, const char *file, int line) {
     (void)p;
-    if (__builtin_expect(lo > hi || hi > len, 0)) {
+    if (VT_UNLIKELY(lo > hi || hi > len)) {
         if (lo > hi) vt_panic_cstr("slice start is after its end", file, line);
         vt_panic_bounds(hi, len + 1, file, line);
     }
@@ -136,14 +170,26 @@ static inline void vt_check_str_slice(const uint8_t *p, size_t lo, size_t hi, si
 }
 
 /* ---- checked conversions ---- */
-static inline __int128 vt_check_range(__int128 v, __int128 lo, __int128 hi, const char *file, int line) {
-    if (__builtin_expect(v < lo || v > hi, 0)) { vt_panic_cstr("integer conversion out of range", file, line); }
+/* From a signed type: the value must lie in [lo, hi]. */
+static inline int64_t vt_range_s(int64_t v, int64_t lo, int64_t hi, const char *file, int line) {
+    if (VT_UNLIKELY(v < lo || v > hi)) { vt_panic_cstr("integer conversion out of range", file, line); }
     return v;
 }
 
-static inline __int128 vt_float_to_int(double v, double lo, double hi, const char *file, int line) {
-    if (__builtin_expect(!(v > lo && v < hi), 0)) { vt_panic_cstr("float to integer conversion out of range", file, line); }
-    return (__int128)v;
+/* From an unsigned type: the value must be at most hi. */
+static inline uint64_t vt_range_u(uint64_t v, uint64_t hi, const char *file, int line) {
+    if (VT_UNLIKELY(v > hi)) { vt_panic_cstr("integer conversion out of range", file, line); }
+    return v;
+}
+
+static inline int64_t vt_float_to_s(double v, double lo, double hi, const char *file, int line) {
+    if (VT_UNLIKELY(!(v > lo && v < hi))) { vt_panic_cstr("float to integer conversion out of range", file, line); }
+    return (int64_t)v;
+}
+
+static inline uint64_t vt_float_to_u(double v, double lo, double hi, const char *file, int line) {
+    if (VT_UNLIKELY(!(v > lo && v < hi))) { vt_panic_cstr("float to integer conversion out of range", file, line); }
+    return (uint64_t)v;
 }
 
 static inline uint32_t vt_int_to_char(int64_t v, const char *file, int line) {
@@ -154,28 +200,28 @@ static inline uint32_t vt_int_to_char(int64_t v, const char *file, int line) {
 /* ---- checked integer arithmetic ---- */
 #define VT_INT_OPS(S, T, U, BITS, MIN)                                                             \
     static inline T vt_add_##S(T a, T b, const char *f, int l) {                                    \
-        T r; if (__builtin_expect(__builtin_add_overflow(a, b, &r), 0)) { vt_panic_overflow("addition", f, l); } return r; } \
+        T r; if (VT_UNLIKELY(VT_ADD_OVF(T, U, MIN, a, b, &r))) { vt_panic_overflow("addition", f, l); } return r; } \
     static inline T vt_sub_##S(T a, T b, const char *f, int l) {                                    \
-        T r; if (__builtin_expect(__builtin_sub_overflow(a, b, &r), 0)) { vt_panic_overflow("subtraction", f, l); } return r; } \
+        T r; if (VT_UNLIKELY(VT_SUB_OVF(T, U, MIN, a, b, &r))) { vt_panic_overflow("subtraction", f, l); } return r; } \
     static inline T vt_mul_##S(T a, T b, const char *f, int l) {                                    \
-        T r; if (__builtin_expect(__builtin_mul_overflow(a, b, &r), 0)) { vt_panic_overflow("multiplication", f, l); } return r; } \
+        T r; if (VT_UNLIKELY(VT_MUL_OVF(T, U, MIN, a, b, &r))) { vt_panic_overflow("multiplication", f, l); } return r; } \
     static inline T vt_div_##S(T a, T b, const char *f, int l) {                                    \
-        if (__builtin_expect(b == 0, 0)) { vt_panic_cstr("division by zero", f, l); }                   \
+        if (VT_UNLIKELY(b == 0)) { vt_panic_cstr("division by zero", f, l); }                   \
         if ((T)-1 < 0 && a == (T)(MIN) && b == (T)-1) vt_panic_overflow("division", f, l);           \
         return (T)(a / b); }                                                                        \
     static inline T vt_rem_##S(T a, T b, const char *f, int l) {                                    \
-        if (__builtin_expect(b == 0, 0)) { vt_panic_cstr("remainder by zero", f, l); }                  \
+        if (VT_UNLIKELY(b == 0)) { vt_panic_cstr("remainder by zero", f, l); }                  \
         if ((T)-1 < 0 && a == (T)(MIN) && b == (T)-1) return 0;                                      \
         return (T)(a % b); }                                                                        \
     static inline T vt_neg_##S(T a, const char *f, int l) {                                         \
-        T r; if (__builtin_expect(__builtin_sub_overflow((T)0, a, &r), 0)) { vt_panic_overflow("negation", f, l); } return r; } \
+        T r; if (VT_UNLIKELY(VT_SUB_OVF(T, U, MIN, (T)0, a, &r))) { vt_panic_overflow("negation", f, l); } return r; } \
     static inline T vt_addw_##S(T a, T b) { return (T)((U)a + (U)b); }                              \
     static inline T vt_subw_##S(T a, T b) { return (T)((U)a - (U)b); }                              \
     static inline T vt_mulw_##S(T a, T b) { return (T)((U)a * (U)b); }                              \
     static inline T vt_shl_##S(T a, uint64_t n, const char *f, int l) {                             \
-        if (__builtin_expect(n >= BITS, 0)) { vt_panic_overflow("shift", f, l); } return (T)((U)a << n); } \
+        if (VT_UNLIKELY(n >= BITS)) { vt_panic_overflow("shift", f, l); } return (T)((U)a << n); } \
     static inline T vt_shr_##S(T a, uint64_t n, const char *f, int l) {                             \
-        if (__builtin_expect(n >= BITS, 0)) { vt_panic_overflow("shift", f, l); } return (T)(a >> n); }
+        if (VT_UNLIKELY(n >= BITS)) { vt_panic_overflow("shift", f, l); } return (T)(a >> n); }
 
 VT_INT_OPS(i8, int8_t, uint8_t, 8, INT8_MIN)
 VT_INT_OPS(i16, int16_t, uint16_t, 16, INT16_MIN)

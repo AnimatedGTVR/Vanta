@@ -219,7 +219,15 @@ pub fn build(req: &Request, term: &Term) -> Result<Outcome, BuildError> {
     if req.check_only {
         return Ok(outcome);
     }
-    let cg = CgOptions { debug: req.profile.debug, contracts: req.profile.contracts, line_directives: true, test: is_test, freestanding, library: is_lib };
+    let cg = CgOptions {
+        debug: req.profile.debug,
+        contracts: req.profile.contracts,
+        line_directives: true,
+        test: is_test,
+        freestanding,
+        library: is_lib,
+        portable: false,
+    };
     let out = codegen::generate(&mut program, &cg);
     outcome.tests = out.tests.clone();
     outcome.c_lines = out.c_source.lines().count();

@@ -52,6 +52,12 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Build the playground (the compiler as WebAssembly)
         run: scripts/build_playground.sh
+      - name: Build the playground's C compiler (wcc as WebAssembly)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends llvm >/dev/null
+          scripts/build_wcc.sh
+      - name: Run the golden programs through the playground
+        run: node scripts/test_playground.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: vanta-book

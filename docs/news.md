@@ -2,8 +2,10 @@
 
 ## 2026-12-30: A playground, editor support, and compile-time functions
 
-- **[The playground](playground.md)**: write Vanta in your browser and see
-  errors as you type. It runs the real compiler, built to WebAssembly.
+- **[The playground](playground.md)**: write and run Vanta in your browser.
+  The real compiler checks your code as you type, and a C compiler built to
+  WebAssembly ([wcc](https://github.com/tyfkda/xcc)) turns the result into a
+  program that runs right in the page.
 - **VS Code**: the extension now shows errors, hover documentation and
   completion, and jumps to definitions, also into the standard library. Get
   `vanta-vscode-<version>.vsix` from the next release, or build it from

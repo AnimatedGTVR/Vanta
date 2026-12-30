@@ -1,0 +1,37 @@
+// `break` and `continue` inside `match` statements; the loop check sees them
+// (no "unreachable statement" warning after `while (true)`).
+use std.io
+
+func next(n: i32) -> i32? [
+    when (n >= 5) [ return none ]
+    return n + 1
+]
+
+func main() -> i32 [
+    mut n = 0
+    mut seen = 0
+    while (true) [
+        match next(n) [
+            some(v): [
+                n = v
+                when (v == 2) [ continue ]
+                seen += v
+            ]
+            none: [ break ]
+        ]
+    ]
+    io.print(seen)
+    mut total = 0
+    each x in 0..10 [
+        match x % 3 [
+            0: [ continue ]
+            2: [ when (x > 6) [ break ] ]
+            else: [ total += x ]
+        ]
+        total += 100
+    ]
+    io.print(total)
+    return 0
+]
+//> 13
+//> 512

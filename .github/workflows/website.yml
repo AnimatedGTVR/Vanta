@@ -30,6 +30,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - name: Install llvm-ar (for the playground's C compiler)
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends llvm >/dev/null
       - name: Build the book, the standard library reference and the playground
         run: scripts/build_site.sh
       - uses: actions/configure-pages@v5

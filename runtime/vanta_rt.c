@@ -1,8 +1,15 @@
-/* Vanta runtime for hosted Linux and Windows targets.
+/* Vanta runtime for hosted Linux and Windows targets, and for the browser
+ * playground (VT_WEB: WebAssembly with WASI, built with xcc/wcc).
  *
  * Panics print a message with the Vanta source location and exit with
  * status 101. Allocation failure is reported as a panic.
+ *
+ * In the browser there are no threads, processes or network: tasks and
+ * parallel loops run on the one thread, and the rest report an error.
  */
+#if defined(__wasm) && !defined(VT_WEB)
+#define VT_WEB 1
+#endif
 #define VT_RT_IMPL 1
 #include "vanta_rt.h"
 
@@ -13,11 +20,23 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <io.h>
+#elif defined(VT_WEB)
+#include <unistd.h>
+#include <errno.h>
+/* wcc's C library has no strtof; rounding the double gives the same float here. */
+#define strtof(s, end) ((float)strtod((s), (end)))
 #else
 #include <pthread.h>
 #include <unistd.h>
 #include <errno.h>
 #include <sys/wait.h>
+#endif
+
+#if defined(VT_WEB)
+/* WebAssembly allows unaligned access, and wcc has no _Alignas. */
+#define VT_ALIGNAS16
+#else
+#define VT_ALIGNAS16 _Alignas(16)
 #endif
 
 static int vt_argc;
@@ -126,6 +145,9 @@ void *vt_alloc(size_t size, size_t align) {
     void *p;
 #if defined(_WIN32)
     p = align > 16 ? _aligned_malloc(size, align) : malloc(size);
+#elif defined(VT_WEB)
+    (void)align; /* Vanta types need at most 16-byte alignment there. */
+    p = malloc(size);
 #else
     if (align > 16) {
         if (posix_memalign(&p, align, size) != 0) p = NULL;
@@ -191,6 +213,7 @@ bool vt_utf8_valid(const uint8_t *p, size_t n) {
 
 /* ---- number formatting ---- */
 
+#if !defined(VT_WEB)
 /* Shortest decimal text that reads back as the same value. */
 /* Shortest round-trip formatting: the fewest significant digits that parse
    back to the same value, laid out positionally for exponents -5..16
@@ -241,7 +264,23 @@ static size_t vt_format_float(double v, int is_f32, uint8_t *out, size_t cap) {
     memcpy(out, buf, n);
     return n;
 }
+#endif
 
+#if defined(VT_WEB)
+/* In the browser, JavaScript formats and parses floats exactly; wcc's C library
+ * rounds. The playground page provides these imports. Same output format as
+ * vt_format_float. */
+__attribute__((import_module("vanta"), import_name("format_float")))
+extern size_t vt_js_format_float(double v, int32_t is_f32, uint8_t *out, size_t cap);
+__attribute__((import_module("vanta"), import_name("parse_float")))
+extern int32_t vt_js_parse_float(const uint8_t *p, size_t n, double *out);
+
+size_t vt_format_f64(double v, uint8_t *out, size_t cap) { return vt_js_format_float(v, 0, out, cap); }
+
+size_t vt_format_f32(float v, uint8_t *out, size_t cap) { return vt_js_format_float((double)v, 1, out, cap); }
+
+bool vt_parse_f64(const uint8_t *p, size_t n, double *out) { return vt_js_parse_float(p, n, out) != 0; }
+#else
 size_t vt_format_f64(double v, uint8_t *out, size_t cap) { return vt_format_float(v, 0, out, cap); }
 
 size_t vt_format_f32(float v, uint8_t *out, size_t cap) { return vt_format_float((double)v, 1, out, cap); }
@@ -258,8 +297,17 @@ bool vt_parse_f64(const uint8_t *p, size_t n, double *out) {
     *out = v;
     return true;
 }
+#endif
 
 /* ---- threads ---- */
+
+#if defined(VT_WEB)
+/* No threads in the browser: creating one fails, so callers run the work inline. */
+typedef struct { int unused; } vt_thread;
+static bool vt_thread_create(vt_thread *t, void (*fn)(void *), void *arg) { (void)t; (void)fn; (void)arg; return false; }
+static void vt_thread_join(vt_thread *t) { (void)t; }
+static size_t vt_cpu_count(void) { return 1; }
+#else
 
 typedef struct {
 #if defined(_WIN32)
@@ -324,6 +372,8 @@ static size_t vt_cpu_count(void) {
 #endif
 }
 
+#endif /* VT_WEB */
+
 /* ---- tasks: each spawned task runs on its own OS thread ---- */
 
 struct vt_task {
@@ -332,7 +382,7 @@ struct vt_task {
     size_t result_offset;
     bool joined;
     bool inline_run;
-    _Alignas(16) unsigned char args[];
+    VT_ALIGNAS16 unsigned char args[];
 };
 
 static void vt_task_entry(void *p) {
@@ -442,6 +492,39 @@ void vt_exit(int32_t code) {
     fflush(stdout);
     exit(code);
 }
+
+/* Frees memory that a runtime helper returned through an out-parameter. */
+void vt_rt_free_buffer(void *p) { free(p); }
+
+/* ---- std.io ---- */
+
+/* Reads one line from standard input without its line ending. Returns the
+ * length and stores a malloc'd buffer in *out (free with vt_rt_free_buffer),
+ * or returns -1 at end of input. */
+int64_t vt_io_read_line(uint8_t **out) {
+    size_t cap = 128, n = 0;
+    uint8_t *buf = (uint8_t *)malloc(cap);
+    if (!buf) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    int c;
+    bool any = false;
+    while ((c = getchar()) != EOF) {
+        any = true;
+        if (c == '\n') break;
+        if (n + 1 >= cap) {
+            cap *= 2;
+            uint8_t *nb = (uint8_t *)realloc(buf, cap);
+            if (!nb) { free(buf); vt_panic_cstr("out of memory", __FILE__, __LINE__); }
+            buf = nb;
+        }
+        buf[n++] = (uint8_t)c;
+    }
+    if (!any) { free(buf); *out = NULL; return -1; }
+    if (n > 0 && buf[n - 1] == '\r') n--;
+    *out = buf;
+    return (int64_t)n;
+}
+
+#if !defined(VT_WEB)
 
 /* ---- tests ----
  * The test binary runs one test per process so a panic fails only that test:
@@ -617,36 +700,6 @@ static char *vt_cpath(const uint8_t *p, size_t n) {
 }
 #endif
 
-/* Frees memory that a runtime helper returned through an out-parameter. */
-void vt_rt_free_buffer(void *p) { free(p); }
-
-/* ---- std.io ---- */
-
-/* Reads one line from standard input without its line ending. Returns the
- * length and stores a malloc'd buffer in *out (free with vt_rt_free_buffer),
- * or returns -1 at end of input. */
-int64_t vt_io_read_line(uint8_t **out) {
-    size_t cap = 128, n = 0;
-    uint8_t *buf = (uint8_t *)malloc(cap);
-    if (!buf) vt_panic_cstr("out of memory", __FILE__, __LINE__);
-    int c;
-    bool any = false;
-    while ((c = getchar()) != EOF) {
-        any = true;
-        if (c == '\n') break;
-        if (n + 1 >= cap) {
-            cap *= 2;
-            uint8_t *nb = (uint8_t *)realloc(buf, cap);
-            if (!nb) { free(buf); vt_panic_cstr("out of memory", __FILE__, __LINE__); }
-            buf = nb;
-        }
-        buf[n++] = (uint8_t)c;
-    }
-    if (!any) { free(buf); *out = NULL; return -1; }
-    if (n > 0 && buf[n - 1] == '\r') n--;
-    *out = buf;
-    return (int64_t)n;
-}
 
 /* ---- std.fs ---- */
 
@@ -1452,3 +1505,371 @@ int32_t vt_net_set_nodelay(intptr_t s, bool on) {
     int v = on ? 1 : 0;
     return VT_SOCK(setsockopt)((vt_socket)s, IPPROTO_TCP, TCP_NODELAY, (const char *)&v, sizeof v) == 0 ? 0 : vt_net_status(VT_SOCK_ERR());
 }
+
+#else /* VT_WEB */
+
+/* ---- the browser (VT_WEB) ----
+ * The playground runs one program at a time in a WebAssembly sandbox:
+ *   - std.fs uses an in-memory file system that lasts while the program runs
+ *   - std.env sees no variables; the current directory is "/"
+ *   - std.process cannot start programs; std.net cannot connect
+ *   - std.sync works (there is only one thread)
+ * Status codes are those of the native runtime above. */
+
+#include <time.h>
+#if !defined(CLOCK_MONOTONIC)
+#define CLOCK_MONOTONIC 1 /* the WASI clock id */
+#endif
+
+enum {
+    VT_OK = 0,
+    VT_E_NOT_FOUND = 1,
+    VT_E_PERMISSION = 2,
+    VT_E_EXISTS = 3,
+    VT_E_INVALID = 4,
+    VT_E_OTHER = 1000
+};
+/* "Operation not supported" (ENOTSUP on Linux), for things a browser cannot do. */
+#define VT_E_UNSUPPORTED (VT_E_OTHER + 95)
+
+/* ---- std.fs: files in memory ---- */
+
+typedef struct {
+    char *path;      /* NULL for a free slot */
+    bool dir;
+    uint8_t *data;
+    size_t len, cap;
+} vt_web_file;
+
+typedef struct {
+    int file;        /* index into vt_web_files; -1 for a free handle */
+    size_t pos;
+    bool append, can_read, can_write;
+} vt_web_handle;
+
+#define VT_WEB_MAX_FILES 256
+#define VT_WEB_MAX_HANDLES 64
+static vt_web_file vt_web_files[VT_WEB_MAX_FILES];
+static vt_web_handle vt_web_handles[VT_WEB_MAX_HANDLES];
+static bool vt_web_ready;
+
+static void vt_web_init(void) {
+    if (vt_web_ready) return;
+    vt_web_ready = true;
+    for (int i = 0; i < VT_WEB_MAX_HANDLES; i++) vt_web_handles[i].file = -1;
+}
+
+/* Paths are compared as written, without a leading "./" or "/". */
+static char *vt_web_path(const uint8_t *p, size_t n) {
+    if (memchr(p, 0, n)) return NULL;
+    while (n >= 2 && p[0] == '.' && p[1] == '/') { p += 2; n -= 2; }
+    while (n >= 1 && p[0] == '/') { p++; n--; }
+    while (n > 1 && p[n - 1] == '/') n--;
+    char *s = (char *)malloc(n + 1);
+    if (!s) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    memcpy(s, p, n);
+    s[n] = 0;
+    return s;
+}
+
+static int vt_web_find(const char *path) {
+    for (int i = 0; i < VT_WEB_MAX_FILES; i++)
+        if (vt_web_files[i].path && strcmp(vt_web_files[i].path, path) == 0) return i;
+    return -1;
+}
+
+static int vt_web_add(char *path, bool dir) {
+    for (int i = 0; i < VT_WEB_MAX_FILES; i++) {
+        if (!vt_web_files[i].path) {
+            vt_web_files[i] = (vt_web_file){path, dir, NULL, 0, 0};
+            return i;
+        }
+    }
+    return -1;
+}
+
+static vt_web_handle *vt_web_handle_of(intptr_t h) {
+    vt_web_init();
+    if (h < 0 || h >= VT_WEB_MAX_HANDLES || vt_web_handles[h].file < 0) return NULL;
+    return &vt_web_handles[h];
+}
+
+/* Modes: 0 read, 1 write (create or truncate), 2 append (create),
+ * 3 create a new file (fails if it exists), 4 read and write (must exist). */
+int32_t vt_fs_open(const uint8_t *path, size_t n, int32_t mode, intptr_t *out) {
+    vt_web_init();
+    if (mode < 0 || mode > 4) return VT_E_INVALID;
+    char *p = vt_web_path(path, n);
+    if (!p || !*p) { free(p); return VT_E_INVALID; }
+    int f = vt_web_find(p);
+    if (f >= 0 && vt_web_files[f].dir) { free(p); return VT_E_PERMISSION; }
+    if (f < 0 && (mode == 0 || mode == 4)) { free(p); return VT_E_NOT_FOUND; }
+    if (f >= 0 && mode == 3) { free(p); return VT_E_EXISTS; }
+    if (f < 0) {
+        f = vt_web_add(p, false);
+        if (f < 0) { free(p); return VT_E_OTHER + 28; /* no space */ }
+    } else {
+        free(p);
+    }
+    if (mode == 1) vt_web_files[f].len = 0;
+    for (int h = 0; h < VT_WEB_MAX_HANDLES; h++) {
+        if (vt_web_handles[h].file < 0) {
+            vt_web_handles[h] = (vt_web_handle){f, 0, mode == 2, mode == 0 || mode == 4, mode != 0};
+            *out = h;
+            return VT_OK;
+        }
+    }
+    return VT_E_OTHER + 24; /* too many open files */
+}
+
+int32_t vt_fs_read(intptr_t h, uint8_t *buf, size_t cap, size_t *got) {
+    vt_web_handle *hd = vt_web_handle_of(h);
+    if (!hd || !hd->can_read) return VT_E_INVALID;
+    vt_web_file *f = &vt_web_files[hd->file];
+    size_t n = hd->pos < f->len ? f->len - hd->pos : 0;
+    if (n > cap) n = cap;
+    if (n) memcpy(buf, f->data + hd->pos, n);
+    hd->pos += n;
+    *got = n;
+    return VT_OK;
+}
+
+int32_t vt_fs_write(intptr_t h, const uint8_t *buf, size_t len, size_t *wrote) {
+    vt_web_handle *hd = vt_web_handle_of(h);
+    if (!hd || !hd->can_write) return VT_E_INVALID;
+    vt_web_file *f = &vt_web_files[hd->file];
+    if (hd->append) hd->pos = f->len;
+    size_t end = hd->pos + len;
+    if (end > f->cap) {
+        size_t cap = f->cap ? f->cap : 64;
+        while (cap < end) cap *= 2;
+        uint8_t *d = (uint8_t *)realloc(f->data, cap);
+        if (!d) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+        f->data = d;
+        f->cap = cap;
+    }
+    if (hd->pos > f->len) memset(f->data + f->len, 0, hd->pos - f->len);
+    memcpy(f->data + hd->pos, buf, len);
+    hd->pos = end;
+    if (end > f->len) f->len = end;
+    *wrote = len;
+    return VT_OK;
+}
+
+int32_t vt_fs_close(intptr_t h) {
+    vt_web_handle *hd = vt_web_handle_of(h);
+    if (!hd) return VT_E_INVALID;
+    hd->file = -1;
+    return VT_OK;
+}
+
+int32_t vt_fs_sync(intptr_t h) { return vt_web_handle_of(h) ? VT_OK : VT_E_INVALID; }
+
+int32_t vt_fs_size(intptr_t h, uint64_t *out) {
+    vt_web_handle *hd = vt_web_handle_of(h);
+    if (!hd) return VT_E_INVALID;
+    *out = vt_web_files[hd->file].len;
+    return VT_OK;
+}
+
+/* 0 missing, 1 file, 2 directory. */
+int32_t vt_fs_kind(const uint8_t *path, size_t n) {
+    vt_web_init();
+    char *p = vt_web_path(path, n);
+    if (!p) return 0;
+    int f = *p ? vt_web_find(p) : -2;
+    free(p);
+    if (f == -2) return 2; /* the root */
+    if (f < 0) return 0;
+    return vt_web_files[f].dir ? 2 : 1;
+}
+
+static bool vt_web_in_use(int f) {
+    for (int h = 0; h < VT_WEB_MAX_HANDLES; h++)
+        if (vt_web_handles[h].file == f) return true;
+    return false;
+}
+
+static void vt_web_drop(int f) {
+    free(vt_web_files[f].path);
+    free(vt_web_files[f].data);
+    vt_web_files[f] = (vt_web_file){0};
+}
+
+int32_t vt_fs_remove_file(const uint8_t *path, size_t n) {
+    vt_web_init();
+    char *p = vt_web_path(path, n);
+    if (!p) return VT_E_INVALID;
+    int f = vt_web_find(p);
+    free(p);
+    if (f < 0) return VT_E_NOT_FOUND;
+    if (vt_web_files[f].dir) return VT_E_PERMISSION;
+    if (vt_web_in_use(f)) return VT_E_PERMISSION;
+    vt_web_drop(f);
+    return VT_OK;
+}
+
+int32_t vt_fs_remove_dir(const uint8_t *path, size_t n) {
+    vt_web_init();
+    char *p = vt_web_path(path, n);
+    if (!p) return VT_E_INVALID;
+    int f = vt_web_find(p);
+    size_t len = strlen(p);
+    if (f < 0 || !vt_web_files[f].dir) { free(p); return f < 0 ? VT_E_NOT_FOUND : VT_E_INVALID; }
+    for (int i = 0; i < VT_WEB_MAX_FILES; i++) {
+        const char *q = vt_web_files[i].path;
+        if (q && strncmp(q, p, len) == 0 && q[len] == '/') { free(p); return VT_E_OTHER + 39; /* not empty */ }
+    }
+    free(p);
+    vt_web_drop(f);
+    return VT_OK;
+}
+
+int32_t vt_fs_create_dir(const uint8_t *path, size_t n) {
+    vt_web_init();
+    char *p = vt_web_path(path, n);
+    if (!p || !*p) { free(p); return VT_E_INVALID; }
+    if (vt_web_find(p) >= 0) { free(p); return VT_E_EXISTS; }
+    if (vt_web_add(p, true) < 0) { free(p); return VT_E_OTHER + 28; }
+    return VT_OK;
+}
+
+int32_t vt_fs_rename(const uint8_t *from, size_t fn, const uint8_t *to, size_t tn) {
+    vt_web_init();
+    char *a = vt_web_path(from, fn);
+    char *b = vt_web_path(to, tn);
+    if (!a || !b || !*b) { free(a); free(b); return VT_E_INVALID; }
+    int f = vt_web_find(a);
+    free(a);
+    if (f < 0) { free(b); return VT_E_NOT_FOUND; }
+    int g = vt_web_find(b);
+    if (g >= 0 && g != f) {
+        if (vt_web_files[g].dir || vt_web_in_use(g)) { free(b); return VT_E_PERMISSION; }
+        vt_web_drop(g);
+    }
+    free(vt_web_files[f].path);
+    vt_web_files[f].path = b;
+    return VT_OK;
+}
+
+/* ---- std.env ---- */
+
+int32_t vt_env_get(const uint8_t *name, size_t n, uint8_t **out, size_t *len) {
+    (void)name; (void)n; (void)out; (void)len;
+    return 0; /* not set */
+}
+
+int32_t vt_env_set(const uint8_t *name, size_t n, const uint8_t *value, size_t vn, bool remove) {
+    (void)name; (void)n; (void)value; (void)vn; (void)remove;
+    return VT_E_UNSUPPORTED;
+}
+
+int32_t vt_env_current_dir(uint8_t **out, size_t *len) {
+    uint8_t *s = (uint8_t *)malloc(2);
+    if (!s) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    s[0] = '/';
+    s[1] = 0;
+    *out = s;
+    *len = 1;
+    return VT_OK;
+}
+
+int32_t vt_env_set_current_dir(const uint8_t *path, size_t n) {
+    (void)path; (void)n;
+    return VT_E_UNSUPPORTED;
+}
+
+/* ---- std.process ---- */
+
+uint32_t vt_process_id(void) { return 1; }
+
+int32_t vt_process_run(const uint8_t *const *ptrs, const size_t *lens, size_t argc, int32_t *code) {
+    (void)ptrs; (void)lens; (void)argc; (void)code;
+    return VT_E_UNSUPPORTED;
+}
+
+/* ---- std.time ---- */
+
+uint64_t vt_time_monotonic_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+int64_t vt_time_unix_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return (int64_t)ts.tv_sec * 1000000000 + (int64_t)ts.tv_nsec;
+}
+
+/* There is nothing else to run while waiting, so sleeping waits on the clock. */
+void vt_time_sleep_ns(uint64_t ns) {
+    uint64_t end = vt_time_monotonic_ns() + ns;
+    while (vt_time_monotonic_ns() < end) {}
+}
+
+/* ---- std.system and std.thread ---- */
+
+size_t vt_system_cpu_count(void) { return 1; }
+void vt_thread_yield(void) {}
+uint64_t vt_thread_current_id(void) { return 1; }
+
+/* ---- std.sync: one thread, so plain memory operations are atomic ---- */
+
+void *vt_sync_mutex_new(void) {
+    bool *m = (bool *)calloc(1, sizeof(bool));
+    if (!m) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    return m;
+}
+/* Locking a held mutex with one thread can never succeed: report the deadlock. */
+void vt_sync_mutex_lock(void *m) {
+    if (*(bool *)m) vt_panic_cstr("deadlock: the mutex is already locked by this thread", __FILE__, __LINE__);
+    *(bool *)m = true;
+}
+bool vt_sync_mutex_try_lock(void *m) {
+    if (*(bool *)m) return false;
+    *(bool *)m = true;
+    return true;
+}
+void vt_sync_mutex_unlock(void *m) { *(bool *)m = false; }
+void vt_sync_mutex_free(void *m) { free(m); }
+
+int64_t vt_sync_atomic_load(int64_t *p) { return *p; }
+void vt_sync_atomic_store(int64_t *p, int64_t v) { *p = v; }
+int64_t vt_sync_atomic_add(int64_t *p, int64_t v) { int64_t o = *p; *p = (int64_t)((uint64_t)o + (uint64_t)v); return o; }
+int64_t vt_sync_atomic_swap(int64_t *p, int64_t v) { int64_t o = *p; *p = v; return o; }
+bool vt_sync_atomic_cas(int64_t *p, int64_t expected, int64_t desired) {
+    if (*p != expected) return false;
+    *p = desired;
+    return true;
+}
+size_t vt_sync_atomic_load_u(size_t *p) { return *p; }
+void vt_sync_atomic_store_u(size_t *p, size_t v) { *p = v; }
+size_t vt_sync_atomic_add_u(size_t *p, size_t v) { size_t o = *p; *p = o + v; return o; }
+size_t vt_sync_atomic_sub_u(size_t *p, size_t v) { size_t o = *p; *p = o - v; return o; }
+size_t vt_sync_atomic_swap_u(size_t *p, size_t v) { size_t o = *p; *p = v; return o; }
+bool vt_sync_atomic_cas_u(size_t *p, size_t expected, size_t desired) {
+    if (*p != expected) return false;
+    *p = desired;
+    return true;
+}
+
+/* ---- std.net: not available in the browser ---- */
+
+int32_t vt_net_listen(const uint8_t *host, size_t n, uint16_t port, int32_t backlog, intptr_t *out) {
+    (void)host; (void)n; (void)port; (void)backlog; (void)out;
+    return VT_E_UNSUPPORTED;
+}
+int32_t vt_net_accept(intptr_t listener, intptr_t *out) { (void)listener; (void)out; return VT_E_UNSUPPORTED; }
+int32_t vt_net_connect(const uint8_t *host, size_t n, uint16_t port, intptr_t *out) {
+    (void)host; (void)n; (void)port; (void)out;
+    return VT_E_UNSUPPORTED;
+}
+int32_t vt_net_recv(intptr_t s, uint8_t *buf, size_t cap, size_t *got) { (void)s; (void)buf; (void)cap; (void)got; return VT_E_UNSUPPORTED; }
+int32_t vt_net_send(intptr_t s, const uint8_t *buf, size_t len, size_t *sent) { (void)s; (void)buf; (void)len; (void)sent; return VT_E_UNSUPPORTED; }
+int32_t vt_net_shutdown(intptr_t s, int32_t how) { (void)s; (void)how; return VT_E_UNSUPPORTED; }
+int32_t vt_net_local_port(intptr_t s, uint16_t *port) { (void)s; (void)port; return VT_E_UNSUPPORTED; }
+int32_t vt_net_set_nodelay(intptr_t s, bool on) { (void)s; (void)on; return VT_E_UNSUPPORTED; }
+void vt_net_close(intptr_t s) { (void)s; }
+
+#endif /* VT_WEB */
