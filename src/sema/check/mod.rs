@@ -16,9 +16,12 @@ use std::collections::{HashMap, HashSet};
 
 pub fn check_program(p: &mut Program, diags: &mut Diagnostics) {
     let asts: Vec<Vec<ast::File>> = p.modules.iter_mut().map(|m| std::mem::take(&mut m.asts)).collect();
-    let mut c = Checker { p, diags, asts, f: None };
+    let mut c = Checker { p, diags, asts, f: None, started: HashSet::new(), unknown_global: None };
     c.check_globals();
     c.check_field_defaults();
+    // Constants are evaluated after field defaults, because evaluating one
+    // that calls a function checks that function's body first.
+    c.eval_global_consts();
     for i in 0..c.p.funcs.len() {
         c.check_function(FuncId(i as u32));
     }
@@ -99,6 +102,9 @@ pub(crate) struct FnState {
     /// Inside a `by parallel` region body: outer locals are read-only.
     pub parallel_scope: Option<usize>,
     pub effects: Effects,
+    /// Set while checking a `match` arm whose binding takes ownership of the
+    /// payload of a temporary value (`ok(v)` on a call result, for example).
+    pub owned_binding: bool,
 }
 
 pub(crate) struct Checker<'p> {
@@ -106,6 +112,11 @@ pub(crate) struct Checker<'p> {
     pub diags: &'p mut Diagnostics,
     pub asts: Vec<Vec<ast::File>>,
     pub f: Option<FnState>,
+    /// Functions whose bodies have been (or are being) checked. A body can be
+    /// checked early, when a constant calls the function.
+    pub started: HashSet<FuncId>,
+    /// Set when an expression uses a constant whose type is not known yet.
+    pub unknown_global: Option<GlobalId>,
 }
 
 /// What a name in an expression refers to.
@@ -307,6 +318,9 @@ impl<'p> Checker<'p> {
     }
 
     fn check_function(&mut self, id: FuncId) {
+        if !self.started.insert(id) {
+            return;
+        }
         let def = self.p.funcs[id.0 as usize].clone();
         let Some(aref) = def.ast else { return };
         let Some(fast) = self.find_func_ast(aref) else { return };
@@ -362,6 +376,7 @@ impl<'p> Checker<'p> {
             borrows: Vec::new(),
             parallel_scope: None,
             effects: Effects::default(),
+            owned_binding: false,
         });
         // `self` is local 0 for methods and initializers.
         if def.kind == FuncKind::Init {
@@ -526,46 +541,140 @@ impl<'p> Checker<'p> {
         }
     }
 
+    // ----- compile-time calls ----------------------------------------------
+
+    /// Before a constant expression is evaluated: checks the bodies of the
+    /// functions it calls, and of the functions those call, so that the
+    /// evaluator can run them. Functions still being checked (a constant
+    /// inside a function that calls itself) are left alone; evaluating them
+    /// then reports that the body is not ready.
+    pub(crate) fn prepare_const_calls(&mut self, e: &Expr) {
+        // The calls in the expression, and in the constants it refers to.
+        let mut todo = Vec::new();
+        let mut globals = Vec::new();
+        visit_expr(e, &mut |x| match &x.kind {
+            ExprKind::Call { func, .. } => todo.push(*func),
+            ExprKind::Global(g) => globals.push(*g),
+            _ => {}
+        });
+        let mut seen_globals = HashSet::new();
+        while let Some(g) = globals.pop() {
+            if !seen_globals.insert(g) {
+                continue;
+            }
+            if let Some(init) = &self.p.globals[g.0 as usize].init {
+                visit_expr(init, &mut |x| match &x.kind {
+                    ExprKind::Call { func, .. } => todo.push(*func),
+                    ExprKind::Global(g) => globals.push(*g),
+                    _ => {}
+                });
+            }
+        }
+        let mut seen = HashSet::new();
+        while let Some(id) = todo.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            if !self.started.contains(&id) {
+                let saved = self.f.take();
+                self.check_function(id);
+                self.f = saved;
+            }
+            if let Some(body) = &self.p.funcs[id.0 as usize].body {
+                collect_callees(body, &mut todo);
+            }
+        }
+    }
+
     // ----- globals, defaults, assertions -----------------------------------
 
     fn check_globals(&mut self) {
-        for g in 0..self.p.globals.len() {
-            let def = self.p.globals[g].clone();
-            let m = def.module;
-            let file_count = self.asts[m.0 as usize].len();
-            let mut found = None;
-            for (fi, file_ast) in self.asts[m.0 as usize].iter().enumerate().take(file_count) {
-                for item in &file_ast.items {
-                    match &item.kind {
-                        ItemKind::Const { name, value, .. } if name.name == def.name && !def.mutable => found = Some((fi, Some(value.clone()))),
-                        ItemKind::Var { name, value, .. } if name.name == def.name && def.mutable => found = Some((fi, value.clone())),
-                        _ => {}
-                    }
+        // A constant can refer to one declared after it. If its type cannot be
+        // worked out yet for that reason, it is checked again after the others.
+        let mut pending: Vec<usize> = (0..self.p.globals.len()).collect();
+        loop {
+            let before = pending.len();
+            pending.retain(|&g| !self.check_global(g, false));
+            if pending.is_empty() {
+                return;
+            }
+            if pending.len() == before {
+                break;
+            }
+        }
+        for g in pending {
+            self.check_global(g, true);
+        }
+    }
+
+    /// Checks one global's initializer. Without `last_try`, gives up (returns
+    /// false, reporting nothing) when it refers to a global whose type is not
+    /// known yet.
+    fn check_global(&mut self, g: usize, last_try: bool) -> bool {
+        let def = self.p.globals[g].clone();
+        let m = def.module;
+        let mut found = None;
+        for (fi, file_ast) in self.asts[m.0 as usize].iter().enumerate() {
+            for item in &file_ast.items {
+                match &item.kind {
+                    ItemKind::Const { name, value, .. } if name.name == def.name && !def.mutable => found = Some((fi, Some(value.clone()))),
+                    ItemKind::Var { name, value, .. } if name.name == def.name && def.mutable => found = Some((fi, value.clone())),
+                    _ => {}
                 }
             }
-            let Some((fi, value)) = found else { continue };
-            let file = self.p.modules[m.0 as usize].files[fi];
+        }
+        let Some((fi, Some(value))) = found else { return true };
+        let file = self.p.modules[m.0 as usize].files[fi];
+        let diag_count = self.diags.list.len();
+        self.unknown_global = None;
+        self.f = Some(self.empty_state(m, file));
+        let expected = if def.ty == ERROR { None } else { Some(def.ty) };
+        let e = self.check_expr(&value, expected);
+        let e = match expected {
+            Some(t) => self.coerce(e, t, value.span),
+            None => self.default_literal(e),
+        };
+        self.f = None;
+        if let Some(other) = self.unknown_global.take() {
+            if !last_try {
+                self.diags.list.truncate(diag_count);
+                return false;
+            }
+            let other_name = self.p.globals[other.0 as usize].name.clone();
             self.f = Some(self.empty_state(m, file));
-            if let Some(value) = value {
-                let expected = if def.ty == ERROR { None } else { Some(def.ty) };
-                let e = self.check_expr(&value, expected);
-                let e = match expected {
-                    Some(t) => self.coerce(e, t, value.span),
-                    None => self.default_literal(e),
-                };
-                let ty = e.ty;
-                if !def.mutable {
-                    match super::consteval::eval_const(self.p, &e) {
-                        Ok(v) => self.p.globals[g].value = Some(v),
-                        Err(msg) => {
-                            self.err("V0403", value.span, "constant value must be computable at compile time", msg);
-                        }
-                    }
-                }
-                self.p.globals[g].ty = ty;
-                self.p.globals[g].init = Some(e);
-            }
+            self.err(
+                "V0403",
+                value.span,
+                format!("the value of `{}` depends on itself", def.name),
+                format!("uses `{other_name}`, which needs `{}` first", def.name),
+            );
             self.f = None;
+            return true;
+        }
+        self.p.globals[g].ty = e.ty;
+        self.p.globals[g].init = Some(e);
+        self.p.globals[g].init_span = Some((file, value.span));
+        true
+    }
+
+    /// Computes the value of every global constant.
+    fn eval_global_consts(&mut self) {
+        for g in 0..self.p.globals.len() {
+            let def = &self.p.globals[g];
+            if def.mutable || def.value.is_some() {
+                continue;
+            }
+            let (Some(e), Some((file, span))) = (def.init.clone(), def.init_span) else { continue };
+            self.prepare_const_calls(&e);
+            match super::consteval::eval_const(self.p, &e) {
+                Ok(v) => self.p.globals[g].value = Some(v),
+                Err(msg) => {
+                    let module = self.p.globals[g].module;
+                    self.f = Some(self.empty_state(module, file));
+                    self.err("V0403", span, "constant value must be computable at compile time", msg);
+                    self.f = None;
+                }
+            }
         }
     }
 
@@ -593,6 +702,7 @@ impl<'p> Checker<'p> {
             borrows: Vec::new(),
             parallel_scope: None,
             effects: Effects::default(),
+            owned_binding: false,
         }
     }
 
@@ -656,6 +766,7 @@ impl<'p> Checker<'p> {
                 for (cond, message) in asserts {
                     let e = self.check_expr(&cond, Some(BOOL));
                     let e = self.coerce(e, BOOL, cond.span);
+                    self.prepare_const_calls(&e);
                     match super::consteval::eval_const(self.p, &e) {
                         Ok(Value::Bool(true)) => {}
                         Ok(Value::Bool(false)) => {

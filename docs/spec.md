@@ -694,7 +694,9 @@ A block `[ ... ]` on its own line is a statement with its own scope.
 | `pattern when cond` (in `match` arms) | the pattern, if `cond` is true |
 
 Bindings of values that need drop refer to the matched value; they do not move
-out of it ([memory.md](memory.md#pattern-bindings-borrow)).
+out of it. The exception: `some(v)`, `ok(v)` and `err(e)` on a temporary (such
+as a call result) move the payload into the binding
+([memory.md](memory.md#moving-out-of-a-match)).
 
 Exhaustiveness is checked for `bool`, optionals, results and enums. Other
 types (integers, strings, ...) need an `else` or `_` arm. In 0.2 the check
@@ -1143,23 +1145,71 @@ bitwise and comparison operators, `&&` `||` `!`, `as` conversions,
 structure literals of constants. Constant arithmetic is checked: overflow and
 division by zero are compile-time errors (V0406).
 
-**Function calls are not evaluated at compile time in 0.2.** A `const`
-initializer that calls a function is rejected (V0403):
+**Constants can call functions.** The called function runs at compile time,
+and the result is stored in the program as a value:
+
+<!-- run -->
+```vanta
+use std.io
+
+func fib(n: i64) -> i64 [
+    when (n < 2) [ return n ]
+    return fib(n - 1) + fib(n - 2)
+]
+
+func squares() -> i32[5] [
+    mut out: i32[5]
+    each i in 0..5 [ out[i] = (i * i) as i32 ]
+    return out
+]
+
+const FIB_20 = fib(20)
+const SQUARES = squares()
+assert FIB_20 == 6765
+
+func main() -> i32 [
+    io.print(FIB_20)
+    io.print(SQUARES[3])
+    return 0
+]
+```
+
+```text
+6765
+9
+```
+
+A function called at compile time can use local variables, assignments,
+`when`, `while`, `each` over ranges, arrays and strings, `match` on numbers,
+characters, strings and enums without payloads, structures, arrays and
+recursion. It cannot do I/O, allocate (`String`, `List`, ...), call C, use
+`unsafe` code, references or `mut` parameters, optionals, results, or call
+through interfaces and function pointers; the error (V0403) names what
+stopped it and the chain of calls that led there:
 
 <!-- fails -->
 ```vanta
-func square(x: i32) -> i32 = x * x
+use std.io
 
-const AREA = square(4)  // error[V0403]
+func noisy() -> i32 [
+    io.print("computing")
+    return 1
+]
+
+const VALUE = noisy()  // error[V0403]
 ```
 
 ```text
 error[V0403]: constant value must be computable at compile time
- --> example.va:3:14
+ --> example.va:8:15
   |
-3 | const AREA = square(4)  // error[V0403]
-  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.2
+8 | const VALUE = noisy()  // error[V0403]
+  |               ^^^^^^^ calls the initializer `Formatter.init`, which cannot run at compile time (reached through `main.noisy` → `std.io.print`)
 ```
+
+Evaluation stops after 5 million steps or 200 nested calls. A constant may
+refer to constants declared after it; two constants that need each other
+are an error.
 
 ### Static assertions
 

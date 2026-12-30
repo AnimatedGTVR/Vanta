@@ -1,0 +1,75 @@
+// `some(v)`, `ok(v)` and `err(e)` on a temporary take ownership of the payload.
+use std.io
+use std.collections [List]
+
+func make(ok: bool) -> String ! str [
+    when (!ok) [ fail "no" ]
+    return String.from("made")
+]
+
+func maybe(n: i32) -> String? [
+    when (n > 0) [ return String.from("some text") ]
+    return none
+]
+
+func keep(own s: String) [
+    io.print(s.as_str())
+]
+
+func main() -> i32 [
+    // moved into keep
+    match make(true) [
+        ok(v): keep(v)
+        err(e): io.print(e)
+    ]
+    // bound but only read: dropped at the end of the arm
+    match make(true) [
+        ok(v): io.print(v.len())
+        err(e): io.print(e)
+    ]
+    // the error arm
+    match make(false) [
+        ok(v): keep(v)
+        err(e): io.print(e)
+    ]
+    // optionals, stored in a list
+    mut names = List[String]()
+    each i in 0..3 [
+        match maybe(i) [
+            some(s): names.push(s)
+            none: io.print("nothing")
+        ]
+    ]
+    io.print(names.len())
+    // moved on one path only
+    match make(true) [
+        ok(v): [
+            when (v.len() > 2) [ keep(v) ]
+        ]
+        err(_): io.print("x")
+    ]
+    // value match
+    n = match maybe(1) [
+        some(s): s.len()
+        none: 0
+    ]
+    io.print(n)
+    // an owning local inside a value arm is freed when the arm yields
+    m = match n [
+        9: [
+            t = String.from("freed")
+            yield t.len()
+        ]
+        else: 0
+    ]
+    io.print(m)
+    return 0
+]
+//> made
+//> 4
+//> no
+//> nothing
+//> 2
+//> made
+//> 9
+//> 5

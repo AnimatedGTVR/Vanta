@@ -3,6 +3,27 @@
 All notable changes to Vanta. Versions follow [semantic versioning](https://semver.org);
 before 1.0, minor versions may change the language.
 
+## Unreleased
+
+### Added
+
+- Constants can call functions: `const TABLE = build_table()`. The function
+  runs at compile time, with local variables, loops, `match`, arrays,
+  structures and recursion; the result is stored in the program. Functions
+  that do I/O, allocate, call C or use `unsafe` code are rejected (V0403),
+  and the error shows the chain of calls that led there. Local `const`s are
+  stored as computed values too.
+- A constant can refer to a constant declared after it; two constants that
+  need each other are reported (V0403).
+- `match` on a temporary moves the payload into `some(v)`, `ok(v)` and
+  `err(e)` bindings: `match make() [ ok(v): keep(v) ... ]` no longer needs
+  `unwrap`.
+
+### Fixed
+
+- An owning local declared inside a value-producing `match` arm was not freed
+  when the arm yielded its value.
+
 ## 0.2.0 — 2026-12-30
 
 Release notes: [docs/release-notes/v0.2.0.md](docs/release-notes/v0.2.0.md).

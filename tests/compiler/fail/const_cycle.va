@@ -1,0 +1,6 @@
+// Two constants that need each other.
+const A = B + 1
+//! V0403
+const B = A + 1
+
+func main() -> i32 [ return 0 ]

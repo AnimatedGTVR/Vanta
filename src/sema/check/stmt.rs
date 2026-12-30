@@ -58,9 +58,21 @@ impl<'p> Checker<'p> {
                     Some(t) => self.coerce(e, t, value.span),
                     None => self.default_literal(e),
                 };
-                if let Err(msg) = super::super::consteval::eval_const(self.p, &e) {
-                    self.err("V0403", value.span, "constant value must be computable at compile time", msg);
-                }
+                self.prepare_const_calls(&e);
+                let e = match super::super::consteval::eval_const(self.p, &e) {
+                    // Use the computed value, so the program does not compute it again.
+                    Ok(v) => match v {
+                        Value::Int(i) => Expr { kind: ExprKind::Int(i), ..e },
+                        Value::Float(f) => Expr { kind: ExprKind::Float(f), ..e },
+                        Value::Bool(b) => Expr { kind: ExprKind::Bool(b), ..e },
+                        Value::Char(c) => Expr { kind: ExprKind::Char(c), ..e },
+                        _ => e,
+                    },
+                    Err(msg) => {
+                        self.err("V0403", value.span, "constant value must be computable at compile time", msg);
+                        e
+                    }
+                };
                 let l = self.declare_local(&name.name, e.ty, name.span, None);
                 self.stmt(StmtKind::Let(l, Some(e)), span)
             }
@@ -225,6 +237,7 @@ impl<'p> Checker<'p> {
                         S::Assert { cond, message } => {
                             let c = self.check_expr(cond, Some(BOOL));
                             let c = self.coerce(c, BOOL, cond.span);
+                            self.prepare_const_calls(&c);
                             match super::super::consteval::eval_const(self.p, &c) {
                                 Ok(Value::Bool(true)) => {}
                                 Ok(_) => {
@@ -802,8 +815,9 @@ impl<'p> Checker<'p> {
                     self.err("V0249", span, "expected a variant name", "not a variant");
                     return Pattern::Wildcard;
                 }
-                // A binding. Values that own resources are bound by reference.
-                let by_ref = self.p.needs_drop(ty_stripped);
+                // A binding. Values that own resources are bound by reference,
+                // unless the arm takes ownership of a temporary's payload.
+                let by_ref = self.p.needs_drop(ty_stripped) && !self.fsr().owned_binding;
                 let lty = if by_ref { self.p.types.reference(ty_stripped) } else { ty_stripped };
                 let l = self.declare_local(&last.name, lty, last.span, None);
                 if by_ref {
@@ -881,9 +895,16 @@ impl<'p> Checker<'p> {
         let s = self.auto_deref(s);
         let mut result_ty = if as_stmt { None } else { expected };
         let mut out = Vec::new();
+        // Matching a temporary that owns memory (a call result): `some(v)`,
+        // `ok(v)` and `err(e)` move the payload into the binding, since nothing
+        // else can use the temporary afterwards.
+        let scrut_is_temp = !super::expr::is_place(&s) && self.p.needs_drop(s.ty);
         for arm in arms {
             self.push_scope();
+            let owned = scrut_is_temp && arm.guard.is_none() && arm.patterns.len() == 1 && binds_whole_payload(&arm.patterns[0]);
+            self.fs().owned_binding = owned;
             let patterns: Vec<Pattern> = arm.patterns.iter().map(|p| self.check_pattern(p, s.ty, false)).collect();
+            self.fs().owned_binding = false;
             for p in &patterns {
                 self.bind_pattern_views(p, &s, arm.span);
             }
@@ -1772,4 +1793,16 @@ fn checks_before_returns(b: &mut Block, checks: &[(Expr, String, Span)]) {
         out.push(s);
     }
     b.stmts = out;
+}
+
+/// `some(name)`, `ok(name)` or `err(name)`: a pattern that binds the whole
+/// payload of an optional or a result.
+fn binds_whole_payload(p: &ast::Pattern) -> bool {
+    match &p.kind {
+        PatternKind::Variant(path, subs) if path.len() == 1 && subs.len() == 1 => {
+            matches!(path[0].name.as_str(), "some" | "ok" | "err")
+                && matches!(&subs[0].kind, PatternKind::Name(n) if n.len() == 1 && n[0].name != "none" && !n[0].name.starts_with(char::is_uppercase))
+        }
+        _ => false,
+    }
 }

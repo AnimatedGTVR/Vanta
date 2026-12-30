@@ -501,6 +501,8 @@ pub struct GlobalDef {
     /// Constants have a compile-time value and are inlined.
     pub value: Option<Value>,
     pub init: Option<Expr>,
+    /// Where the initializer is written, for errors found when it is evaluated.
+    pub init_span: Option<(FileId, Span)>,
     pub mutable: bool,
     pub public: bool,
     pub doc: Option<String>,

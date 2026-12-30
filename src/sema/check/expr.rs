@@ -213,7 +213,9 @@ impl<'p> Checker<'p> {
             self.fs().effects.impure = true;
         }
         if def.ty == ERROR && def.value.is_none() {
-            // A constant used before its initializer was checked: check it now.
+            // A constant used before its initializer was checked: `check_globals`
+            // checks this expression again once the type is known.
+            self.unknown_global = Some(g);
             return self.error_expr(span);
         }
         self.mk(ExprKind::Global(g), def.ty, span)

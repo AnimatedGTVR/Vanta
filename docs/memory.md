@@ -156,45 +156,11 @@ error[V0305]: cannot move a `String` out of a field, element or reference
 `memory.replace(place, new_value)` and `memory.swap(a, b)` from `std.memory`
 take a value out by putting another in its place.
 
-### Pattern bindings borrow
+### Moving out of a `match`
 
-Bindings in `match` arms and `is` patterns refer to the matched value; they do
-not move out of it. In 0.2 this means you cannot move an owned payload out
-with a pattern:
-
-<!-- fails -->
-```vanta
-use std.io
-
-func make() -> String ! str [
-    return String.from("made")
-]
-
-func keep(own s: String) [
-    io.print(s.as_str())
-]
-
-func main() -> i32 [
-    match make() [
-        ok(v): keep(v)  // error[V0305]
-        err(e): io.print(e)
-    ]
-    return 0
-]
-```
-
-```text
-error[V0305]: cannot move a `String` out of a field, element or reference
-  --> example.va:13:21
-   |
-13 |         ok(v): keep(v)  // error[V0305]
-   |                     ^ would leave a hole
-   |
-   = help: move the whole value, or use `memory.replace(place, new_value)` to take it out
-```
-
-Store the result first, check it, then move the payload out with `unwrap()`
-(or use `??` for optionals):
+When you match a **temporary**, such as the result of a call, the patterns
+`some(v)`, `ok(v)` and `err(e)` move the payload into the binding: `v` owns
+it, and can be moved on or is freed at the end of the arm.
 
 <!-- run -->
 ```vanta
@@ -209,9 +175,9 @@ func keep(own s: String) [
 ]
 
 func main() -> i32 [
-    r = make()
-    when (r.is_ok()) [
-        keep(r.unwrap())
+    match make() [
+        ok(v): keep(v)
+        err(e): io.print(e)
     ]
     return 0
 ]
@@ -220,6 +186,47 @@ func main() -> i32 [
 ```text
 made
 ```
+
+When you match a **variable**, the bindings refer to the value inside it,
+because the variable still owns it. Moving out of such a binding is an
+error:
+
+<!-- fails -->
+```vanta
+use std.io
+
+func make() -> String ! str [
+    return String.from("made")
+]
+
+func keep(own s: String) [
+    io.print(s.as_str())
+]
+
+func main() -> i32 [
+    r = make()
+    match r [
+        ok(v): keep(v)  // error[V0305]
+        err(e): io.print(e)
+    ]
+    return 0
+]
+```
+
+```text
+error[V0305]: cannot move a `String` out of a field, element or reference
+  --> example.va:14:21
+   |
+14 |         ok(v): keep(v)  // error[V0305]
+   |                     ^ would leave a hole
+   |
+   = help: move the whole value, or use `memory.replace(place, new_value)` to take it out
+```
+
+Match the call directly instead, or move the payload out of the variable
+with `r.unwrap()` after checking `r.is_ok()` (or use `??` for optionals).
+Other patterns (enum variants with fields, guards, `|`) also bind by
+reference.
 
 ### `each` over owning elements
 
