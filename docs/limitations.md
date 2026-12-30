@@ -93,9 +93,9 @@ date formatting, and no buffered I/O. The full list per module is in
 
 ## Tools
 
-- **The language server is basic**: diagnostics, document symbols,
-  formatting and go-to-definition within one file. There is no completion,
-  hover or rename.
+- **The language server works from source text** for hover, completion and
+  go to definition: member completion after a variable depends on its
+  declaration naming the type. There is no rename or find references.
 - **The formatter preserves your line breaks.** It normalizes indentation
   and spacing but does not wrap long lines.
 - **The TUI is optional**: it is included in the release binaries (Cargo

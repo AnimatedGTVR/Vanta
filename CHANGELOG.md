@@ -18,6 +18,12 @@ before 1.0, minor versions may change the language.
 - `match` on a temporary moves the payload into `some(v)`, `ok(v)` and
   `err(e)` bindings: `match make() [ ok(v): keep(v) ... ]` no longer needs
   `unwrap`.
+- `vanta lsp`: hover (signatures, `///` docs, keyword explanations),
+  completion (names, keywords, members after `.`, modules after `use std.`)
+  and go to definition into imported modules and the standard library.
+- The VS Code extension starts the language server, has `vanta.path` and
+  **Vanta: Restart Language Server**, and is attached to each release as
+  `vanta-vscode-<version>.vsix`.
 
 ### Fixed
 

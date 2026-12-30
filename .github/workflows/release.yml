@@ -94,10 +94,18 @@ jobs:
           mkdir dist
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           git archive --format=tar.gz --prefix="vanta-$version-src/" -o "dist/vanta-$version-src.tar.gz" HEAD
+      - name: VS Code extension
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          cd editors/vscode
+          npm ci --no-audit --no-fund
+          npx --yes @vscode/vsce@3 package --out "../../dist/vanta-vscode-$version.vsix"
       - uses: actions/upload-artifact@v4
         with:
           name: vanta-src
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.vsix
           if-no-files-found: error
 
   publish:

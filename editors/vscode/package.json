@@ -1,24 +1,83 @@
 {
   "name": "vanta",
   "displayName": "Vanta",
-  "description": "Syntax highlighting and language server support for the Vanta programming language",
-  "version": "0.1.0",
+  "description": "Vanta language support: syntax highlighting, errors as you type, hover, completion, go to definition and formatting",
+  "version": "0.2.0",
   "publisher": "vanta-lang",
   "license": "GPL-3.0-or-later",
-  "repository": { "type": "git", "url": "https://github.com/AnimatedGTVR/Vanta" },
-  "engines": { "vscode": "^1.75.0" },
-  "categories": ["Programming Languages"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AnimatedGTVR/Vanta"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters"
+  ],
   "contributes": {
-    "languages": [{
-      "id": "vanta",
-      "aliases": ["Vanta", "vanta"],
-      "extensions": [".va"],
-      "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{
-      "language": "vanta",
-      "scopeName": "source.vanta",
-      "path": "./syntaxes/vanta.tmLanguage.json"
-    }]
+    "languages": [
+      {
+        "id": "vanta",
+        "aliases": [
+          "Vanta",
+          "vanta"
+        ],
+        "extensions": [
+          ".va"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "vanta",
+        "scopeName": "source.vanta",
+        "path": "./syntaxes/vanta.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Vanta",
+      "properties": {
+        "vanta.path": {
+          "type": "string",
+          "default": "vanta",
+          "description": "The `vanta` program to run. Leave as `vanta` if it is on your PATH, or give the full path."
+        },
+        "vanta.languageServer.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start `vanta lsp` for errors, hover, completion and formatting. Turn off to keep only syntax highlighting."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "vanta.restartServer",
+        "title": "Vanta: Restart Language Server"
+      }
+    ]
+  },
+  "main": "./extension.js",
+  "icon": "icon.png",
+  "homepage": "https://animatedgtvr.github.io/Vanta/",
+  "bugs": {
+    "url": "https://github.com/AnimatedGTVR/Vanta/issues"
+  },
+  "keywords": [
+    "vanta",
+    "systems",
+    "compiler"
+  ],
+  "activationEvents": [
+    "onLanguage:vanta"
+  ],
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "package": "npx --yes @vscode/vsce package --out vanta.vsix"
   }
 }

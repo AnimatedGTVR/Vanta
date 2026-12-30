@@ -1,13 +1,18 @@
 //! `vanta lsp`: a language server over stdin/stdout (JSON-RPC 2.0, LSP 3.17).
 //!
-//! Supported in 0.2:
+//! Supported:
 //! - diagnostics: syntax errors while typing; full type and ownership
 //!   checking of the project when a file is opened or saved
 //! - document symbols (outline)
 //! - formatting (the same formatter as `vanta fmt`)
-//! - go to definition for top-level items declared in the same file
+//! - hover: signatures and `///` docs, and short explanations of keywords
+//! - completion: names, keywords, module members after `io.`, type members
+//!   after `List.` or a variable, and module names after `use std.`
+//! - go to definition, also into imported modules and the standard library
 //!
-//! Hover, completion and cross-file navigation are planned.
+//! Hover, completion and cross-file definitions are in `info.rs`.
+
+mod info;
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead, Write};
@@ -529,6 +534,11 @@ impl Server {
         Json::Null
     }
 
+    /// Hover, completion and definitions for an open document.
+    fn context(&self, uri: &str) -> Option<info::Context> {
+        info::Context::new(uri, self.docs.get(uri)?)
+    }
+
     fn format(&self, uri: &str) -> Json {
         let Some(text) = self.docs.get(uri) else { return Json::Null };
         match crate::fmt::format_source(text) {
@@ -536,6 +546,12 @@ impl Server {
             _ => Json::Arr(Vec::new()),
         }
     }
+}
+
+/// The `position` of a request: (line, character).
+fn position_of(params: &Json) -> (usize, usize) {
+    let pos = params.get("position");
+    (pos.get("line").num().unwrap_or(0.0) as usize, pos.get("character").num().unwrap_or(0.0) as usize)
 }
 
 fn publish(out: &mut impl Write, uri: &str, diagnostics: Vec<Json>) {
@@ -577,6 +593,8 @@ pub fn run() -> i32 {
                     ("documentSymbolProvider", Json::Bool(true)),
                     ("documentFormattingProvider", Json::Bool(true)),
                     ("definitionProvider", Json::Bool(true)),
+                    ("hoverProvider", Json::Bool(true)),
+                    ("completionProvider", obj(vec![("triggerCharacters", Json::Arr(vec![s(".")]))])),
                 ]);
                 reply(&mut out, obj(vec![("capabilities", caps), ("serverInfo", obj(vec![("name", s("vanta")), ("version", s(crate::cli::VERSION))]))]));
             }
@@ -615,8 +633,21 @@ pub fn run() -> i32 {
                 reply(&mut out, r);
             }
             "textDocument/definition" => {
-                let pos = params.get("position");
-                let r = server.definition(&uri, pos.get("line").num().unwrap_or(0.0) as usize, pos.get("character").num().unwrap_or(0.0) as usize);
+                let (line, character) = position_of(params);
+                let mut r = server.definition(&uri, line, character);
+                if r == Json::Null {
+                    r = server.context(&uri).map(|c| c.definition(line, character)).unwrap_or(Json::Null);
+                }
+                reply(&mut out, r);
+            }
+            "textDocument/hover" => {
+                let (line, character) = position_of(params);
+                let r = server.context(&uri).map(|c| c.hover(line, character)).unwrap_or(Json::Null);
+                reply(&mut out, r);
+            }
+            "textDocument/completion" => {
+                let (line, character) = position_of(params);
+                let r = server.context(&uri).map(|c| c.completion(line, character)).unwrap_or(Json::Arr(Vec::new()));
                 reply(&mut out, r);
             }
             _ => {
