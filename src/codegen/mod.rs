@@ -93,6 +93,8 @@ pub(crate) struct Gen<'p> {
     pub ty_names: HashMap<TyId, String>,
     pub ty_defined: HashSet<TyId>,
     pub ty_defining: HashSet<TyId>,
+    /// Types declared ahead but not yet defined (see `cty_ref`).
+    pub ty_pending: Vec<TyId>,
     pub instances: HashMap<(FuncId, Vec<GArg>), String>,
     pub queue: VecDeque<(FuncId, Vec<GArg>, String)>,
     pub drop_fns: HashMap<TyId, String>,
@@ -161,6 +163,7 @@ impl<'p> Gen<'p> {
             ty_names: HashMap::new(),
             ty_defined: HashSet::new(),
             ty_defining: HashSet::new(),
+            ty_pending: Vec::new(),
             instances: HashMap::new(),
             queue: VecDeque::new(),
             drop_fns: HashMap::new(),
@@ -501,7 +504,16 @@ impl<'p> Gen<'p> {
         }
         self.ty_defining.remove(&ty);
         self.ty_defined.insert(ty);
+        self.define_pending();
         name
+    }
+
+    /// Defines the types that `cty_ref` put off, once no type is being written.
+    fn define_pending(&mut self) {
+        while self.ty_defining.is_empty() {
+            let Some(ty) = self.ty_pending.pop() else { break };
+            let _ = self.cty_after_forward(ty);
+        }
     }
 
     /// The C name of a type used behind a pointer: only a forward declaration is required.
@@ -519,9 +531,14 @@ impl<'p> Gen<'p> {
             let name = self.aggregate_name(ty, &kind);
             self.ty_names.insert(ty, name.clone());
             let _ = writeln!(self.types_out, "typedef struct {name} {name};");
-            // Defined later when used by value; queue a definition now so the type is complete.
-            let pending = ty;
-            let _ = self.cty_after_forward(pending);
+            // Give it a full definition too, so code can use it. Not while another type is
+            // being written: this one may contain that type (`type Node [ kids: List[Node] ]`),
+            // which is not complete yet. Then it waits until that type is finished.
+            if self.ty_defining.is_empty() {
+                let _ = self.cty_after_forward(ty);
+            } else {
+                self.ty_pending.push(ty);
+            }
             return name;
         }
         self.cty(ty)
@@ -539,6 +556,7 @@ impl<'p> Gen<'p> {
         let _ = writeln!(self.types_out, "struct {name} {{\n{body}}};");
         self.ty_defining.remove(&ty);
         self.ty_defined.insert(ty);
+        self.define_pending();
         name
     }
 

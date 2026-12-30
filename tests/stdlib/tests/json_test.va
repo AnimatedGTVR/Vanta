@@ -1,0 +1,77 @@
+module tests.json_test
+
+use std.json
+use std.json [Value]
+
+test "parse objects, arrays and scalars" [
+    v = json.parse("{\"a\": 1, \"b\": [true, false, null], \"c\": \"x\", \"d\": -2.5e2}").unwrap()
+    assert v.kind() == "object", "an object"
+    assert v.len() == 4, "four members"
+    assert (v.get_i64("a") ?? 0) == 1, "integer"
+    assert (v.get_f64("d") ?? 0.0) == -250.0, "exponent"
+    assert (v.get_str("c") ?? "") == "x", "string"
+    assert v.get("missing") is none, "missing key"
+    when (v.get("b") is some(b)) [
+        assert b.len() == 3, "array length"
+        when (b.at(0) is some(first)) [
+            assert first.as_bool() ?? false, "true"
+        ]
+        when (b.at(2) is some(last)) [
+            assert last.is_null(), "null"
+        ]
+        assert b.at(3) is none, "out of range"
+    ] else [
+        assert false, "b is there"
+    ]
+    keys = v.keys()
+    assert keys.len() == 4 && keys[3].as_str() == "d", "keys in order"
+]
+
+test "string escapes and Unicode" [
+    v = json.parse("\"a\\\"b\\\\c\\/d\\n\\t\\u00e9\\ud83d\\ude00\"").unwrap()
+    assert (v.as_str() ?? "") == "a\"b\\c/d\n\té😀", "escapes"
+    assert json.quote("tab\there \"q\" \u{1}").as_str() == "\"tab\\there \\\"q\\\" \\u0001\"", "quote"
+]
+
+test "writing compact and pretty text" [
+    mut o = Value.object()
+    o.set("name", Value.text("Ada"))
+    o.set("n", Value.int(3))
+    mut list = Value.array()
+    list.push(Value.Number(0.5))
+    list.push(Value.Null)
+    o.set("list", list)
+    o.set("n", Value.int(4))
+    assert to_string(o).as_str() == "{\"name\":\"Ada\",\"n\":4,\"list\":[0.5,null]}", "compact"
+    assert json.pretty(o).as_str() == "{\n  \"name\": \"Ada\",\n  \"n\": 4,\n  \"list\": [\n    0.5,\n    null\n  ]\n}", "pretty"
+    assert to_string(Value.Number(1e300)).as_str() == "1e300", "large number"
+    assert to_string(Value.object()).as_str() == "{}", "empty object"
+    removed = o.remove("name")
+    assert removed is some(_), "removed"
+    assert o.len() == 2, "one fewer"
+]
+
+test "text survives a round trip" [
+    text = "{\"a\":[1,2,{\"b\":\"c\"}],\"d\":{},\"e\":[],\"f\":-0.125}"
+    v = json.parse(text).unwrap()
+    assert to_string(v).as_str() == text, "same text"
+    copy = v.clone()
+    assert to_string(copy).as_str() == text, "clone"
+]
+
+test "errors say where" [
+    bad: str[8] = ["", "[1,]", "{\"a\" 1}", "01", "\"abc", "[1] x", "{\"a\":\n  tru}", "\"\\x\""]
+    each b in bad [
+        assert json.parse(b).is_err(), "rejected"
+    ]
+    r = json.parse("{\"a\":\n  tru}")
+    when (r is err(e)) [
+        assert e.line == 2 && e.column == 3, "line and column"
+        assert to_string(e).as_str() == "line 2, column 3: expected a value", "message"
+    ]
+    mut deep = String()
+    each _ in 0..600 [
+        deep.push("[")
+    ]
+    assert json.parse(deep.as_str()).is_err(), "too deep"
+]

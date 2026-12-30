@@ -1,4 +1,5 @@
-// Runs the golden programs (tests/compiler/run) through the browser
+// Runs the golden programs (tests/compiler/run), and the examples in the
+// playground's menu, through the browser
 // playground's pipeline, in Node: the Vanta compiler built to WebAssembly,
 // then the C compiler cc.wasm (wcc), then the program, with the page's own
 // runtime (playground/web/vanta-run.js). Compares output and exit codes.
@@ -68,6 +69,26 @@ for (const name of readdirSync(dir).filter((n) => n.endsWith(".va")).sort()) {
         failures.push(`${name}: exit ${code} (want ${wantExit})\n--- got\n${out}--- want\n${want}`);
     }
 }
+// The examples in the playground's menu must compile and run without errors
+// ("Find the mistakes" has errors on purpose).
+const examplesJs = readFileSync(join(root, "playground/web/examples.js"), "utf8");
+const examples = new Function(examplesJs + "\nreturn VANTA_EXAMPLES;")();
+for (const ex of examples) {
+    if (ex.name === "Find the mistakes") continue;
+    const checked = toC(ex.code);
+    if (!checked.ok) { failures.push(`example "${ex.name}": does not check:\n${checked.output}`); continue; }
+    fs.writeFile("/tmp/main.c", checked.c);
+    fs.remove("/tmp/main.wasm");
+    let ccOut = "";
+    VantaRun.run(cc, { fs, args: ["--stack-size=8388608", "-o", "/tmp/main.wasm", "/tmp/main.c", "/usr/lib/vanta_rt.o"], onOutput: (t) => { ccOut += t; } });
+    const wasm = fs.readFile("/tmp/main.wasm");
+    if (!wasm) { failures.push(`example "${ex.name}": wcc failed:\n${ccOut.slice(0, 600)}`); continue; }
+    let out = "";
+    const code = VantaRun.run(new WebAssembly.Module(wasm), { stdin: "Ada\nLin\n", onOutput: (t) => { out += t; } });
+    if (code !== 0) failures.push(`example "${ex.name}": exit ${code}\n${out}`);
+    else pass++;
+}
+
 for (const f of failures) console.log("FAIL " + f + "\n");
 console.log(`playground: ${pass} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

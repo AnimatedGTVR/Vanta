@@ -15,6 +15,12 @@
 - **`match` can move values out**: `match load() [ ok(file): keep(file) ... ]`
   no longer needs `unwrap`.
 
+- **A bigger standard library**: JSON (`std.json`), random numbers
+  (`std.random`), dates and times (`time.DateTime`), listing folders and
+  reading file information (`fs.list_dir`, `fs.metadata`), and running a
+  program to read what it prints (`process.output`). All of it works in the
+  playground too.
+
 These are on `main` now and will be in the next release.
 
 ## 2026-12-30: Vanta 0.2: immutable by default, and a website

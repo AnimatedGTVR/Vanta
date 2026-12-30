@@ -1,0 +1,680 @@
+/// JSON: read text into `Value`s, look things up in them, build them, and
+/// write them back as text.
+///
+/// ```vanta
+/// use std.json
+///
+/// v = try json.parse("{\"name\": \"Ada\", \"langs\": [\"C\", \"Vanta\"]}")
+/// io.print(v.get_str("name") ?? "nobody")        // Ada
+/// when (v.get("langs") is some(langs)) [
+///     io.print(langs.len())                       // 2
+/// ]
+///
+/// mut out = json.Value.object()
+/// out.set("ok", json.Value.Bool(true))
+/// out.set("count", json.Value.Number(3.0))
+/// io.print(out)                                   // {"ok":true,"count":3}
+/// ```
+///
+/// Objects keep their keys in order, so text that is read and written again
+/// keeps its layout of keys. Numbers are `f64`, as in JavaScript: integers
+/// are exact up to 2^53.
+module std.json
+
+use std.collections [List]
+use std.math
+use std.memory
+use std.strings
+
+/// A JSON value.
+public enum Value [
+    Null
+    Bool(bool)
+    Number(f64)
+    Text(String)
+    Array(List[Value])
+    /// The members of an object, in order. Keys are unique when the object
+    /// is built with `set` or read with `parse` (a repeated key keeps its
+    /// last value).
+    Object(List[Member])
+
+    /// An empty object, `{}`.
+    public static func object() -> Value = Value.Object(List[Member]())
+
+    /// An empty array, `[]`.
+    public static func array() -> Value = Value.Array(List[Value]())
+
+    /// A string value.
+    public static func text(s: str) -> Value = Value.Text(String.from(s))
+
+    /// A number value from an integer (exact up to 2^53).
+    public static func int(n: i64) -> Value = Value.Number(n as f64)
+
+    /// The member `key` of an object; `none` if it is missing or this is
+    /// not an object.
+    public func get(self, key: str) -> ref[Value]? [
+        when (self is Object(members)) [
+            each ref m in members [
+                when (m.key.as_str() == key) [
+                    return ref m.value
+                ]
+            ]
+        ]
+        return none
+    ]
+
+    /// Element `i` of an array; `none` if it is out of range or this is not
+    /// an array.
+    public func at(self, i: usize) -> ref[Value]? [
+        when (self is Array(items)) [
+            return items.get(i)
+        ]
+        return none
+    ]
+
+    /// The number of elements of an array or members of an object; 0 for
+    /// anything else.
+    public func len(self) -> usize [
+        match self [
+            Array(items): [
+                return items.len()
+            ]
+            Object(members): [
+                return members.len()
+            ]
+            else: [
+                return 0
+            ]
+        ]
+    ]
+
+    /// Whether this is `null`.
+    public func is_null(self) -> bool = self is Null
+
+    /// The value of a boolean.
+    public func as_bool(self) -> bool? [
+        when (self is Bool(b)) [
+            return b
+        ]
+        return none
+    ]
+
+    /// The value of a number.
+    public func as_f64(self) -> f64? [
+        when (self is Number(n)) [
+            return n
+        ]
+        return none
+    ]
+
+    /// The value of a number that is a whole number in the `i64` range.
+    public func as_i64(self) -> i64? [
+        when (self is Number(n)) [
+            when (n == math.floor(n) && n >= -9223372036854775808.0 && n < 9223372036854775808.0) [
+                return n as i64
+            ]
+        ]
+        return none
+    ]
+
+    /// The text of a string.
+    public func as_str(self) -> str? [
+        when (self is Text(s)) [
+            return s.as_str()
+        ]
+        return none
+    ]
+
+    /// The string member `key` of an object.
+    public func get_str(self, key: str) -> str? [
+        when (self.get(key) is some(v)) [
+            return v.as_str()
+        ]
+        return none
+    ]
+
+    /// The number member `key` of an object.
+    public func get_f64(self, key: str) -> f64? [
+        when (self.get(key) is some(v)) [
+            return v.as_f64()
+        ]
+        return none
+    ]
+
+    /// The whole-number member `key` of an object.
+    public func get_i64(self, key: str) -> i64? [
+        when (self.get(key) is some(v)) [
+            return v.as_i64()
+        ]
+        return none
+    ]
+
+    /// The boolean member `key` of an object.
+    public func get_bool(self, key: str) -> bool? [
+        when (self.get(key) is some(v)) [
+            return v.as_bool()
+        ]
+        return none
+    ]
+
+    /// The keys of an object, in order (empty for anything else).
+    public func keys(self) -> List[String] [
+        mut out = List[String]()
+        when (self is Object(members)) [
+            each ref m in members [
+                out.push(m.key.clone())
+            ]
+        ]
+        return out
+    ]
+
+    /// Sets member `key` of an object to `value`, replacing an existing
+    /// member with that key. Panics if this is not an object.
+    public func set(mut self, key: str, own value: Value) [
+        match self [
+            Object(members): [
+                each i in 0..members.len() [
+                    when (members[i].key.as_str() == key) [
+                        members[i].value = value
+                        return
+                    ]
+                ]
+                members.push(Member(key: String.from(key), value: value))
+            ]
+            else: [
+                panic("json: set on a value that is not an object")
+            ]
+        ]
+    ]
+
+    /// Removes member `key` of an object and returns its value.
+    public func remove(mut self, key: str) -> Value? [
+        when (self is Object(members)) [
+            each i in 0..members.len() [
+                when (members[i].key.as_str() == key) [
+                    mut m = members.remove(i)
+                    return memory.replace(m.value, Value.Null)
+                ]
+            ]
+        ]
+        return none
+    ]
+
+    /// Adds `value` to the end of an array. Panics if this is not an array.
+    public func push(mut self, own value: Value) [
+        match self [
+            Array(items): [
+                items.push(value)
+            ]
+            else: [
+                panic("json: push on a value that is not an array")
+            ]
+        ]
+    ]
+
+    /// A deep copy.
+    public func clone(self) -> Value [
+        match self [
+            Null: [
+                return Value.Null
+            ]
+            Bool(b): [
+                return Value.Bool(b)
+            ]
+            Number(n): [
+                return Value.Number(n)
+            ]
+            Text(s): [
+                return Value.Text(s.clone())
+            ]
+            Array(items): [
+                mut out = List[Value].with_capacity(items.len())
+                each ref x in items [
+                    out.push(x.clone())
+                ]
+                return Value.Array(out)
+            ]
+            Object(members): [
+                mut out = List[Member].with_capacity(members.len())
+                each ref m in members [
+                    out.push(Member(key: m.key.clone(), value: m.value.clone()))
+                ]
+                return Value.Object(out)
+            ]
+        ]
+    ]
+
+    /// `"null"`, `"bool"`, `"number"`, `"string"`, `"array"` or `"object"`.
+    public func kind(self) -> str = match self [
+        Null: "null"
+        Bool(_): "bool"
+        Number(_): "number"
+        Text(_): "string"
+        Array(_): "array"
+        Object(_): "object"
+    ]
+]
+
+/// One `"key": value` member of an object.
+public type Member [
+    public key: String
+    public value: Value
+]
+
+/// Writes the value as compact JSON text: `{"a":[1,2]}`.
+impl Display for Value [
+    func fmt(self, mut f: Formatter) [
+        write_value(f, self, -1, 0)
+    ]
+]
+
+/// Why `parse` failed, and where: lines and columns count from 1 (columns
+/// in bytes).
+public type ParseError [
+    public message: String
+    public line: u32 = 1
+    public column: u32 = 1
+]
+
+impl Display for ParseError [
+    func fmt(self, mut f: Formatter) [
+        f.write("line ")
+        f.write_uint(self.line as u64)
+        f.write(", column ")
+        f.write_uint(self.column as u64)
+        f.write(": ")
+        f.write(self.message.as_str())
+    ]
+]
+
+/// Reads JSON text (RFC 8259). Fails on anything else, such as trailing
+/// commas, comments, single quotes or text after the value. Nesting deeper
+/// than 512 levels is rejected.
+public func parse(text: str) -> Value ! ParseError [
+    mut p = Parser(text: text)
+    p.skip_space()
+    v = try p.value(0)
+    p.skip_space()
+    when (p.at < p.text.len()) [
+        fail p.error("unexpected text after the value")
+    ]
+    return v
+]
+
+/// The value as compact JSON text (the same as `to_string(value)`).
+public func stringify(value: Value) -> String = to_string(value)
+
+/// The value as JSON text indented by two spaces per level, for people to
+/// read.
+public func pretty(value: Value) -> String [
+    mut f = Formatter()
+    write_value(f, value, 2, 0)
+    return f.finish()
+]
+
+/// `text` as a JSON string literal, with quotes and escapes: `"a\"b"`.
+public func quote(text: str) -> String [
+    mut f = Formatter()
+    write_string(f, text)
+    return f.finish()
+]
+
+// ----- Writing ------------------------------------------------------------------
+
+/// `indent` < 0 writes compact text; otherwise the number of spaces per level.
+func write_value(mut f: Formatter, v: Value, indent: i32, depth: i32) [
+    match v [
+        Null: f.write("null")
+        Bool(b): [
+            when (b) [
+                f.write("true")
+            ] else [
+                f.write("false")
+            ]
+        ]
+        Number(n): write_number(f, n)
+        Text(s): write_string(f, s.as_str())
+        Array(items): [
+            when (items.len() == 0) [
+                f.write("[]")
+                return
+            ]
+            f.write_byte(91)
+            each i, ref x in items [
+                when (i > 0) [
+                    f.write_byte(44)
+                ]
+                new_line(f, indent, depth + 1)
+                write_value(f, x, indent, depth + 1)
+            ]
+            new_line(f, indent, depth)
+            f.write_byte(93)
+        ]
+        Object(members): [
+            when (members.len() == 0) [
+                f.write("{}")
+                return
+            ]
+            f.write_byte(123)
+            each i, ref m in members [
+                when (i > 0) [
+                    f.write_byte(44)
+                ]
+                new_line(f, indent, depth + 1)
+                write_string(f, m.key.as_str())
+                f.write_byte(58)
+                when (indent >= 0) [
+                    f.write_byte(32)
+                ]
+                write_value(f, m.value, indent, depth + 1)
+            ]
+            new_line(f, indent, depth)
+            f.write_byte(125)
+        ]
+    ]
+]
+
+func new_line(mut f: Formatter, indent: i32, depth: i32) [
+    when (indent < 0) [
+        return
+    ]
+    f.write_byte(10)
+    each _ in 0..(indent * depth) [
+        f.write_byte(32)
+    ]
+]
+
+func write_number(mut f: Formatter, n: f64) [
+    when (n != n || n - n != 0.0) [
+        // NaN and infinities have no JSON form.
+        f.write("null")
+    ] else when (n == math.floor(n) && n > -9007199254740992.0 && n < 9007199254740992.0) [
+        f.write_int(n as i64)
+    ] else [
+        f.write_f64(n)
+    ]
+]
+
+func write_string(mut f: Formatter, s: str) [
+    f.write_byte(34)
+    each c in s.bytes() [
+        when (c == 34) [
+            f.write("\\\"")
+        ] else when (c == 92) [
+            f.write("\\\\")
+        ] else when (c == 10) [
+            f.write("\\n")
+        ] else when (c == 13) [
+            f.write("\\r")
+        ] else when (c == 9) [
+            f.write("\\t")
+        ] else when (c < 32) [
+            f.write("\\u00")
+            f.write_byte(HEX[(c >> 4) as usize])
+            f.write_byte(HEX[(c & 15) as usize])
+        ] else [
+            f.write_byte(c)
+        ]
+    ]
+    f.write_byte(34)
+]
+
+const HEX: u8[16] = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+
+// ----- Reading ------------------------------------------------------------------
+
+const MAX_DEPTH: i32 = 512
+
+type Parser [
+    text: str
+    at: usize = 0
+
+    func error(self, message: str) -> ParseError [
+        mut line: u32 = 1
+        mut column: u32 = 1
+        each c in self.text.bytes()[0..self.at] [
+            when (c == 10) [
+                line += 1
+                column = 1
+            ] else [
+                column += 1
+            ]
+        ]
+        return ParseError(message: String.from(message), line: line, column: column)
+    ]
+
+    func peek(self) -> u8 [
+        when (self.at < self.text.len()) [
+            return self.text.bytes()[self.at]
+        ]
+        return 0
+    ]
+
+    func skip_space(mut self) [
+        b = self.text.bytes()
+        while (self.at < b.len() && (b[self.at] == 32 || b[self.at] == 9 || b[self.at] == 10 || b[self.at] == 13)) [
+            self.at += 1
+        ]
+    ]
+
+    func expect_word(mut self, word: str) -> void ! ParseError [
+        end = self.at + word.len()
+        when (end > self.text.len() || self.text[self.at..end] != word) [
+            fail self.error("expected a value")
+        ]
+        self.at = end
+    ]
+
+    func value(mut self, depth: i32) -> Value ! ParseError [
+        when (depth > MAX_DEPTH) [
+            fail self.error("nested too deeply")
+        ]
+        c = self.peek()
+        when (c == 123) [
+            return try self.object(depth)
+        ] else when (c == 91) [
+            return try self.array(depth)
+        ] else when (c == 34) [
+            return Value.Text(try self.string())
+        ] else when (c == 116) [
+            try self.expect_word("true")
+            return Value.Bool(true)
+        ] else when (c == 102) [
+            try self.expect_word("false")
+            return Value.Bool(false)
+        ] else when (c == 110) [
+            try self.expect_word("null")
+            return Value.Null
+        ] else when (c == 45 || (c >= 48 && c <= 57)) [
+            return try self.number()
+        ] else when (c == 0) [
+            fail self.error("unexpected end of the text")
+        ]
+        fail self.error("expected a value")
+    ]
+
+    func object(mut self, depth: i32) -> Value ! ParseError [
+        self.at += 1
+        mut v = Value.object()
+        self.skip_space()
+        when (self.peek() == 125) [
+            self.at += 1
+            return v
+        ]
+        while (true) [
+            self.skip_space()
+            when (self.peek() != 34) [
+                fail self.error("expected a string key")
+            ]
+            key = try self.string()
+            self.skip_space()
+            when (self.peek() != 58) [
+                fail self.error("expected `:`")
+            ]
+            self.at += 1
+            self.skip_space()
+            item = try self.value(depth + 1)
+            v.set(key.as_str(), item)
+            self.skip_space()
+            c = self.peek()
+            self.at += 1
+            when (c == 125) [
+                return v
+            ] else when (c != 44) [
+                self.at -= 1
+                fail self.error("expected `,` or `}`")
+            ]
+        ]
+    ]
+
+    func array(mut self, depth: i32) -> Value ! ParseError [
+        self.at += 1
+        mut items = List[Value]()
+        self.skip_space()
+        when (self.peek() == 93) [
+            self.at += 1
+            return Value.Array(items)
+        ]
+        while (true) [
+            self.skip_space()
+            items.push(try self.value(depth + 1))
+            self.skip_space()
+            c = self.peek()
+            self.at += 1
+            when (c == 93) [
+                break
+            ] else when (c != 44) [
+                self.at -= 1
+                fail self.error("expected `,` or `]`")
+            ]
+        ]
+        return Value.Array(items)
+    ]
+
+    func number(mut self) -> Value ! ParseError [
+        start = self.at
+        when (self.peek() == 45) [
+            self.at += 1
+        ]
+        // An integer part without leading zeros, then an optional fraction and exponent.
+        when (self.peek() == 48) [
+            self.at += 1
+        ] else when (self.digits() == 0) [
+            fail self.error("expected a digit")
+        ]
+        when (self.peek() == 46) [
+            self.at += 1
+            when (self.digits() == 0) [
+                fail self.error("expected a digit after `.`")
+            ]
+        ]
+        when (self.peek() == 101 || self.peek() == 69) [
+            self.at += 1
+            when (self.peek() == 43 || self.peek() == 45) [
+                self.at += 1
+            ]
+            when (self.digits() == 0) [
+                fail self.error("expected a digit in the exponent")
+            ]
+        ]
+        r = strings.parse_float(self.text[start..self.at])
+        when (r is ok(n)) [
+            return Value.Number(n)
+        ]
+        self.at = start
+        fail self.error("number out of range")
+    ]
+
+    func digits(mut self) -> usize [
+        b = self.text.bytes()
+        start = self.at
+        while (self.at < b.len() && b[self.at] >= 48 && b[self.at] <= 57) [
+            self.at += 1
+        ]
+        return self.at - start
+    ]
+
+    func string(mut self) -> String ! ParseError [
+        b = self.text.bytes()
+        self.at += 1
+        mut out = String()
+        mut run = self.at
+        while (true) [
+            when (self.at >= b.len()) [
+                fail self.error("unterminated string")
+            ]
+            c = b[self.at]
+            when (c == 34) [
+                out.push(self.text[run..self.at])
+                self.at += 1
+                return out
+            ] else when (c < 32) [
+                fail self.error("control character in a string (write it as `\\n` or `\\u00XX`)")
+            ] else when (c != 92) [
+                self.at += 1
+                continue
+            ]
+            out.push(self.text[run..self.at])
+            self.at += 1
+            e = self.peek()
+            self.at += 1
+            match e [
+                34: out.push_byte(34)
+                92: out.push_byte(92)
+                47: out.push_byte(47)
+                98: out.push_byte(8)
+                102: out.push_byte(12)
+                110: out.push_byte(10)
+                114: out.push_byte(13)
+                116: out.push_byte(9)
+                117: [
+                    mut cp = try self.hex4()
+                    when (cp >= 0xD800 && cp <= 0xDBFF) [
+                        // A surrogate pair: `\uD83D\uDE00` is one character.
+                        when (self.at + 1 < b.len() && b[self.at] == 92 && b[self.at + 1] == 117) [
+                            self.at += 2
+                            low = try self.hex4()
+                            when (low < 0xDC00 || low > 0xDFFF) [
+                                fail self.error("invalid surrogate pair in `\\u` escape")
+                            ]
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00)
+                        ] else [
+                            fail self.error("unpaired surrogate in `\\u` escape")
+                        ]
+                    ] else when (cp >= 0xDC00 && cp <= 0xDFFF) [
+                        fail self.error("unpaired surrogate in `\\u` escape")
+                    ]
+                    out.push_char(cp as char)
+                ]
+                else: [
+                    self.at -= 1
+                    fail self.error("unknown escape")
+                ]
+            ]
+            run = self.at
+        ]
+    ]
+
+    func hex4(mut self) -> u32 ! ParseError [
+        b = self.text.bytes()
+        when (self.at + 4 > b.len()) [
+            fail self.error("expected four hex digits after `\\u`")
+        ]
+        mut v: u32 = 0
+        each c in b[self.at..self.at + 4] [
+            mut d: u32 = 0
+            when (c >= 48 && c <= 57) [
+                d = (c - 48) as u32
+            ] else when (c >= 97 && c <= 102) [
+                d = (c - 87) as u32
+            ] else when (c >= 65 && c <= 70) [
+                d = (c - 55) as u32
+            ] else [
+                fail self.error("expected four hex digits after `\\u`")
+            ]
+            v = v * 16 + d
+        ]
+        self.at += 4
+        return v
+    ]
+]

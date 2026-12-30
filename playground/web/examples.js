@@ -194,4 +194,27 @@ func main() -> i32 [
     return 0
 ]
 `},
+{ name: "JSON, dates and dice", code:
+`use std.io
+use std.json
+use std.random
+use std.time [DateTime]
+
+func main() -> i32 ! json.ParseError [
+    text = "{\\"name\\": \\"Ada\\", \\"born\\": \\"1815-12-10\\", \\"langs\\": [\\"C\\", \\"Vanta\\"]}"
+    person = try json.parse(text)
+
+    io.print(person.get_str("name") ?? "nobody")
+    born = DateTime.parse(person.get_str("born") ?? "") ?? DateTime()
+    io.print(born.format("Born on a %A, %B %d %Y"))
+    io.print(DateTime.now().year - born.year)
+
+    // Build JSON and print it.
+    mut roll = json.Value.object()
+    roll.set("dice", json.Value.int(random.int(1, 6)))
+    roll.set("at", json.Value.text(DateTime.now().date_text().as_str()))
+    io.print(roll)
+    return 0
+]
+`},
 ];

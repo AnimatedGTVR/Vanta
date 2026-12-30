@@ -116,3 +116,28 @@ test "from_int, from_uint, from_float" [
     assert strings.from_uint(18446744073709551615).as_str() == "18446744073709551615", "from_uint"
     assert strings.from_float(0.5).as_str() == "0.5", "from_float"
 ]
+
+test "before, after, strip and pad" [
+    assert (strings.before("key=value=x", "=") ?? "") == "key", "before"
+    assert (strings.after("key=value=x", "=") ?? "") == "value=x", "after"
+    assert strings.after("nothing", "=") is none, "after without separator"
+    assert (strings.strip_prefix("v1.2", "v") ?? "") == "1.2", "strip_prefix"
+    assert strings.strip_prefix("1.2", "v") is none, "no prefix"
+    assert (strings.strip_suffix("file.txt", ".txt") ?? "") == "file", "strip_suffix"
+    assert strings.pad_start("7", 3, '0').as_str() == "007", "pad_start"
+    assert strings.pad_end("ab", 4, '.').as_str() == "ab..", "pad_end"
+    assert strings.pad_start("é", 2, '*').as_str() == "*é", "pad counts characters"
+    assert strings.pad_start("long", 2, ' ').as_str() == "long", "already wide enough"
+]
+
+test "parse_int_radix" [
+    assert strings.parse_int_radix("ff", 16).unwrap() == 255, "hex"
+    assert strings.parse_int_radix("FF", 16).unwrap() == 255, "upper case"
+    assert strings.parse_int_radix("-101", 2).unwrap() == -5, "binary"
+    assert strings.parse_int_radix("zz", 36).unwrap() == 1295, "base 36"
+    assert strings.parse_int_radix("-8000000000000000", 16).unwrap() == -9223372036854775807 - 1, "smallest"
+    assert strings.parse_int_radix("8000000000000000", 16).is_err(), "overflow"
+    assert strings.parse_int_radix("12", 2).is_err(), "digit too big"
+    assert strings.parse_int_radix("", 10).is_err(), "empty"
+    assert strings.parse_int_radix("1", 37).is_err(), "bad radix"
+]

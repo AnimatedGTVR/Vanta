@@ -1,13 +1,17 @@
-/// Running other programs and ending this one.
+/// Running other programs (and reading what they print), and ending this
+/// one.
 module std.process
 
 use std.fs [IOError]
 use std.fs
+use std.io
 use std.memory
 
 extern "vt_exit" func rt_exit(code: i32) -> never
 extern "vt_process_run" func rt_run(ptrs: ptr[ptr[u8]], lens: ptr[usize], argc: usize, code: ptr[i32]) -> i32
 extern "vt_process_id" func rt_process_id() -> u32
+extern "vt_process_output" func rt_output(ptrs: ptr[ptr[u8]], lens: ptr[usize], argc: usize, input: ptr[u8], input_len: usize, code: ptr[i32], out: ptr[ptr[u8]], out_len: ptr[usize], err: ptr[ptr[u8]], err_len: ptr[usize]) -> i32
+extern "vt_rt_free_buffer" func rt_free_buffer(p: ptr[u8])
 
 /// Ends the program with exit status `code`. Values still in scope are not
 /// dropped (their memory is returned to the OS); standard output written
@@ -55,4 +59,68 @@ public func id() -> u32 [
     unsafe [
         return rt_process_id()
     ]
+]
+
+/// What a finished program printed, and how it ended. From `output`.
+public type Output [
+    /// The exit status: 0 usually means success.
+    public code: i32 = 0
+    /// Everything it wrote to standard output.
+    public stdout: String
+    /// Everything it wrote to standard error.
+    public stderr: String
+
+    /// Whether the exit status is 0.
+    public func success() -> bool = self.code == 0
+]
+
+/// Runs `program` with `args`, waits for it to finish, and returns what it
+/// printed and its exit status. Its standard input is empty. Bytes that are
+/// not valid UTF-8 become U+FFFD. Fails like `run` if it cannot be started.
+///
+/// ```vanta
+/// out = try process.output("git", ["rev-parse", "HEAD"])
+/// when (out.success()) [
+///     io.print(strings.trim(out.stdout.as_str()))
+/// ]
+/// ```
+public func output(program: str, args: span[str]) -> Output ! IOError = try output_with_input(program, args, "")
+
+/// Like `output`, and the program reads `input` as its standard input.
+public func output_with_input(program: str, args: span[str], input: str) -> Output ! IOError [
+    n = args.len() + 1
+    code: i32 = 0
+    out: ptr[u8] = null
+    out_len: usize = 0
+    err: ptr[u8] = null
+    err_len: usize = 0
+    mut status: i32 = 0
+    unsafe [
+        ptrs = memory.alloc[ptr[u8]](n)
+        lens = memory.alloc[usize](n)
+        ptrs[0] = program.as_ptr()
+        lens[0] = program.len()
+        each i, a in args [
+            ptrs[i + 1] = a.as_ptr()
+            lens[i + 1] = a.len()
+        ]
+        status = rt_output(ptrs, lens, n, input.as_ptr(), input.len(), addr(code), addr(out), addr(out_len), addr(err), addr(err_len))
+        memory.free[ptr[u8]](ptrs, n)
+        memory.free[usize](lens, n)
+    ]
+    mut result = Output(code: code, stdout: String(), stderr: String())
+    unsafe [
+        when (out_len > 0) [
+            io.push_lossy(result.stdout, raw_span[u8](out, out_len))
+        ]
+        when (err_len > 0) [
+            io.push_lossy(result.stderr, raw_span[u8](err, err_len))
+        ]
+        rt_free_buffer(out)
+        rt_free_buffer(err)
+    ]
+    when (status != 0) [
+        fail fs.error_from_status(status)
+    ]
+    return result
 ]

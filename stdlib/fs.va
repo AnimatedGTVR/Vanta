@@ -1,4 +1,5 @@
-/// Files and directories.
+/// Files and directories: reading and writing files, listing directories,
+/// and information such as sizes and modification times.
 ///
 /// Paths are UTF-8 `str` values. On Windows they are converted to UTF-16 and
 /// passed to the wide-character (`W`) system calls, so any Unicode path
@@ -20,6 +21,10 @@ extern "vt_fs_remove_file" func rt_remove_file(path: ptr[u8], n: usize) -> i32
 extern "vt_fs_remove_dir" func rt_remove_dir(path: ptr[u8], n: usize) -> i32
 extern "vt_fs_create_dir" func rt_create_dir(path: ptr[u8], n: usize) -> i32
 extern "vt_fs_rename" func rt_rename(from: ptr[u8], fnlen: usize, to: ptr[u8], tolen: usize) -> i32
+extern "vt_fs_list_dir" func rt_list_dir(path: ptr[u8], n: usize, out: ptr[ptr[u8]], len: ptr[usize]) -> i32
+extern "vt_fs_stat" func rt_stat(path: ptr[u8], n: usize, follow: i32, kind: ptr[i32], size: ptr[u64], mtime: ptr[i64], readonly: ptr[i32]) -> i32
+extern "vt_fs_seek" func rt_seek(h: isize, offset: i64, whence: i32, pos: ptr[u64]) -> i32
+extern "vt_rt_free_buffer" func rt_free_buffer(p: ptr[u8])
 
 /// Why a file system operation failed.
 public enum IOError [
@@ -214,6 +219,32 @@ public type File [
         return n
     ]
 
+    /// Moves to byte `pos` from the start of the file; the next read or
+    /// write happens there. Moving past the end is allowed: writing there
+    /// fills the gap with zero bytes.
+    public func seek(mut self, pos: u64) -> void ! IOError [
+        when (pos > 9223372036854775807) [
+            fail IOError.InvalidInput
+        ]
+        try self.seek_raw(pos as i64, 0)
+    ]
+
+    /// Moves to the end of the file, and returns the position (the size).
+    public func seek_end(mut self) -> u64 ! IOError = try self.seek_raw(0, 2)
+
+    /// The current position, in bytes from the start of the file.
+    public func position(mut self) -> u64 ! IOError = try self.seek_raw(0, 1)
+
+    func seek_raw(mut self, offset: i64, whence: i32) -> u64 ! IOError [
+        pos: u64 = 0
+        mut status: i32 = 0
+        unsafe [
+            status = rt_seek(self.handle, offset, whence, addr(pos))
+        ]
+        try check(status)
+        return pos
+    ]
+
     /// Waits until written data has reached the storage device.
     public func sync(mut self) -> void ! IOError [
         mut status: i32 = 0
@@ -350,5 +381,210 @@ public func create_dir_all(p: str) -> void ! IOError [
             ]
         ]
         i += 1
+    ]
+]
+
+// ----- Directories and file information -------------------------------------
+
+/// The names of the files and directories in the directory `path` (not
+/// their full paths, and without `.` and `..`), sorted.
+///
+/// ```vanta
+/// each ref name in try fs.list_dir("notes") [
+///     io.print(name)
+/// ]
+/// ```
+public func list_dir(p: str) -> List[String] ! IOError [
+    data: ptr[u8] = null
+    n: usize = 0
+    mut status: i32 = 0
+    unsafe [
+        status = rt_list_dir(p.as_ptr(), p.len(), addr(data), addr(n))
+    ]
+    try check(status)
+    mut names = List[String]()
+    unsafe [
+        bytes = raw_span[u8](data, n)
+        mut start: usize = 0
+        each i, b in bytes [
+            when (b == 0) [
+                when (utf8_str(bytes[start..i]) is some(name)) [
+                    names.push(String.from(name))
+                ]
+                start = i + 1
+            ]
+        ]
+        rt_free_buffer(data)
+    ]
+    sort_names(names.as_mut_span())
+    return names
+]
+
+/// The full paths of the entries of the directory `path`: `path` joined
+/// with each name of `list_dir`, sorted.
+public func list_paths(p: str) -> List[String] ! IOError [
+    names = try list_dir(p)
+    mut out = List[String].with_capacity(names.len())
+    each ref name in names [
+        out.push(path.join(p, name.as_str()))
+    ]
+    return out
+]
+
+/// What kind of thing a path names.
+public enum FileKind [
+    File
+    Dir
+    /// A symbolic link (only from `link_metadata`).
+    Symlink
+    /// Something else: a device, a pipe or a socket.
+    Other
+]
+
+/// Information about a file or directory, from `metadata`.
+public type Metadata [
+    /// What it is.
+    public kind: FileKind = FileKind.File
+    /// The size in bytes (0 for directories).
+    public size: u64 = 0
+    /// When the contents last changed, in nanoseconds since 1970-01-01 UTC
+    /// (use `time.DateTime.from_unix_nanos` to read it as a date).
+    public modified_nanos: i64 = 0
+    /// Whether the file cannot be written: on POSIX, no write permission
+    /// for anyone; on Windows, the read-only attribute.
+    public readonly: bool = false
+
+    /// Whether it is a regular file.
+    public func is_file() -> bool = self.kind is File
+
+    /// Whether it is a directory.
+    public func is_dir() -> bool = self.kind is Dir
+]
+
+func stat(p: str, follow: bool) -> Metadata ! IOError [
+    kind: i32 = 0
+    size: u64 = 0
+    mtime: i64 = 0
+    ro: i32 = 0
+    mut status: i32 = 0
+    mut f: i32 = 0
+    when (follow) [
+        f = 1
+    ]
+    unsafe [
+        status = rt_stat(p.as_ptr(), p.len(), f, addr(kind), addr(size), addr(mtime), addr(ro))
+    ]
+    try check(status)
+    mut k = FileKind.Other
+    when (kind == 1) [
+        k = FileKind.File
+    ] else when (kind == 2) [
+        k = FileKind.Dir
+    ] else when (kind == 4) [
+        k = FileKind.Symlink
+    ]
+    return Metadata(kind: k, size: size, modified_nanos: mtime, readonly: ro != 0)
+]
+
+/// Information about the file or directory at `path`, following symbolic
+/// links to what they point to.
+public func metadata(p: str) -> Metadata ! IOError = try stat(p, true)
+
+/// Like `metadata`, but a symbolic link is described itself (`Symlink`)
+/// instead of what it points to.
+public func link_metadata(p: str) -> Metadata ! IOError = try stat(p, false)
+
+/// The size in bytes of the file at `path`.
+public func file_size(p: str) -> u64 ! IOError [
+    m = try metadata(p)
+    return m.size
+]
+
+/// Copies the file `from` to `to`, creating or replacing `to`, and returns
+/// the number of bytes copied.
+public func copy_file(from: str, to: str) -> u64 ! IOError [
+    mut src = try File.open(from)
+    mut dst = try File.create(to)
+    mut chunk: u8[65536]
+    mut total: u64 = 0
+    while (true) [
+        n = try src.read(chunk[0..65536])
+        when (n == 0) [
+            break
+        ]
+        try dst.write_all(chunk[0..n])
+        total += n as u64
+    ]
+    try dst.close()
+    return total
+]
+
+/// Deletes the directory `path` and everything in it. Symbolic links inside
+/// are removed themselves; what they point to is left alone. Use with care.
+public func remove_dir_all(p: str) -> void ! IOError [
+    m = try link_metadata(p)
+    when (!m.is_dir()) [
+        fail IOError.InvalidInput
+    ]
+    names = try list_dir(p)
+    each ref name in names [
+        child = path.join(p, name.as_str())
+        c = try link_metadata(child.as_str())
+        when (c.is_dir()) [
+            try remove_dir_all(child.as_str())
+        ] else [
+            r = remove(child.as_str())
+            when (r is err(e)) [
+                // A link to a directory on Windows is removed as a directory.
+                when (!(c.kind is Symlink) || remove_dir(child.as_str()).is_err()) [
+                    fail e
+                ]
+            ]
+        ]
+    ]
+    try remove_dir(p)
+]
+
+/// Sorts names by their bytes (heapsort: fast for any number of names).
+func sort_names(mut names: span[String]) [
+    n = names.len()
+    mut start = n / 2
+    while (start > 0) [
+        start -= 1
+        sift_names(names, start, n)
+    ]
+    mut end = n
+    while (end > 1) [
+        end -= 1
+        swap_names(names, 0, end)
+        sift_names(names, 0, end)
+    ]
+]
+
+func sift_names(mut names: span[String], first: usize, n: usize) [
+    mut root = first
+    while (true) [
+        mut child = root * 2 + 1
+        when (child >= n) [
+            return
+        ]
+        when (child + 1 < n && names[child].as_str() < names[child + 1].as_str()) [
+            child += 1
+        ]
+        when (names[root].as_str() >= names[child].as_str()) [
+            return
+        ]
+        swap_names(names, root, child)
+        root = child
+    ]
+]
+
+/// Swaps two names' bytes in place: nothing is copied or dropped.
+func swap_names(mut names: span[String], a: usize, b: usize) [
+    unsafe [
+        q = names.as_ptr()
+        tmp = q[a]
+        q[a] = q[b]
+        q[b] = tmp
     ]
 ]

@@ -152,3 +152,68 @@ test "create_dir, create_dir_all, remove_dir errors" [
     fs.remove_dir(top.as_str()).unwrap()
     assert fs.create_dir(path.join(scratch("no_parent").as_str(), "x").as_str()) is err(IOError.NotFound), "missing parent"
 ]
+
+test "list_dir, metadata, copy_file and remove_dir_all" [
+    dir = scratch("tree")
+    d = dir.as_str()
+    when (fs.exists(d)) [
+        fs.remove_dir_all(d).unwrap()
+    ]
+    sub = path.join(d, "sub")
+    fs.create_dir_all(path.join(sub.as_str(), "deep").as_str()).unwrap()
+    fs.write_file(path.join(d, "b.txt").as_str(), "hello").unwrap()
+    fs.write_file(path.join(d, "a.txt").as_str(), "hi there").unwrap()
+    fs.write_file(path.join(sub.as_str(), "x").as_str(), "x").unwrap()
+    names = fs.list_dir(d).unwrap()
+    assert names.len() == 3, "three entries"
+    assert names[0].as_str() == "a.txt" && names[1].as_str() == "b.txt" && names[2].as_str() == "sub", "sorted"
+    paths = fs.list_paths(d).unwrap()
+    assert paths[2].as_str() == sub.as_str(), "full paths"
+    m = fs.metadata(path.join(d, "a.txt").as_str()).unwrap()
+    assert m.is_file() && !m.is_dir() && m.size == 8, "file metadata"
+    assert m.modified_nanos > 1700000000000000000, "modified time"
+    assert fs.metadata(d).unwrap().is_dir(), "directory metadata"
+    assert fs.file_size(path.join(d, "b.txt").as_str()).unwrap() == 5, "file_size"
+    assert fs.metadata(path.join(d, "missing").as_str()) is err(IOError.NotFound), "missing"
+    copy = path.join(d, "c.txt")
+    assert fs.copy_file(path.join(d, "a.txt").as_str(), copy.as_str()).unwrap() == 8, "copied bytes"
+    assert fs.read_file(copy.as_str()).unwrap().as_str() == "hi there", "copy contents"
+    assert fs.list_dir(path.join(d, "a.txt").as_str()).is_err(), "list_dir of a file"
+    fs.remove_dir_all(d).unwrap()
+    assert !fs.exists(d), "all gone"
+]
+
+test "seek and position" [
+    p = scratch("seek.txt")
+    fs.write_file(p.as_str(), "hello world").unwrap()
+    mut f = File.open_read_write(p.as_str()).unwrap()
+    f.seek(6).unwrap()
+    f.write_str("WORLD").unwrap()
+    assert f.position().unwrap() == 11, "position after writing"
+    assert f.seek_end().unwrap() == 11, "seek_end"
+    f.seek(0).unwrap()
+    mut buf: u8[5]
+    assert f.read(buf[0..5]).unwrap() == 5, "read after seek"
+    assert (utf8_str(buf[0..5]) ?? "") == "hello", "read from the start"
+    f.close().unwrap()
+    assert fs.read_file(p.as_str()).unwrap().as_str() == "hello WORLD", "written in place"
+    fs.remove(p.as_str()).unwrap()
+]
+
+test "remove_dir_all removes links, not what they point to" [
+    compile when (target.os == "linux") [
+        keep = scratch("keep")
+        victim = scratch("victim")
+        fs.create_dir_all(keep.as_str()).unwrap()
+        fs.write_file(path.join(keep.as_str(), "file").as_str(), "important").unwrap()
+        fs.create_dir_all(victim.as_str()).unwrap()
+        link = path.join(victim.as_str(), "link")
+        assert process.run("ln", ["-s", keep.as_str(), link.as_str()]).unwrap() == 0, "made a link"
+        assert fs.link_metadata(link.as_str()).unwrap().kind is fs.FileKind.Symlink, "link_metadata sees the link"
+        assert fs.metadata(link.as_str()).unwrap().is_dir(), "metadata follows it"
+        fs.remove_dir_all(victim.as_str()).unwrap()
+        assert !fs.exists(victim.as_str()), "removed"
+        assert fs.read_file(path.join(keep.as_str(), "file").as_str()).unwrap().as_str() == "important", "target kept"
+        fs.remove_dir_all(keep.as_str()).unwrap()
+    ]
+]

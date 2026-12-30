@@ -1,0 +1,201 @@
+/// Random numbers.
+///
+/// ```vanta
+/// use std.random
+///
+/// io.print(random.int(1, 6))          // a dice roll
+///
+/// mut rng = random.Random.new()       // faster for many numbers
+/// x = rng.float()                     // 0.0 up to (not including) 1.0
+/// rng.shuffle(cards)
+///
+/// mut same = random.Random.seeded(42) // the same numbers on every run
+/// ```
+///
+/// `Random` is xoshiro256**: fast and of high statistical quality, but
+/// **not** for secrets. For passwords, keys and tokens use `secure_bytes`,
+/// which reads the operating system's cryptographic random source.
+module std.random
+
+use std.collections [List]
+
+extern "vt_random_fill" func rt_fill(buf: ptr[u8], n: usize) -> i32
+
+/// A random number generator. Each one has its own state: copy it to repeat
+/// a sequence, or give each thread its own.
+public type Random [
+    s0: u64 = 0
+    s1: u64 = 0
+    s2: u64 = 0
+    s3: u64 = 0
+
+    /// A generator seeded from the operating system: different numbers on
+    /// every run.
+    public static func new() -> Random [
+        mut seed: u8[8]
+        fill(seed[0..8])
+        mut v: u64 = 0
+        each b in seed [
+            v = (v << 8) | (b as u64)
+        ]
+        return Random.seeded(v)
+    ]
+
+    /// A generator that gives the same numbers for the same `seed`, on every
+    /// run and every platform.
+    public static func seeded(seed: u64) -> Random [
+        mut r = Random()
+        mut z = seed
+        z = z +% 0x9E3779B97F4A7C15
+        r.s0 = mix(z)
+        z = z +% 0x9E3779B97F4A7C15
+        r.s1 = mix(z)
+        z = z +% 0x9E3779B97F4A7C15
+        r.s2 = mix(z)
+        z = z +% 0x9E3779B97F4A7C15
+        r.s3 = mix(z)
+        return r
+    ]
+
+    /// 64 random bits.
+    public func next_u64(mut self) -> u64 [
+        result = rotl(self.s1 *% 5, 7) *% 9
+        t = self.s1 << 17
+        self.s2 = self.s2 ^ self.s0
+        self.s3 = self.s3 ^ self.s1
+        self.s1 = self.s1 ^ self.s2
+        self.s0 = self.s0 ^ self.s3
+        self.s2 = self.s2 ^ t
+        self.s3 = rotl(self.s3, 45)
+        return result
+    ]
+
+    /// A number from 0 up to `n - 1`, each equally likely. Panics if `n` is 0.
+    public func below(mut self, n: u64) -> u64 [
+        when (n == 0) [
+            panic("random: below(0) has no possible result")
+        ]
+        // Reject the few values that would make small results more likely.
+        threshold = (18446744073709551615 - n + 1) % n
+        while (true) [
+            r = self.next_u64()
+            when (r >= threshold) [
+                return r % n
+            ]
+        ]
+    ]
+
+    /// A whole number from `lo` to `hi`, both included, each equally likely.
+    /// Panics if `lo > hi`.
+    public func int(mut self, lo: i64, hi: i64) -> i64 [
+        when (lo > hi) [
+            panic("random: int(lo, hi) needs lo <= hi")
+        ]
+        // The width as an unsigned number; it wraps to 0 for the whole i64 range.
+        width = (unsigned_bits(hi) -% unsigned_bits(lo)) +% 1
+        when (width == 0) [
+            return signed_bits(self.next_u64())
+        ]
+        return signed_bits(unsigned_bits(lo) +% self.below(width))
+    ]
+
+    /// A number from 0.0 up to, but not including, 1.0.
+    public func float(mut self) -> f64 = ((self.next_u64() >> 11) as f64) * (1.0 / 9007199254740992.0)
+
+    /// A number from `lo` up to, but not including, `hi`.
+    public func float_between(mut self, lo: f64, hi: f64) -> f64 = lo + (hi - lo) * self.float()
+
+    /// `true` or `false`, equally likely.
+    public func coin(mut self) -> bool = (self.next_u64() >> 63) == 1
+
+    /// `true` with probability `p` (0.0 never, 1.0 always).
+    public func chance(mut self, p: f64) -> bool = self.float() < p
+
+    /// The index of a random element of a collection of `len` elements.
+    /// Panics if `len` is 0.
+    public func index(mut self, len: usize) -> usize = self.below(len as u64) as usize
+
+    /// Puts the elements in a random order (Fisher-Yates), each order
+    /// equally likely.
+    public func shuffle[T](mut self, mut items: span[T]) [
+        mut i = items.len()
+        while (i > 1) [
+            j = self.below(i as u64) as usize
+            i -= 1
+            when (i != j) [
+                // A plain swap of the two elements' bytes: nothing is dropped or copied.
+                unsafe [
+                    p = items.as_ptr()
+                    tmp = p[i]
+                    p[i] = p[j]
+                    p[j] = tmp
+                ]
+            ]
+        ]
+    ]
+]
+
+func mix(value: u64) -> u64 [
+    mut z = value
+    z = (z ^ (z >> 30)) *% 0xBF58476D1CE4E5B9
+    z = (z ^ (z >> 27)) *% 0x94D049BB133111EB
+    return z ^ (z >> 31)
+]
+
+/// The same 64 bits read as unsigned (two's complement): -1 is 2^64 - 1.
+func unsigned_bits(x: i64) -> u64 [
+    when (x >= 0) [
+        return x as u64
+    ]
+    return ((x + 9223372036854775807 + 1) as u64) + 9223372036854775808
+]
+
+/// The same 64 bits read as signed: 2^64 - 1 is -1.
+func signed_bits(x: u64) -> i64 [
+    when (x < 9223372036854775808) [
+        return x as i64
+    ]
+    return ((x - 9223372036854775808) as i64) - 9223372036854775807 - 1
+]
+
+func rotl(x: u64, k: u64) -> u64 = (x << k) | (x >> (64 - k))
+
+/// Fills `buf` from the operating system's random source. Panics if it is not
+/// available (this does not happen on Linux, macOS or Windows).
+func fill(mut buf: span[u8]) [
+    when (buf.len() == 0) [
+        return
+    ]
+    mut status: i32 = 0
+    unsafe [
+        status = rt_fill(buf.as_ptr(), buf.len())
+    ]
+    when (status != 0) [
+        panic("random: the operating system's random source is not available")
+    ]
+]
+
+/// `n` bytes from the operating system's cryptographic random source
+/// (`getrandom`/`/dev/urandom`, or `RtlGenRandom` on Windows): suitable for
+/// keys, tokens and passwords.
+public func secure_bytes(n: usize) -> List[u8] [
+    mut out = List[u8].with_capacity(n)
+    each _ in 0..n [
+        out.push(0)
+    ]
+    fill(out.as_mut_span())
+    return out
+]
+
+/// A whole number from `lo` to `hi`, both included. Each call seeds a new
+/// generator from the operating system; for many numbers, keep a `Random`.
+public func int(lo: i64, hi: i64) -> i64 [
+    mut r = Random.new()
+    return r.int(lo, hi)
+]
+
+/// A number from 0.0 up to, but not including, 1.0 (seeded like `int`).
+public func float() -> f64 [
+    mut r = Random.new()
+    return r.float()
+]

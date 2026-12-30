@@ -1,4 +1,4 @@
-/// Console input and output.
+/// Console input and output, and `Writer` for fast output of many lines.
 module std.io
 
 extern "vt_write" func rt_write(fd: i32, data: ptr[u8], len: usize) -> isize
@@ -35,6 +35,7 @@ public func eprint[T: Display](value: T) [
 ]
 
 extern "vt_io_read_line" func rt_read_line(out: ptr[ptr[u8]]) -> i64
+extern "vt_io_read_all" func rt_read_all(out: ptr[ptr[u8]]) -> i64
 extern "vt_rt_free_buffer" func rt_free_buffer(p: ptr[u8])
 
 /// Reads one line from standard input, without its `\n` or `\r\n` ending.
@@ -57,6 +58,79 @@ public func read_line() -> String? [
         rt_free_buffer(data)
     ]
     return line
+]
+
+/// Reads the rest of standard input as text (empty at the end of input).
+/// Bytes that are not valid UTF-8 are replaced with U+FFFD.
+public func read_all() -> String [
+    data: ptr[u8] = null
+    mut n: i64 = 0
+    unsafe [
+        n = rt_read_all(addr(data))
+    ]
+    mut text = String()
+    unsafe [
+        push_lossy(text, raw_span[u8](data, n as usize))
+        rt_free_buffer(data)
+    ]
+    return text
+]
+
+/// Output collected in memory and written in large pieces: much faster
+/// than `io.print` for many small writes. What is collected is written when
+/// it grows past 64 KiB, by `flush`, and when the writer goes out of scope.
+///
+/// ```vanta
+/// mut out = io.Writer.stdout()
+/// each i in 0..100000 [
+///     out.print(i)
+/// ]
+/// ```
+///
+/// Text written with `io.print` while a writer holds unwritten output can
+/// appear before it: call `flush` first.
+public type Writer [
+    fd: i32 = 1
+    buffer: String
+
+    /// A writer to standard output.
+    public static func stdout() -> Writer = Writer(fd: 1, buffer: String.with_capacity(65536))
+
+    /// A writer to standard error.
+    public static func stderr() -> Writer = Writer(fd: 2, buffer: String.with_capacity(65536))
+
+    /// Writes a value and a newline.
+    public func print[T: Display](mut self, value: T) [
+        mut f = Formatter()
+        value.fmt(f)
+        self.buffer.push(f.text())
+        self.buffer.push_byte(10)
+        self.flush_if_full()
+    ]
+
+    /// Writes a value without a newline.
+    public func write[T: Display](mut self, value: T) [
+        mut f = Formatter()
+        value.fmt(f)
+        self.buffer.push(f.text())
+        self.flush_if_full()
+    ]
+
+    /// Writes everything collected so far.
+    public func flush(mut self) [
+        write_fd(self.fd, self.buffer.as_str())
+        self.buffer.clear()
+    ]
+
+    func flush_if_full(mut self) [
+        when (self.buffer.len() >= 65536) [
+            self.flush()
+        ]
+    ]
+
+    deinit [
+        write_fd(self.fd, self.buffer.as_str())
+    ]
 ]
 
 /// Appends `bytes` to `out`, replacing each byte that does not start a valid
