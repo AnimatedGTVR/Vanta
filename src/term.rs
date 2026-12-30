@@ -161,7 +161,7 @@ impl Term {
         self.paint(Tone::Dim, false, text)
     }
 
-    /// ` VANTA  v0.1.0` — the one header line a command prints before its work.
+    /// ` VANTA  v0.3.0` — the one header line a command prints before its work.
     pub fn header(&self, subtitle: &str) {
         if self.quiet() || self.json {
             return;

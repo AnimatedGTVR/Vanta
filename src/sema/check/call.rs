@@ -729,6 +729,9 @@ impl<'p> Checker<'p> {
                     return self.error_expr(span);
                 }
                 let place = self.auto_deref(place);
+                if let Some(root) = place_root(&place) {
+                    self.fs().info[root.0 as usize].changed = true;
+                }
                 let ty = self.p.types.ptr(place.ty);
                 self.mk(ExprKind::Builtin(Builtin::Addr, vec![place]), ty, span)
             }

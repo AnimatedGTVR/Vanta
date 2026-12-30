@@ -1,4 +1,4 @@
-# Known limitations of Vanta 0.1
+# Known limitations of Vanta 0.3
 
 This is the first release. Everything below is a known gap, not a hidden
 one; most are listed again in the [roadmap](roadmap.md). If you hit
@@ -76,7 +76,7 @@ something that is not on this page, please open an issue.
 The library is small. Notable gaps: no directory listing, no file metadata,
 no process output capture, no IPv6 or UDP, ASCII-only case conversion, no
 date formatting, and no buffered I/O. The full list per module is in
-[`stdlib/STATUS.md`](../stdlib/STATUS.md).
+[`stdlib/STATUS.md`](https://github.com/AnimatedGTVR/Vanta/blob/main/stdlib/STATUS.md).
 
 ## Packages
 

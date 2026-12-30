@@ -1,0 +1,71 @@
+// Vanta 0.3: immutable locals, `mut`, `ask ... else`, ordered rules.
+use std.io
+
+enum ParseError [ Empty, NotANumber ]
+
+// Ordered rules: the first true `when` gives the result.
+func retry_delay(attempt: i32) -> i32
+    when attempt >= 8: 2000
+    when attempt > 0: attempt * 250
+    else: 0
+
+func parse(text: str) -> i32 ! ParseError [
+    when (text.len() == 0) [ fail ParseError.Empty ]
+    mut n = 0
+    each c in text [
+        when (c < '0' || c > '9') [ fail ParseError.NotANumber ]
+        n = n * 10 + (c as i32 - '0' as i32)
+    ]
+    return n
+]
+
+// `ask ... else`: the block handles the failure, bound to `error`.
+func parse_or(text: str, fallback: i32) -> i32 [
+    n = ask parse(text) else [
+        when (error is ParseError.Empty) [ io.print("empty") ] else [ io.print("not a number") ]
+        yield fallback
+    ]
+    return n
+]
+
+func first_positive(xs: span[i32]) -> i32 [
+    each x in xs [
+        v = ask check(x) else [ continue ]
+        return v
+    ]
+    return -1
+]
+
+func check(x: i32) -> i32 ! str [
+    when (x <= 0) [ fail "not positive" ]
+    return x
+]
+
+func main() -> i32 [
+    io.print(retry_delay(0))
+    io.print(retry_delay(2))
+    io.print(retry_delay(9))
+    io.print(parse_or("42", 0))
+    io.print(parse_or("", 1))
+    io.print(parse_or("4x", 7))
+    xs = [-3, 0, 5, 9]
+    io.print(first_positive(xs))
+    mut total: i64 = 0
+    each x in xs [ total += x as i64 ]
+    io.print(total)
+    later: i32
+    when (total > 0) [ later = 1 ] else [ later = 2 ]
+    io.print(later)
+    return 0
+]
+//> 0
+//> 500
+//> 2000
+//> 42
+//> empty
+//> 1
+//> not a number
+//> 7
+//> 5
+//> 11
+//> 1

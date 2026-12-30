@@ -1,20 +1,20 @@
 # Roadmap
 
-Plans, not promises. Version 0.1.0 is the first release; everything here is
+Plans, not promises. Version 0.3.0 is the current release; everything here is
 **not implemented** unless it says otherwise. What exists today is described
 in the [specification](spec.md) and its gaps in [limitations.md](limitations.md).
 
-## 0.2
+## 0.4
 
 - **Compile-time function evaluation**: calling ordinary functions in
   constants and `compile` blocks.
 - **The `fuse` tactic**: merging consecutive loops over the same range in a
-  region (accepted with warning `V0612` in 0.1).
+  region (accepted with warning `V0612` today).
 - **Moving out of patterns**: `match r [ ok(v): ... ]` that moves an owned
   payload, so `unwrap` is not needed for that.
 - **Result values as parameters and fields.**
 - **Saturating arithmetic** and unchecked indexing in `unsafe` code
-  (wrapping `+%`, `-%`, `*%` exist in 0.1).
+  (wrapping `+%`, `-%`, `*%` exist today).
 - **Language server**: completion, hover, cross-file go-to-definition,
   rename.
 - **Standard library**: directory listing and file metadata, process output

@@ -1,6 +1,6 @@
 //! Compile-time evaluation of constant expressions.
 //!
-//! Vanta 0.1 evaluates literals, constants, arithmetic, comparisons, casts,
+//! Vanta 0.3 evaluates literals, constants, arithmetic, comparisons, casts,
 //! `sizeof`/`alignof`, const generic parameters and aggregate literals. Calls
 //! to ordinary functions are not evaluated at compile time yet; that is
 //! documented as planned work.
@@ -200,7 +200,7 @@ impl Eval<'_> {
             ExprKind::Local(_) | ExprKind::Move(_) => Err("uses a variable, which only has a value at run time".into()),
             ExprKind::Call { func, .. } => {
                 let name = self.p.funcs[func.0 as usize].name.clone();
-                Err(format!("calls `{name}`; function calls are not evaluated at compile time in Vanta 0.1"))
+                Err(format!("calls `{name}`; function calls are not evaluated at compile time in Vanta 0.3"))
             }
             _ => Err("this expression is not evaluated at compile time".into()),
         }

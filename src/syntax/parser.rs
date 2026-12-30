@@ -430,7 +430,7 @@ impl<'a> Parser<'a> {
             _ => {
                 let mut d = self.expected("a declaration (`func`, `type`, `enum`, `interface`, `impl`, `const`, `alias`, `use`)");
                 if self.at(Tk::Ident) && self.text(self.tok()) == "let" {
-                    d = d.help("Vanta declares locals by assignment inside functions: `name = value`");
+                    d = d.help("Vanta declares locals by assignment inside functions: `name = value`, or `mut name = value`");
                 }
                 return Err(d);
             }
@@ -586,12 +586,50 @@ impl<'a> Parser<'a> {
             body = Some(Body::Expr(self.expr()?));
         } else if self.at(Tk::LBracket) && !self.tok().joined() {
             body = Some(Body::Block(self.block()?));
+        } else if self.at(Tk::When) {
+            body = Some(Body::Block(self.rules()?));
         }
         let tactics = self.tactics()?;
         if body.is_none() || matches!(body, Some(Body::Expr(_))) {
             self.end_stmt()?;
         }
         Ok(Func { name, generics, receiver, params, ret, error, contracts, body, tactics, flags, span: start.to(self.prev_span()) })
+    }
+
+    /// Ordered rules after a signature, one per line:
+    ///     when cond: value
+    ///     else: value
+    /// The first true condition gives the result. Lowered to
+    /// `when (cond) [ return value ] ... return value`.
+    fn rules(&mut self) -> PResult<Block> {
+        let start = self.tok().span;
+        let mut stmts = Vec::new();
+        while self.at(Tk::When) {
+            let wspan = self.bump().span;
+            let cond = self.with_nl(true, |p| p.expr_until_colon())?;
+            self.expect(Tk::Colon, "`:` and the rule's result")?;
+            let value = self.expr()?;
+            let vspan = value.span;
+            let then = Block { stmts: vec![Stmt { kind: StmtKind::Return(Some(value)), span: vspan }], span: vspan };
+            stmts.push(Stmt { kind: StmtKind::When { cond, then, otherwise: None }, span: wspan.to(vspan) });
+            if !self.at_stmt_end() {
+                return Err(self.expected("a line break after the rule"));
+            }
+        }
+        if !self.at(Tk::Else) {
+            return Err(self.expected("`else:` and the result when no rule matches").help("ordered rules end with `else: value`"));
+        }
+        let espan = self.bump().span;
+        self.expect(Tk::Colon, "`:` after `else`")?;
+        let value = self.expr()?;
+        let span = espan.to(value.span);
+        stmts.push(Stmt { kind: StmtKind::Return(Some(value)), span });
+        Ok(Block { stmts, span: start.to(self.prev_span()) })
+    }
+
+    /// A rule condition: an expression that stops before the `:` of the rule.
+    fn expr_until_colon(&mut self) -> PResult<Expr> {
+        self.expr()
     }
 
     fn contracts(&mut self) -> PResult<Vec<Contract>> {
@@ -1179,12 +1217,26 @@ impl<'a> Parser<'a> {
                 let ty = self.ty()?;
                 let value = if self.eat(Tk::Eq) { Some(self.expr()?) } else { None };
                 self.end_stmt()?;
-                StmtKind::Decl { name, ty, value }
+                StmtKind::Decl { name, ty: Some(ty), value, mutable: false }
+            }
+            Tk::Mut if self.peek_at(1) == Tk::Ident => {
+                self.bump();
+                let name = self.ident("variable name")?;
+                let ty = if self.eat(Tk::Colon) { Some(self.ty()?) } else { None };
+                let value = if self.eat(Tk::Eq) {
+                    Some(self.expr()?)
+                } else if ty.is_none() {
+                    return Err(self.expected("`=` and a value, or `:` and a type"));
+                } else {
+                    None
+                };
+                self.end_stmt()?;
+                StmtKind::Decl { name, ty, value, mutable: true }
             }
             Tk::Ident if self.text(self.tok()) == "let" && self.peek_at(1) == Tk::Ident => {
                 return Err(self
                     .err_here("`let` is not a Vanta keyword", "remove `let`")
-                    .help("declare a local by assigning to a new name: `count = 0` or `count: i32 = 0`"));
+                    .help("declare a local by assigning to a new name: `count = 0`, or `mut count = 0` if it changes"));
             }
             _ => {
                 let target = self.expr()?;
@@ -1357,6 +1409,7 @@ impl<'a> Parser<'a> {
                 let span = start.to(e.span);
                 Ok(Expr { kind: ExprKind::Ref(Box::new(e)), span })
             }
+            Tk::Ask => self.ask(),
             Tk::Spawn => {
                 self.bump();
                 let e = self.unary()?;
@@ -1386,6 +1439,51 @@ impl<'a> Parser<'a> {
             }
             _ => self.postfix(),
         }
+    }
+
+    /// `ask f(x) else [ ... ]`: the value of a call that can fail, or else the block,
+    /// where `error` is the failure. The block must leave (`return`, `fail`, `break`,
+    /// `continue`) or give a replacement value with `yield`.
+    /// Lowered to `match f(x) [ ok(v): v  err(error): [ ... ] ]`.
+    fn ask(&mut self) -> PResult<Expr> {
+        let start = self.bump().span;
+        let value = self.unary()?;
+        if !self.at(Tk::Else) {
+            let end = self.prev_span().end;
+            return Err(Diagnostic::error("V0102", "`ask` needs `else [ ... ]` to handle the failure")
+                .at(self.file, Span { start: end, end }, "add `else [ ... ]` here")
+                .help("`ask` needs a handler: `ask f() else [ return 0 ]`; use `try f()` to pass the error on"));
+        }
+        let else_span = self.bump().span;
+        let first = self.pos;
+        let handler = self.block()?;
+        // `error` is bound only when the handler uses it, so an unused failure is not a warning.
+        let uses_error = self.tokens[first..self.pos].iter().any(|t| t.kind == Tk::Ident && self.text(*t) == "error");
+        let span = start.to(handler.span);
+        let v = Ident { name: "__ask_value".into(), span: value.span };
+        let ok_arm = MatchArm {
+            patterns: vec![Pattern {
+                kind: PatternKind::Variant(
+                    vec![Ident { name: "ok".into(), span: value.span }],
+                    vec![Pattern { kind: PatternKind::Name(vec![v.clone()]), span: value.span }],
+                ),
+                span: value.span,
+            }],
+            guard: None,
+            body: ArmBody::Expr(Expr { kind: ExprKind::Ident(v.name), span: value.span }),
+            span: value.span,
+        };
+        let binding = if uses_error { PatternKind::Name(vec![Ident { name: "error".into(), span: else_span }]) } else { PatternKind::Wildcard };
+        let err_arm = MatchArm {
+            patterns: vec![Pattern {
+                kind: PatternKind::Variant(vec![Ident { name: "err".into(), span: else_span }], vec![Pattern { kind: binding, span: else_span }]),
+                span: else_span,
+            }],
+            guard: None,
+            body: ArmBody::Block(handler),
+            span: else_span,
+        };
+        Ok(Expr { kind: ExprKind::Match(Box::new(value), vec![ok_arm, err_arm]), span })
     }
 
     fn postfix(&mut self) -> PResult<Expr> {

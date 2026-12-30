@@ -50,35 +50,7 @@ impl<'p> Checker<'p> {
                 self.stmt(StmtKind::Expr(v), span)
             }
             S::Assign { target, op, value } => self.check_assign(target, *op, value, span),
-            S::Decl { name, ty, value } => {
-                let t = self.resolve_type(ty);
-                if self.fsr().scopes.last().unwrap().names.contains_key(&name.name) {
-                    self.err("V0504", name.span, format!("`{}` is already declared in this block", name.name), "redeclared")
-                        .help(format!("assign without a type to change it: `{} = ...`", name.name));
-                }
-                let init = match value {
-                    Some(v) => {
-                        let e = self.check_expr(v, Some(t));
-                        let e = self.coerce_owned(e, t, v.span);
-                        Some(e)
-                    }
-                    None => {
-                        if !self.has_zero(t) {
-                            let tn = self.ty_name(t);
-                            self.err("V0235", name.span, format!("`{tn}` has no zero value; give `{}` an initial value", name.name), "uninitialized");
-                        }
-                        None
-                    }
-                };
-                if matches!(self.p.types.kind(t), TyKind::Void) {
-                    self.err("V0241", name.span, "a variable cannot have type `void`", "void variable");
-                }
-                let l = self.declare_local(&name.name, t, name.span, None);
-                if let Some(init) = &init {
-                    self.bind_view(l, init, name.span);
-                }
-                self.stmt(StmtKind::Let(l, init), span)
-            }
+            S::Decl { name, ty, value, mutable } => self.check_decl(name, ty.as_ref(), value.as_ref(), *mutable, span),
             S::Const { name, ty, value } => {
                 let expected = ty.as_ref().map(|t| self.resolve_type(t));
                 let e = self.check_expr(value, expected);
@@ -282,6 +254,65 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// `name: T = value`, `mut name = value`, `mut buf: u8[64]`.
+    fn check_decl(&mut self, name: &ast::Ident, ty: Option<&ast::TypeExpr>, value: Option<&ast::Expr>, mutable: bool, span: Span) -> Option<Stmt> {
+        if let Some(prev) = self.find_local(&name.name) {
+            let in_block = self.fsr().scopes.last().unwrap().names.contains_key(&name.name);
+            let prev_span = self.local(prev).span;
+            let file = self.file();
+            let d =
+                self.err("V0504", name.span, format!("`{}` is already declared{}", name.name, if in_block { " in this block" } else { "" }), "declared again");
+            d.secondary.push(crate::diag::Label { file, span: prev_span, text: "first declared here".into() });
+            d.help.push(format!("assign to change it: `{} = ...`, or choose another name", name.name));
+        }
+        let (l, init) = match ty {
+            Some(ty) => {
+                let t = self.resolve_type(ty);
+                let init = match value {
+                    Some(v) => {
+                        let e = self.check_expr(v, Some(t));
+                        let e = self.coerce_owned(e, t, v.span);
+                        Some(e)
+                    }
+                    None => {
+                        if !self.has_zero(t) {
+                            let tn = self.ty_name(t);
+                            self.err("V0235", name.span, format!("`{tn}` has no zero value; give `{}` an initial value", name.name), "uninitialized");
+                        }
+                        None
+                    }
+                };
+                if matches!(self.p.types.kind(t), TyKind::Void) {
+                    self.err("V0241", name.span, "a variable cannot have type `void`", "void variable");
+                }
+                let l = self.declare_local(&name.name, t, name.span, None);
+                if let Some(init) = &init {
+                    self.bind_view(l, init, name.span);
+                }
+                (l, init)
+            }
+            None => {
+                let value = value?;
+                let e = self.check_expr(value, None);
+                let e = self.default_literal(e);
+                if e.ty == VOID {
+                    self.err("V0241", value.span, "this expression has no value", "returns nothing");
+                    return None;
+                }
+                let e = self.consume(e);
+                let t = if e.ty == NEVER { ERROR } else { e.ty };
+                let l = self.declare_local(&name.name, t, name.span, None);
+                self.bind_view(l, &e, name.span);
+                (l, Some(e))
+            }
+        };
+        let info = &mut self.fs().info[l.0 as usize];
+        // Without a value (`x: i32`, `buf: u8[64]`) the variable is set later by assignment.
+        info.immutable = !mutable && value.is_some();
+        info.declared_with_mut = mutable;
+        self.stmt(StmtKind::Let(l, init), span)
+    }
+
     fn check_assign(&mut self, target: &ast::Expr, op: AssignOp, value: &ast::Expr, span: Span) -> Option<Stmt> {
         // A bare name that is not bound yet declares a local.
         if let (E::Ident(name), AssignOp::Set) = (&target.kind, op) {
@@ -297,6 +328,8 @@ impl<'p> Checker<'p> {
                     let ty = if e.ty == NEVER { ERROR } else { e.ty };
                     let l = self.declare_local(name, ty, target.span, None);
                     self.bind_view(l, &e, target.span);
+                    // Declared by assignment: it cannot change; `mut name = value` declares one that can.
+                    self.fs().info[l.0 as usize].immutable = true;
                     return self.stmt(StmtKind::Let(l, Some(e)), span);
                 }
                 Some(ValueRes::Symbol(Symbol::Global(g))) if !self.p.globals[g.0 as usize].mutable => {
@@ -681,7 +714,7 @@ impl<'p> Checker<'p> {
                     }
                 }
                 TacticKind::Fuse => {
-                    self.warn("V0612", span, "`fuse` is not implemented in Vanta 0.1 and has no effect", "ignored tactic").help("the region runs as written");
+                    self.warn("V0612", span, "`fuse` is not implemented in Vanta 0.3 and has no effect", "ignored tactic").help("the region runs as written");
                 }
                 _ => {}
             }
@@ -902,7 +935,7 @@ impl<'p> Checker<'p> {
                         if result_ty.is_none() {
                             result_ty = vb.ty;
                         }
-                        if !region_always_yields(&block) && !block_diverges(&block) {
+                        if !region_always_yields(&block) && !block_diverges(&block) && !block_leaves(&block) {
                             self.err("V0251", b.span, "this arm must produce a value with `yield`", "no value").help("end the block with `yield value`");
                         }
                         block
@@ -1017,6 +1050,7 @@ impl<'p> Checker<'p> {
             return;
         }
         let Some(root) = place_root(place) else { return };
+        self.fs().info[root.0 as usize].changed = true;
         let local = self.local(root).clone();
         let info_mut = self.fsr().info[root.0 as usize].declared_mut;
         let view_mut = self.fsr().info[root.0 as usize].view_mut;
@@ -1062,6 +1096,12 @@ impl<'p> Checker<'p> {
             }
             Some(ParamMode::Mut) if !info_mut && !claimed => {
                 self.err("V0308", span, format!("`{name}` can only be changed inside `claim mut {name} [ ... ]`"), "not claimed here");
+            }
+            None if self.fsr().info[root.0 as usize].immutable => {
+                let file = self.file();
+                self.err("V0308", span, format!("cannot {what} `{name}`: it was declared without `mut`"), "cannot change")
+                    .also(file, local.span, "declared here")
+                    .help(format!("declare it with `mut {name} = ...` if it changes"));
             }
             _ => {
                 // Owned variable: frozen while borrowed.
@@ -1119,8 +1159,10 @@ impl<'p> Checker<'p> {
                 Some(ParamMode::Borrow) => false,
                 Some(ParamMode::Mut) => rinfo_mut || claimed,
                 Some(ParamMode::Own) => true,
-                None => !rl.is_ref || rinfo_mut,
+                None => (!rl.is_ref && !self.fsr().info[r.0 as usize].immutable) || rinfo_mut,
             };
+            // A view may change the original, so the original counts as changed.
+            self.fs().info[r.0 as usize].changed = true;
             writable &= mutable_root;
             if rl.param.is_none() {
                 self.add_borrow(*r, false, span, depth, "borrowed by a view");

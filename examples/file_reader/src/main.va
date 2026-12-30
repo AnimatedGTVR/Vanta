@@ -11,7 +11,7 @@ use std.strings
 func report(path: str) -> void ! fs.IOError [
     text = try fs.read_file(path)
     lines = strings.lines(text.as_str())
-    words: usize = 0
+    mut words: usize = 0
     each ref line in lines.as_span() [
         words += strings.split_whitespace(line.as_str()).len()
     ]
@@ -26,7 +26,7 @@ func main() -> i32 [
     match report(path.as_str()) [
         ok(_): io.print("")
         err(e): [
-            msg = concat("cannot read ", path.as_str())
+            mut msg = concat("cannot read ", path.as_str())
             msg.push(": ")
             msg.push(to_string(e).as_str())
             io.eprint(msg.as_str())

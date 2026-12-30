@@ -12,7 +12,7 @@ type Pair[T: Copy] [
 ]
 
 func largest[T: Ord + Copy](items: span[T]) -> T [
-    best = items[0]
+    mut best = items[0]
     each v in items [
         when (v > best) [ best = v ]
     ]
@@ -32,7 +32,7 @@ type Stack[T, N: usize] [
 ]
 
 func main() -> i32 [
-    p = Pair[i32](first: 1, second: 2)
+    mut p = Pair[i32](first: 1, second: 2)
     p.swap()
     io.print(p.first)
     q = Pair(first: 1.5, second: 2.5)
@@ -41,7 +41,7 @@ func main() -> i32 [
     io.print(largest(xs))
     cs: char[3] = ['a', 'q', 'c']
     io.print(largest(cs))
-    s = Stack[i32, 2](items: [0, 0])
+    mut s = Stack[i32, 2](items: [0, 0])
     io.print(s.push(1))
     io.print(s.push(2))
     io.print(s.push(3))

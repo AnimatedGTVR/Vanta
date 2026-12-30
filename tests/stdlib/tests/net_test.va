@@ -6,14 +6,14 @@ test "listen, connect, accept, exchange data" [
     l = TcpListener.bind("127.0.0.1", 0).unwrap()
     port = l.local_port().unwrap()
     assert port > 0, "an assigned port"
-    c = TcpStream.connect("127.0.0.1", port).unwrap()
+    mut c = TcpStream.connect("127.0.0.1", port).unwrap()
     c.set_nodelay(true).unwrap()
     assert c.local_port().unwrap() > 0, "client port"
-    s = l.accept().unwrap()
+    mut s = l.accept().unwrap()
     c.write_str("ping").unwrap()
     c.shutdown_write().unwrap()
-    buf: u8[16]
-    total: usize = 0
+    mut buf: u8[16]
+    mut total: usize = 0
     while (true) [
         n = s.read(buf[total..16]).unwrap()
         when (n == 0) [
@@ -25,7 +25,7 @@ test "listen, connect, accept, exchange data" [
     n = s.write("pong".bytes()).unwrap()
     assert n == 4, "write count"
     s.write_all("!".bytes()).unwrap()
-    got: usize = 0
+    mut got: usize = 0
     while (got < 5) [
         k = c.read(buf[got..16]).unwrap()
         when (k == 0) [

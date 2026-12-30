@@ -56,7 +56,7 @@ type Point [
 ]
 
 func main() -> i32 [
-    arena = Arena(1024)
+    mut arena = Arena(1024)
     when (arena.take[i32](10) is some(numbers)) [
         each i in 0..numbers.len() [ numbers[i] = (i * i) as i32 ]
         io.print(numbers[9])

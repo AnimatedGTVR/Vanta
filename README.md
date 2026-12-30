@@ -28,7 +28,7 @@ enum ParseError [ Empty, NotANumber ]
 
 func parse_hp(text: str) -> i32 ! ParseError [
     when (text.len() == 0) [ fail ParseError.Empty ]
-    n = 0
+    mut n = 0
     each c in text [
         when (c < '0' || c > '9') [ fail ParseError.NotANumber ]
         n = n * 10 + (c as i32 - '0' as i32)
@@ -39,7 +39,7 @@ func parse_hp(text: str) -> i32 ! ParseError [
 /// A region states what it computes and how it may run.
 func total_hp(players: span[Player]) -> i64 [
     region sum [
-        acc: i64 = 0
+        mut acc: i64 = 0
         each ref p in players [ acc += p.hp as i64 ]
         yield acc
     ] -> total by [reduce]
@@ -47,7 +47,7 @@ func total_hp(players: span[Player]) -> i64 [
 ]
 
 func main() -> i32 ! ParseError [
-    team = List[Player]()
+    mut team = List[Player]()
     team.push(Player(name: String.from("Ada"), Health: Health(hp: try parse_hp("120"))))
     team.push(Player(name: String.from("Lin"), Health: Health(hp: try parse_hp("95"))))
     io.print(total_hp(team.as_span()))      // 215
@@ -61,7 +61,9 @@ and indentation has no meaning.
 
 ## Status
 
-**Version 0.1.0** is the first release. The compiler, standard library,
+**Version 0.3.0** is the current release: locals are immutable unless
+declared `mut`, and the language gained `ask ... else` and ordered rule
+functions (see the [changelog](CHANGELOG.md)). The compiler, standard library,
 package manager, formatter, test runner, documentation generator and
 language server work and are tested on Linux x86-64 and Windows x86-64.
 The language and library will still change before 1.0. Read
@@ -117,7 +119,7 @@ vanta run
 ```
 
 ```text
- VANTA  v0.1.0
+ VANTA  v0.3.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -150,6 +152,11 @@ online registry yet.
 
 ## Documentation
 
+The documentation is also a book: install
+[mdBook](https://rust-lang.github.io/mdBook/) and run `mdbook serve --open`
+in this directory, or download the `vanta-book` artifact from a CI run. Start
+with the [introduction](docs/introduction.md).
+
 | | |
 |---|---|
 | [Getting started](docs/getting-started.md) | a first program, project layout, tests |
@@ -164,7 +171,7 @@ online registry yet.
 | [Examples](docs/examples.md) | ten complete programs in [examples/](examples) |
 | [Benchmarks](docs/benchmarks.md) | methodology and measured results |
 | [Safety](docs/safety.md) | what is checked, compared with other languages |
-| [Limitations](docs/limitations.md) | known gaps in 0.1 |
+| [Limitations](docs/limitations.md) | known gaps in 0.3 |
 | [Roadmap](docs/roadmap.md) | what comes next |
 
 ## Building from source

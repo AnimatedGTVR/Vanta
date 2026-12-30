@@ -3,6 +3,38 @@
 All notable changes to Vanta. Versions follow [semantic versioning](https://semver.org);
 before 1.0, minor versions may change the language.
 
+## 0.3.0 — 2026-12-30
+
+There was no 0.2.0 release; 0.3.0 follows 0.1.0.
+
+Release notes: [docs/release-notes/v0.3.0.md](docs/release-notes/v0.3.0.md).
+
+### Changed (breaking)
+
+- Locals are immutable unless declared with `mut`: `mut count = 0`,
+  `mut total: i64 = 0`. `x = value` and `x: T = value` declare locals that
+  cannot be assigned, changed with `+=`, passed to a `mut` parameter, or have
+  `mut self` methods called on them (V0308). A local declared without a value
+  (`x: T`, `buf: u8[64]`) can still be assigned.
+- A declaration cannot reuse the name of a local visible from an enclosing
+  block (V0504); there is no shadowing.
+- `ask` is a keyword.
+
+### Added
+
+- `ask expr else [ ... ]`: handle a failure where it happens; the handler sees
+  the failure as `error` and leaves or gives a replacement value with `yield`.
+  Value blocks may now end with `break` or `continue`.
+- Ordered rule functions: `when cond: value` lines after a signature, ending
+  with `else: value`.
+- Warning V0006 for a `mut` local that never changes.
+- An mdBook edition of the documentation (`book.toml`; `mdbook build`).
+
+### Updated
+
+- The standard library, bundled packages, examples, benchmarks and tests use
+  `mut` where a local changes.
+
 ## 0.1.0 — 2026-12-24
 
 The first official release, a complete remake of the earlier prototype.

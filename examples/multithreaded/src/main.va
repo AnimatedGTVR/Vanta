@@ -7,12 +7,12 @@ use std.io
 
 /// Counts the primes in [lo, hi) by trial division.
 func count_primes(lo: i64, hi: i64) -> i64 [
-    count: i64 = 0
-    n = lo
+    mut count: i64 = 0
+    mut n = lo
     while (n < hi) [
         when (n >= 2) [
-            prime = true
-            d: i64 = 2
+            mut prime = true
+            mut d: i64 = 2
             while (d * d <= n) [
                 when (n % d == 0) [
                     prime = false

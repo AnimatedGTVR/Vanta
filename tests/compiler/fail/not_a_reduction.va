@@ -1,6 +1,6 @@
 func main() -> i32 [
     region r [
-        acc = 0
+        mut acc = 0
         each i in 0..10 [
             acc = acc * 2 + i
         ]

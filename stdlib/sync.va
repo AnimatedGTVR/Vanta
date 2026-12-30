@@ -227,7 +227,7 @@ public type AtomicBool [
 
     /// Stores `value` and returns the previous value.
     public func swap(value: bool) -> bool [
-        v: i64 = 0
+        mut v: i64 = 0
         when (value) [
             v = 1
         ]
@@ -237,8 +237,8 @@ public type AtomicBool [
     /// Stores `desired` if the value equals `expected`; returns whether it
     /// did.
     public func compare_exchange(expected: bool, desired: bool) -> bool [
-        e: i64 = 0
-        d: i64 = 0
+        mut e: i64 = 0
+        mut d: i64 = 0
         when (expected) [
             e = 1
         ]

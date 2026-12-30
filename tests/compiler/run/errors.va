@@ -8,7 +8,7 @@ enum ParseError [
 
 func parse(text: str) -> i32 ! ParseError [
     when (text.len() == 0) [ fail ParseError.Empty ]
-    n: i32 = 0
+    mut n: i32 = 0
     each c in text [
         when (c < '0' || c > '9') [ fail ParseError.BadDigit(c) ]
         d = (c as u32 - '0' as u32) as i32

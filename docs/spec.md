@@ -1,8 +1,8 @@
-# Vanta 0.1 language reference
+# Vanta 0.3 language reference
 
-This document describes the language accepted by the Vanta 0.1 compiler. It is
+This document describes the language accepted by the Vanta 0.3 compiler. It is
 written from the compiler's parser and checker. Constructs that the parser
-accepts but the compiler does not support are marked **Not in 0.1**.
+accepts but the compiler does not support are marked **Not in 0.3**.
 
 For a quick overview see [syntax.md](syntax.md). Types are covered in detail
 in [types.md](types.md), ownership in [memory.md](memory.md).
@@ -78,7 +78,7 @@ wildcard pattern.
 Reserved:
 
 ```text
-alias as assert await break by claim compile const continue defer deinit
+alias as ask assert await break by claim compile const continue defer deinit
 each else ensure enum export extern fail false for func impl in init
 interface internal is match module mut none null own private property
 public ref region require return self spawn static test true try type
@@ -148,7 +148,8 @@ Func        = "func" Name [ Generics ] "(" [ Params ] ")" [ "->" Type [ "!" Type
 Params      = Param { "," Param } ;
 Param       = [ "mut" | "own" ] ( "self" | Ident { "," Ident } ":" Type ) ;
 Contract    = ( "require" | "ensure" ) Expr ;
-FuncBody    = Block | "=" Expr ;
+FuncBody    = Block | "=" Expr | Rules ;
+Rules       = { NL "when" Expr ":" Expr } NL "else" ":" Expr ;
 Tactics     = "by" ( Tactic | "[" Tactic { "," Tactic } "]" ) ;
 Tactic      = Name [ JOINED "(" Expr ")" ] ;
 
@@ -207,6 +208,7 @@ Expr        = Range ;
 Range       = ( ".." | "..=" ) [ Binary ] | Binary [ ( ".." | "..=" ) [ Binary ] ] ;
 Binary      = Unary { BinOp Unary | "is" Pattern } ;    (* precedence table below *)
 Unary       = ( "-" | "!" | "~" | "try" | "ref" | "spawn" ) Unary
+            | "ask" Unary "else" Block
             | "await" ( "[" Expr { "," Expr } "]" | Unary )
             | Postfix ;
 Postfix     = Primary { "." Name | "(" [ Args ] ")" | JOINED "[" Expr { "," Expr } "]" } ;
@@ -297,12 +299,45 @@ hello, ada
 hi, ada
 ```
 
-* The body is a block, or `= expression`.
+* The body is a block, `= expression`, or ordered rules (below).
 * Arguments may be named. Positional arguments come before named ones.
-  Parameters cannot have default values in 0.1.
+  Parameters cannot have default values in 0.3.
 * A function without `->` returns nothing (`void`). A function whose return
   type is not `void` must return on every path (V0230).
 * Functions cannot be nested and cannot capture locals.
+
+#### Ordered rules
+
+A function can list its result as rules, one per line after the signature.
+The conditions are checked from top to bottom; the first true one gives the
+result. A final `else:` is required and gives the result when no rule matches.
+
+<!-- run -->
+```vanta
+use std.io
+
+func retry_delay(attempt: i32) -> i32
+    when attempt >= 8: 2000
+    when attempt > 0: attempt * 250
+    else: 0
+
+func main() -> i32 [
+    io.print(retry_delay(0))
+    io.print(retry_delay(3))
+    io.print(retry_delay(12))
+    return 0
+]
+```
+
+```text
+0
+750
+2000
+```
+
+Rules are the same as `when (cond) [ return value ]` for each rule followed by
+`return value` for `else`; contracts and tactics are written before the first
+`when`.
 
 ### Contracts
 
@@ -546,10 +581,24 @@ Built-in methods: `.len()` on `str`, spans and arrays; `str.bytes()`;
 ### Declaration and assignment
 
 `name = expr` declares `name` if no local of that name is visible, otherwise
-assigns to it. `name: T = expr` always declares (redeclaring in the same block
-is V0504). `name: T` declares without a value: arrays are zero-filled, other
-types must be assigned on every path before use (V0317). Constants, functions,
-types and modules cannot be assigned (V0310, V0311).
+assigns to it. `name: T = expr` always declares.
+
+Locals do not change unless they are declared with `mut`:
+
+| Form | Declares |
+|---|---|
+| `name = expr`, `name: T = expr` | a local that cannot change |
+| `mut name = expr`, `mut name: T = expr` | a local that can be assigned and changed |
+| `name: T`, `mut name: T` | a local without a value: arrays are zero-filled, other types must be assigned on every path before use (V0317); it can be assigned |
+
+Assigning to a local that cannot change, changing it with a compound
+assignment, calling a `mut self` method on it, passing it to a `mut`
+parameter or iterating it with `each ref` to write its elements is V0308. A
+`mut` local that never changes is warning V0006.
+
+A declaration cannot reuse the name of a local that is visible, in the same
+block or an enclosing one (V0504): there is no shadowing. Constants,
+functions, types and modules cannot be assigned (V0310, V0311).
 
 Compound assignment: `+= -= *= /= %= &= |= ^= <<= >>=`. On strings, `+=` is not
 supported; use `push`.
@@ -628,6 +677,7 @@ A block `[ ... ]` on its own line is a statement with its own scope.
 | V0003 | value computed but not used |
 | V0004 | condition is always true or always false |
 | V0005 | unreachable `match` arm |
+| V0006 | local declared `mut` that never changes |
 
 ## Patterns
 
@@ -647,7 +697,7 @@ Bindings of values that need drop refer to the matched value; they do not move
 out of it ([memory.md](memory.md#pattern-bindings-borrow)).
 
 Exhaustiveness is checked for `bool`, optionals, results and enums. Other
-types (integers, strings, ...) need an `else` or `_` arm. In 0.1 the check
+types (integers, strings, ...) need an `else` or `_` arm. In 0.3 the check
 looks only at the outermost pattern: `err(A)` and `err(B)` together do not
 cover `err(_)` even if `A` and `B` are all the variants, so add a catch-all arm
 or match the inner value separately.
@@ -731,6 +781,53 @@ func main() -> i32 [
   `.unwrap()`, or check it with `.is_ok()`.
 * `.unwrap()` panics if the result is an error or the optional is `none`.
 * `void ! E` is a function that returns nothing or fails.
+
+### `ask`
+
+`ask expr else [ handler ]` handles a failure where it happens. If `expr`
+succeeds, `ask` gives its value. If it fails, the handler runs with the error
+bound to `error`; the handler must leave (`return`, `fail`, `break`,
+`continue`) or give a replacement value with `yield`.
+
+<!-- run -->
+```vanta
+use std.io
+
+enum ParseError [ Empty, NotANumber ]
+
+func parse(text: str) -> i32 ! ParseError [
+    when (text.len() == 0) [ fail ParseError.Empty ]
+    mut n = 0
+    each c in text [
+        when (c < '0' || c > '9') [ fail ParseError.NotANumber ]
+        n = n * 10 + (c as i32 - '0' as i32)
+    ]
+    return n
+]
+
+func parse_or(text: str, fallback: i32) -> i32 [
+    n = ask parse(text) else [
+        when (error is ParseError.Empty) [ io.print("empty input") ]
+        yield fallback
+    ]
+    return n
+]
+
+func main() -> i32 [
+    io.print(parse_or("42", 0))
+    io.print(parse_or("", 7))
+    return 0
+]
+```
+
+```text
+42
+empty input
+7
+```
+
+`ask expr else [ ... ]` is the same as
+`match expr [ ok(v): v  err(error): [ ... ] ]`.
 
 There are no exceptions. A panic is not an error value and cannot be caught.
 
@@ -845,7 +942,7 @@ a circle
 * Generic bounds use static dispatch; `dyn[I]` uses a vtable. `dyn[I]` is a
   view, so it cannot outlive the value it refers to, and `own self` methods
   cannot be called through it (V0237).
-* **Not in 0.1:** `static func` in interfaces. The parser accepts it, but a
+* **Not in 0.3:** `static func` in interfaces. The parser accepts it, but a
   static interface method must have a body and the body cannot construct
   `Self`, so it cannot be implemented usefully.
 * Marker interfaces (`Copy`, `Eq`, `Ord`, `Numeric`, `Integer`, `Float`,
@@ -881,7 +978,7 @@ use std.io
 
 func dot(a: span[f64], b: span[f64]) -> f64 [
     region products [
-        sum = 0.0
+        mut sum = 0.0
         each i in 0..a.len() [
             sum += a[i] * b[i]
         ]
@@ -892,7 +989,7 @@ func dot(a: span[f64], b: span[f64]) -> f64 [
 
 func count_even(n: i64) -> i64 [
     region counting [
-        found: i64 = 0
+        mut found: i64 = 0
         each i in 0..n [
             when (i % 2 == 0) [ found += 1 ]
         ]
@@ -933,7 +1030,7 @@ Tactics:
 | `reduce` | regions | marks the accumulator for `simd` and `parallel` |
 | `unroll(n)` | regions, `while`, `each` | `#pragma GCC unroll n`; `n` from 1 to 64, default 4 |
 | `parallel` | regions | splits the loop across threads |
-| `fuse` | regions | accepted, but **not in 0.1**: warning V0612, no effect |
+| `fuse` | regions | accepted, but **not in 0.3**: warning V0612, no effect |
 
 Checked requirements:
 
@@ -963,7 +1060,7 @@ passing it as `mut`, is rejected (V0611) unless it is the accumulator of a
 use std.io
 
 func sum_to(n: i64) -> i64 [
-    total: i64 = 0
+    mut total: i64 = 0
     each i in 1..=n [ total += i ]
     return total
 ]
@@ -1018,7 +1115,7 @@ extern "abs" func c_abs(x: i32) -> i32
 export "vanta_double" func double(x: i32) -> i32 = x * 2
 
 func main() -> i32 [
-    v: i32 = 0
+    mut v: i32 = 0
     unsafe [
         v = c_abs(-21)
     ]
@@ -1046,7 +1143,7 @@ bitwise and comparison operators, `&&` `||` `!`, `as` conversions,
 structure literals of constants. Constant arithmetic is checked: overflow and
 division by zero are compile-time errors (V0406).
 
-**Function calls are not evaluated at compile time in 0.1.** A `const`
+**Function calls are not evaluated at compile time in 0.3.** A `const`
 initializer that calls a function is rejected (V0403):
 
 <!-- fails -->
@@ -1061,7 +1158,7 @@ error[V0403]: constant value must be computable at compile time
  --> example.va:3:14
   |
 3 | const AREA = square(4)  // error[V0403]
-  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.1
+  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.3
 ```
 
 ### Static assertions
@@ -1155,7 +1252,7 @@ func main() -> i32 ! str [
 error: `main` returned an error
 ```
 
-The error value itself is not printed in 0.1. Command-line arguments come from `std.env`
+The error value itself is not printed in 0.3. Command-line arguments come from `std.env`
 (`env.args()`, `env.arg(i)`).
 
 A panic prints a message and the source location to standard error and exits

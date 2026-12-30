@@ -1,7 +1,7 @@
 use std.io
 
 func main() -> i32 [
-    x: i32
+    mut x: i32
     when (false) [ x = 1 ]
     io.print(x)
     return 0

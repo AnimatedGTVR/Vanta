@@ -1,6 +1,6 @@
 # Types
 
-This page describes every built-in type in Vanta 0.1: its size, its C
+This page describes every built-in type in Vanta 0.3: its size, its C
 equivalent, how literals get their type, which conversions are implicit, what
 `as` does, and which operations are checked at run time.
 
@@ -291,7 +291,7 @@ func main() -> i32 [
 `&&` and `||` short-circuit. `== !=` work on integers, floats, `bool`, `char`,
 `str`, pointers and enums without payloads. `< <= > >=` work on numbers,
 `char` and `str` (byte-wise). Comparisons cannot be chained: `a < b < c` is
-an error (V0102). In 0.1, `==` is not defined for structures, arrays or
+an error (V0102). In 0.3, `==` is not defined for structures, arrays or
 optionals; use pattern matching or `is_none()` for optionals.
 
 ## Arrays
@@ -304,7 +304,7 @@ array, so arrays are copied or moved like any value). `N` must be a constant.
 use std.io
 
 func main() -> i32 [
-    primes: i32[4] = [2, 3, 5, 7]
+    mut primes: i32[4] = [2, 3, 5, 7]
     zeros = [0; 8]                 // eight zeros
     buf: u8[16]                    // declared without a value: zero-filled
     primes[0] = 1
@@ -336,7 +336,7 @@ range is checked.
 use std.io
 
 func sum(xs: span[i64]) -> i64 [
-    total: i64 = 0
+    mut total: i64 = 0
     each x in xs [ total += x ]
     return total
 ]
@@ -382,10 +382,10 @@ func main() -> i32 [
     word = "héllo"
     io.print(word.len())
     io.print(word[0..3])
-    count = 0
+    mut count = 0
     each c in word [ count += 1 ]
     io.print(count)
-    s = String.from("abc")
+    mut s = String.from("abc")
     s.push("def")
     joined = s + "!"
     io.print(joined.as_str())

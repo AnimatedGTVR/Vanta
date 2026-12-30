@@ -10,11 +10,11 @@ use std.collections [List]
 
 // A fresh path in the temporary directory, unique to this process.
 func scratch(name: str) -> String [
-    base = env.get("TMPDIR") ?? String.from("/tmp")
+    mut base = env.get("TMPDIR") ?? String.from("/tmp")
     when (system.is_windows()) [
         base = env.get("TEMP") ?? String.from(".")
     ]
-    leaf = concat("vanta_stdlib_", to_string(process.id()).as_str())
+    mut leaf = concat("vanta_stdlib_", to_string(process.id()).as_str())
     leaf.push("_")
     leaf.push(name)
     return path.join(base.as_str(), leaf.as_str())
@@ -73,7 +73,7 @@ test "error_from_status maps runtime codes" [
 
 test "File create, write, size, sync, read, close" [
     p = scratch("file.txt")
-    f = File.create(p.as_str()).unwrap()
+    mut f = File.create(p.as_str()).unwrap()
     assert f.raw_handle() >= 0, "raw handle"
     n = f.write("abcdef".bytes()).unwrap()
     assert n == 6, "write count"
@@ -82,8 +82,8 @@ test "File create, write, size, sync, read, close" [
     f.sync().unwrap()
     assert f.size().unwrap() == 10, "size"
     f.close().unwrap()
-    g = File.open(p.as_str()).unwrap()
-    buf: u8[4]
+    mut g = File.open(p.as_str()).unwrap()
+    mut buf: u8[4]
     got = g.read(buf[0..4]).unwrap()
     assert got == 4 && buf[3] == 100, "partial read"
     rest = g.read_to_string().unwrap()
@@ -94,17 +94,17 @@ test "File create, write, size, sync, read, close" [
 
 test "File.create_new, append, open_read_write, read_all" [
     p = scratch("modes.txt")
-    a = File.create_new(p.as_str()).unwrap()
+    mut a = File.create_new(p.as_str()).unwrap()
     a.write_str("one").unwrap()
     a.close().unwrap()
     assert File.create_new(p.as_str()) is err(IOError.AlreadyExists), "create_new refuses an existing file"
-    b = File.append(p.as_str()).unwrap()
+    mut b = File.append(p.as_str()).unwrap()
     b.write_str("two").unwrap()
     b.close().unwrap()
-    c = File.open_read_write(p.as_str()).unwrap()
+    mut c = File.open_read_write(p.as_str()).unwrap()
     c.write_str("ONE").unwrap()
     c.close().unwrap()
-    d = File.open(p.as_str()).unwrap()
+    mut d = File.open(p.as_str()).unwrap()
     all = d.read_all().unwrap()
     assert utf8_str(all.as_span()) is some(_), "utf-8"
     assert all.len() == 6 && all[0] == 79 && all[3] == 116, "ONEtwo"

@@ -72,14 +72,14 @@ public type String [
 
     /// A new string holding a copy of `text`.
     public static func from(text: str) -> String [
-        s = String()
+        mut s = String()
         s.push(text)
         return s
     ]
 
     /// A new empty string with room for `n` bytes.
     public static func with_capacity(n: usize) -> String [
-        s = String()
+        mut s = String()
         s.reserve(n)
         return s
     ]
@@ -103,7 +103,7 @@ public type String [
         when (need <= self.capacity) [
             return
         ]
-        new_capacity = self.capacity * 2
+        mut new_capacity = self.capacity * 2
         when (new_capacity < need) [
             new_capacity = need
         ]
@@ -173,7 +173,7 @@ public type String [
 
 impl AsStr for String [
     func as_str(self) -> str [
-        text: str = ""
+        mut text: str = ""
         when (self.length > 0) [
             unsafe [
                 text = raw_str(self.data, self.length)
@@ -191,7 +191,7 @@ impl Display for String [
 
 /// Joins two strings into a new `String`; used by `a + b` on strings.
 public func concat(a: str, b: str) -> String [
-    s = String.with_capacity(a.len() + b.len())
+    mut s = String.with_capacity(a.len() + b.len())
     s.push(a)
     s.push(b)
     return s
@@ -228,9 +228,9 @@ public type Formatter [
     ]
 
     public func write_uint(mut self, value: u64) [
-        digits: u8[20]
-        n: usize = 0
-        v = value
+        mut digits: u8[20]
+        mut n: usize = 0
+        mut v = value
         while (true) [
             digits[n] = (v % 10) as u8 + 48
             n += 1
@@ -246,9 +246,9 @@ public type Formatter [
     ]
 
     public func write_hex(mut self, value: u64) [
-        digits: u8[16]
-        n: usize = 0
-        v = value
+        mut digits: u8[16]
+        mut n: usize = 0
+        mut v = value
         while (true) [
             d = (v & 15) as u8
             when (d < 10) [
@@ -270,7 +270,7 @@ public type Formatter [
 
     public func write_f64(mut self, value: f64) [
         tmp: u8[40]
-        n: usize = 0
+        mut n: usize = 0
         unsafe [
             n = rt_format_f64(value, tmp.as_ptr(), 40)
         ]
@@ -279,7 +279,7 @@ public type Formatter [
 
     public func write_f32(mut self, value: f32) [
         tmp: u8[40]
-        n: usize = 0
+        mut n: usize = 0
         unsafe [
             n = rt_format_f32(value, tmp.as_ptr(), 40)
         ]
@@ -291,7 +291,7 @@ public type Formatter [
 
     /// Takes the collected text out of the formatter.
     public func finish(own self) -> String [
-        out = String()
+        mut out = String()
         out.push(self.buffer.as_str())
         return out
     ]
@@ -369,7 +369,7 @@ impl Display for f32 [
 
 /// Formats any displayable value into a new `String`.
 public func to_string[T: Display](value: T) -> String [
-    f = Formatter()
+    mut f = Formatter()
     value.fmt(f)
     return f.finish()
 ]

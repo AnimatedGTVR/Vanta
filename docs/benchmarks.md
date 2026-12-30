@@ -1,7 +1,7 @@
 # Benchmarks
 
 Five small programs, each written in Vanta, C, C++, Rust and Go, live in
-[`benchmarks/`](../benchmarks). `python3 benchmarks/run.py` builds every
+[`benchmarks/`](https://github.com/AnimatedGTVR/Vanta/tree/main/benchmarks). `python3 benchmarks/run.py` builds every
 version with release settings, checks that every output matches the C
 version, runs each program several times and writes a Markdown and a JSON
 table to `benchmarks/results/`.
@@ -30,7 +30,7 @@ cores, 24 threads), Linux 7.3, median of 5 runs, wall time in seconds, lower
 is better. Runs were not pinned to a core type, so differences under about
 5 % are noise.
 
-**Vanta and C/C++ built with GCC 16.2** ([raw](../benchmarks/results/gcc/)):
+**Vanta and C/C++ built with GCC 16.2** ([raw](https://github.com/AnimatedGTVR/Vanta/tree/main/benchmarks/results/gcc)):
 
 | benchmark | Vanta | C | C++ | Rust 1.100 | Go 1.27 |
 |---|---|---|---|---|---|
@@ -40,7 +40,7 @@ is better. Runs were not pinned to a core type, so differences under about
 | nbody | 2.178 | 1.986 | 2.096 | 1.716 | 5.642 |
 | sieve | 0.060 | 0.070 | 0.077 | 0.076 | 0.066 |
 
-**Vanta and C/C++ built with Clang 23.1** ([raw](../benchmarks/results/clang/)):
+**Vanta and C/C++ built with Clang 23.1** ([raw](https://github.com/AnimatedGTVR/Vanta/tree/main/benchmarks/results/clang)):
 
 | benchmark | Vanta | C | C++ | Rust 1.100 | Go 1.27 |
 |---|---|---|---|---|---|
@@ -65,10 +65,10 @@ is better. Runs were not pinned to a core type, so differences under about
   0.024 s against C's 0.32 s. The reason is that Vanta's checked addition
   happens to let GCC transform the recursion into a much cheaper form, which
   it does not do for the plain C version. The same effect appears in plain C:
-  [`benchmarks/notes/fib_checked.c`](../benchmarks/notes/fib_checked.c), the C
+  [`benchmarks/notes/fib_checked.c`](https://github.com/AnimatedGTVR/Vanta/blob/main/benchmarks/notes/fib_checked.c), the C
   program with the same `__builtin_add_overflow` check, takes about 0.02 s
   with GCC, while
-  [`fib_plain.c`](../benchmarks/notes/fib_plain.c) takes 0.28 s. With Clang,
+  [`fib_plain.c`](https://github.com/AnimatedGTVR/Vanta/blob/main/benchmarks/notes/fib_plain.c) takes 0.28 s. With Clang,
   Vanta's `fib` is 1.6 times slower than C. Treat this row as a quirk of
   one optimizer, not as evidence that Vanta is faster.
 - **Sieve** is close across all languages because it is limited by memory

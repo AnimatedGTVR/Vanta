@@ -1,0 +1,9 @@
+func main() -> i32 [
+    x = 1
+    when (x > 0) [
+        mut x = 2
+        return x
+    ]
+    return x
+]
+//! V0504

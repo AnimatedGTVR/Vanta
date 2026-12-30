@@ -90,6 +90,7 @@ pub enum Tk {
     Null,
     Is,
     Test,
+    Ask,
     // Punctuation.
     LParen,
     RParen,
@@ -201,12 +202,13 @@ impl Tk {
             "null" => Tk::Null,
             "is" => Tk::Is,
             "test" => Tk::Test,
+            "ask" => Tk::Ask,
             _ => return None,
         })
     }
 
     pub fn is_keyword(self) -> bool {
-        (self as u8) >= (Tk::Module as u8) && (self as u8) <= (Tk::Test as u8)
+        (self as u8) >= (Tk::Module as u8) && (self as u8) <= (Tk::Ask as u8)
     }
 
     /// How the token is written, for diagnostics.
@@ -273,6 +275,7 @@ impl Tk {
             Tk::Null => "`null`",
             Tk::Is => "`is`",
             Tk::Test => "`test`",
+            Tk::Ask => "`ask`",
             Tk::LParen => "`(`",
             Tk::RParen => "`)`",
             Tk::LBracket => "`[`",

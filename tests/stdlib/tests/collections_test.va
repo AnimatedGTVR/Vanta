@@ -4,7 +4,7 @@ use std.collections
 use std.collections [List, Map, Set, Search, MapGetOr, Hash]
 
 test "List push, pop, len, is_empty, capacity" [
-    l = List[i32]()
+    mut l = List[i32]()
     assert l.is_empty(), "new list is empty"
     each i in 0..100 [
         l.push(i as i32)
@@ -13,16 +13,16 @@ test "List push, pop, len, is_empty, capacity" [
     assert l.capacity() >= 100, "capacity grows"
     assert (l.pop() ?? -1) == 99, "pop returns the last element"
     assert l.len() == 99, "pop shrinks"
-    e = List[i32]()
+    mut e = List[i32]()
     assert e.pop() is none, "pop on empty"
-    w = List[u8].with_capacity(10)
+    mut w = List[u8].with_capacity(10)
     assert w.capacity() >= 10 && w.len() == 0, "with_capacity"
     w.reserve(50)
     assert w.capacity() >= 50, "reserve"
 ]
 
 test "List get, first, last, index and set" [
-    l = collections.list_of[i32]([10, 20, 30])
+    mut l = collections.list_of[i32]([10, 20, 30])
     when (l.get(1) is some(v)) [
         assert v == 20, "get"
     ] else [
@@ -43,7 +43,7 @@ test "List get, first, last, index and set" [
 ]
 
 test "List insert, remove, swap_remove" [
-    l = collections.list_of[i32]([1, 2, 3])
+    mut l = collections.list_of[i32]([1, 2, 3])
     l.insert(0, 0)
     l.insert(4, 4)
     l.insert(2, 9)
@@ -56,7 +56,7 @@ test "List insert, remove, swap_remove" [
 ]
 
 test "List clear, truncate, reverse" [
-    l = collections.list_of[i32]([1, 2, 3, 4, 5])
+    mut l = collections.list_of[i32]([1, 2, 3, 4, 5])
     l.reverse()
     assert l[0] == 5 && l[4] == 1, "reverse"
     l.truncate(2)
@@ -78,7 +78,7 @@ test "List contains and index_of" [
 ]
 
 test "List of strings owns and drops its elements" [
-    l = List[String]()
+    mut l = List[String]()
     l.push(String.from("a"))
     l.push(String.from("b"))
     l.push(String.from("c"))
@@ -89,7 +89,7 @@ test "List of strings owns and drops its elements" [
     last = l.pop() ?? String.from("?")
     assert last.as_str() == "c", "popped string"
     assert l[0].as_str() == "z" && l[1].as_str() == "B", "remaining strings"
-    n: usize = 0
+    mut n: usize = 0
     each ref s in l [
         n += s.len()
     ]
@@ -99,7 +99,7 @@ test "List of strings owns and drops its elements" [
 ]
 
 test "List as_span and as_mut_span" [
-    l = collections.list_of[i32]([5, 3, 8, 1])
+    mut l = collections.list_of[i32]([5, 3, 8, 1])
     [
         s = l.as_span()
         assert s.len() == 4, "span length"
@@ -107,7 +107,7 @@ test "List as_span and as_mut_span" [
     m = l.as_mut_span()
     m[0] = 50
     assert l[0] == 50, "write through the mutable span"
-    t = 0
+    mut t = 0
     each x in l [
         t += x
     ]
@@ -115,15 +115,15 @@ test "List as_span and as_mut_span" [
 ]
 
 test "sort orders a span" [
-    l = collections.list_of[i32]([5, -3, 8, 1, 0, 8, 2])
+    mut l = collections.list_of[i32]([5, -3, 8, 1, 0, 8, 2])
     collections.sort(l.as_mut_span())
     each i in 1..l.len() [
         assert l[i - 1] <= l[i], "ascending"
     ]
-    xs = [2.5, -1.0, 0.0]
+    mut xs = [2.5, -1.0, 0.0]
     collections.sort(xs[0..3])
     assert xs[0] == -1.0 && xs[2] == 2.5, "floats sort"
-    one = [1]
+    mut one = [1]
     collections.sort(one[0..1])
     assert one[0] == 1, "single element"
 ]
@@ -147,7 +147,7 @@ test "Hash implementations agree with equality" [
 ]
 
 test "Map insert, get, get_or, contains, len" [
-    m = Map[String, i32]()
+    mut m = Map[String, i32]()
     assert m.is_empty(), "new map is empty"
     assert m.insert(String.from("one"), 1) is none, "first insert"
     assert m.insert(String.from("two"), 2) is none, "second insert"
@@ -166,7 +166,7 @@ test "Map insert, get, get_or, contains, len" [
 ]
 
 test "Map remove, clear, keys, values, values_mut" [
-    m = Map[i64, String]()
+    mut m = Map[i64, String]()
     each i in 0..1000 [
         m.insert(i as i64, to_string(i))
     ]
@@ -186,12 +186,12 @@ test "Map remove, clear, keys, values, values_mut" [
         assert v.as_str() == "501", "value survives moves"
     ]
     assert m.keys().len() == 500 && m.values().len() == 500, "keys and values"
-    total: i64 = 0
+    mut total: i64 = 0
     each k in m.keys() [
         total += k
     ]
     assert total == 250000, "sum of odd keys below 1000"
-    c = Map[i32, i32]()
+    mut c = Map[i32, i32]()
     c.insert(1, 10)
     c.insert(2, 20)
     vm = c.values_mut()
@@ -204,7 +204,7 @@ test "Map remove, clear, keys, values, values_mut" [
 ]
 
 test "Map with string keys survives growth and tombstones" [
-    m = Map[String, usize]()
+    mut m = Map[String, usize]()
     each round in 0..3 [
         each i in 0..200 [
             m.insert(to_string(i), (i + round) as usize)
@@ -218,7 +218,7 @@ test "Map with string keys survives growth and tombstones" [
 ]
 
 test "Set insert, contains, remove, items, clear" [
-    s = Set[String]()
+    mut s = Set[String]()
     assert s.is_empty(), "new set is empty"
     assert s.insert(String.from("x")), "first insert"
     assert !s.insert(String.from("x")), "duplicate insert"
@@ -230,7 +230,7 @@ test "Set insert, contains, remove, items, clear" [
     assert s.items().len() == 1, "items"
     s.clear()
     assert s.len() == 0, "clear"
-    n = Set[i32]()
+    mut n = Set[i32]()
     each i in 0..10 [
         n.insert((i % 3) as i32)
     ]

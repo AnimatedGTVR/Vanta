@@ -29,11 +29,28 @@ jobs:
       - name: Check the documentation examples
         run: |
           cargo build
-          python3 scripts/check_docs.py docs/*.md README.md
+          python3 scripts/check_docs.py docs/*.md docs/release-notes/v0.3.0.md README.md
       - name: Vanta sources are formatted
         run: |
           cargo build --quiet
           ./target/debug/vanta fmt --check stdlib examples packages tests/compiler/run tests/stdlib
+
+  book:
+    name: Build the book
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install mdBook
+        run: |
+          curl -fsSL https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: mdbook build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vanta-book
+          path: target/book
 
   test:
     name: Test (${{ matrix.os }})

@@ -14,14 +14,14 @@ func main() -> i32 [
     io.print(classify(-4))
     io.print(classify(0))
     io.print(classify(9))
-    i = 0
+    mut i = 0
     while (i < 10) [
         i += 1
         when (i == 3) [ continue ]
         when (i == 6) [ break ]
         io.print(i)
     ]
-    sum = 0
+    mut sum = 0
     each k in 0..=10 [
         sum += k
     ]

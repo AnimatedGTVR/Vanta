@@ -45,7 +45,7 @@
     },
     "keywords": {
       "patterns": [
-        { "name": "keyword.control.vanta", "match": "\\b(when|else|while|each|in|break|continue|return|match|yield|defer|try|fail|spawn|await|task)\\b" },
+        { "name": "keyword.control.vanta", "match": "\\b(when|else|while|each|in|break|continue|return|match|yield|defer|try|ask|fail|spawn|await|task)\\b" },
         { "name": "keyword.other.vanta", "match": "\\b(module|use|as|with|impl|for|const|var|static|property|init|deinit|claim|region|by|compile|require|ensure|assert|unsafe|extern|export|is|test)\\b" },
         { "name": "storage.modifier.vanta", "match": "\\b(public|private|internal|mut|own|ref)\\b" },
         { "name": "keyword.declaration.vanta", "match": "\\b(func|type|enum|interface|alias)\\b" },

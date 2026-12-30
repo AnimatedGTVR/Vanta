@@ -56,7 +56,7 @@ public type Args [
 
     /// The last value given for the option with this long name.
     public func value(name: str) -> String? [
-        found: String? = none
+        mut found: String? = none
         each i, ref k in keys.as_span() [
             when (k.as_str() == name) [ found = vals[i].clone() ]
         ]
@@ -90,9 +90,9 @@ public type Parser [
 
     /// Parses `items[start..]` (use start 1 to skip the program name).
     public func parse(items: span[String], start: usize) -> Args ! ArgError [
-        out = Args()
-        only_positional = false
-        i = start
+        mut out = Args()
+        mut only_positional = false
+        mut i = start
         while (i < items.len()) [
             arg = items[i].as_str()
             i += 1
@@ -105,8 +105,8 @@ public type Parser [
                 continue
             ]
             // `--name=value`
-            name = arg
-            inline: String? = none
+            mut name = arg
+            mut inline: String? = none
             when (strings.starts_with(arg, "--") && strings.find(arg, "=") is some(eq)) [
                 name = arg[0..eq]
                 inline = String.from(arg[eq + 1..])

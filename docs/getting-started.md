@@ -7,13 +7,13 @@ collector and no runtime virtual machine.
 
 This guide takes about 15 minutes. It assumes `vanta` is installed and on your
 `PATH`; see [install.md](install.md) if it is not. You also need gcc or clang,
-because Vanta 0.1 uses a C compiler as its backend.
+because Vanta 0.3 uses a C compiler as its backend.
 
 ## Create a project
 
 ```text
 $ vanta new hello
- VANTA  v0.1.0  New project
+ VANTA  v0.3.0  New project
 
      Created  application `hello` in hello/
               vanta.toml, vanta.lock, README.md, src/main.va, tests/main_test.va, examples/.gitkeep, assets/.gitkeep, .gitignore
@@ -53,7 +53,7 @@ at line ends. `main` returns the process exit status.
 ```text
 $ cd hello
 $ vanta run
- VANTA  v0.1.0
+ VANTA  v0.3.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -74,7 +74,7 @@ You can also build a single file without a project: `vanta run file.va`.
 
 ```text
 $ vanta test
- VANTA  v0.1.0
+ VANTA  v0.3.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -113,7 +113,7 @@ value. Add `: Type` to choose the type.
 use std.io
 
 func main() -> i32 [
-    count = 3              // i32
+    mut count = 3              // i32
     ratio = 0.5            // f64
     big: i64 = 5_000_000_000
     name = "Vanta"         // str: a read-only view of text
@@ -190,7 +190,7 @@ type Point [
 ]
 
 func main() -> i32 [
-    p = Point(x: 1.0, y: 2.0)
+    mut p = Point(x: 1.0, y: 2.0)
     p.scale(3.0)
     io.print(p.dot(Point(x: 1.0)))
     return 0
@@ -290,7 +290,7 @@ func consume(own s: String) [
 ]   // `s` is freed here
 
 func main() -> i32 [
-    greeting = String.from("hello")
+    mut greeting = String.from("hello")
     shout(greeting)
     consume(greeting)
     return 0

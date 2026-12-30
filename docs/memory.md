@@ -4,7 +4,7 @@ Vanta has no garbage collector. Every value has one owner. When the owner goes
 out of scope the value is dropped: its `deinit` runs and the memory it owns is
 freed. The compiler checks moves and borrows so that safe code does not use
 freed memory in the cases described below. This page states exactly what is
-checked, what is checked only at run time, and what is not checked in 0.1.
+checked, what is checked only at run time, and what is not checked in 0.3.
 
 ## Copy types and owning types
 
@@ -159,7 +159,7 @@ take a value out by putting another in its place.
 ### Pattern bindings borrow
 
 Bindings in `match` arms and `is` patterns refer to the matched value; they do
-not move out of it. In 0.1 this means you cannot move an owned payload out
+not move out of it. In 0.3 this means you cannot move an owned payload out
 with a pattern:
 
 <!-- fails -->
@@ -267,7 +267,7 @@ func append(mut dst: String, src: str) [
 ]
 
 func main() -> i32 [
-    s = String.from("ab")
+    mut s = String.from("ab")
     append(s, s.as_str())  // error[V0307]
     return 0
 ]
@@ -302,7 +302,7 @@ func bump(counter: i32) -> i32 [
 ]
 
 func main() -> i32 [
-    n = 1
+    mut n = 1
     bump(n)
     io.print(n)
     return 0
@@ -350,7 +350,7 @@ error[V0302]: returns a view of local variable `s`, which is dropped when the fu
 <!-- fails -->
 ```vanta
 func main() -> i32 [
-    view: str = ""
+    mut view: str = ""
     [
         s = String.from("inner")
         view = s.as_str()  // error[V0302]
@@ -461,10 +461,10 @@ then has undefined references to `vt_alloc`, `vt_realloc`, `vt_free` and
 The release profile turns off contracts only (`contracts = false`); a custom
 profile can turn them back on.
 
-## What Vanta does not guarantee in 0.1
+## What Vanta does not guarantee in 0.3
 
 The checks above are real, but the model is smaller than a full lifetime
-system, and the 0.1 compiler has known holes. Do not treat Vanta 0.1 as
+system, and the 0.3 compiler has known holes. Do not treat Vanta 0.3 as
 memory-safe in the way a language with a verified borrow checker is.
 
 Design limits:

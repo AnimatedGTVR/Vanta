@@ -38,7 +38,7 @@ interface Summary [
 
 impl[N: usize] Summary for Ring[i64, N] [
     func total(self) -> i64 [
-        sum: i64 = 0
+        mut sum: i64 = 0
         each i in 0..self.len() [
             sum += self.get(i) ?? 0
         ]
@@ -55,7 +55,7 @@ func report[S: Summary](s: S) [
 ]
 
 func main() -> i32 [
-    ring = Ring[i64, 4](items: [0, 0, 0, 0])
+    mut ring = Ring[i64, 4](items: [0, 0, 0, 0])
     each v in 1..=6 [ ring.push(v as i64 * 10) ]
     each i in 0..ring.len() [
         io.write(to_string(ring.get(i) ?? -1).as_str())
@@ -64,11 +64,11 @@ func main() -> i32 [
     io.print("")
     report(ring)
 
-    words = List[String]()
+    mut words = List[String]()
     each w in ["apple", "pear", "fig", "pear", "apple", "pear"] [
         words.push(String.from(w))
     ]
-    counts = Map[String, i32]()
+    mut counts = Map[String, i32]()
     each ref w in words.as_span() [
         n = counts.get_or(w.clone(), 0)
         counts.insert(w.clone(), n + 1)

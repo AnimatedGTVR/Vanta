@@ -1,6 +1,6 @@
 # Vanta syntax cheat sheet
 
-One example per construct. Every block on this page compiles with Vanta 0.1.
+One example per construct. Every block on this page compiles with Vanta 0.3.
 Blocks that contain only statements are fragments: they compile when placed
 inside `func main() -> i32 [ ... ]` of a file that has `use std.io`.
 For the rules behind each construct, see the [language reference](spec.md).
@@ -58,11 +58,12 @@ use std.collections [List, Map]   // import names directly
 ## Locals and constants
 
 ```vanta
-count = 0            // declares `count` (type i32) because it is not bound yet
+name = "ada"         // declares `name`; it cannot change afterwards
+mut count = 0        // `mut` declares a local that can change
 count = count + 1    // assigns, because `count` already exists
-ratio: f64 = 2       // `name: T = value` always declares
-limit: i64 = 100
-buffer: u8[64]       // arrays declared without a value are zero-filled
+ratio: f64 = 2       // `name: T = value` declares with a type
+mut total: i64 = 0
+buffer: u8[64]       // declared without a value: zero-filled, can be assigned
 const KB = 1024      // a local constant
 count += 5
 ```
@@ -108,6 +109,15 @@ func area(w: f64, h: f64) -> f64
 func rare() [
     io.print("rarely called")
 ] by cold
+```
+
+Ordered rules: the first true `when` gives the result, `else` the rest.
+
+```vanta
+func retry_delay(attempt: i32) -> i32
+    when attempt >= 8: 2000
+    when attempt > 0: attempt * 250
+    else: 0
 ```
 
 ## Calls
@@ -162,12 +172,12 @@ type Account [
 ]
 
 func main() -> i32 [
-    p = Point(x: 3.0, y: 4.0)          // named fields
+    mut p = Point(x: 3.0, y: 4.0)          // named fields
     q = Point(1.0, 2.0)                // all fields, in order
     r: Point = [5.0, 6.0]              // array literal when the type is known
     o = Point.origin()
     p.shift(1.0)
-    acct = Account("ada")
+    mut acct = Account("ada")
     acct.cents = 500
     return 0
 ]
@@ -279,7 +289,7 @@ impl[T] Describe for Wrapper[T] [
 alias Pair[T] = T[2]
 
 func main() -> i32 [
-    s = Stack[i32, 8]()
+    mut s = Stack[i32, 8]()
     s.push(4)
     w = Wrapper(value: 2.5)           // T inferred from the field value
     p: Pair[i32] = [1, 2]
@@ -290,7 +300,7 @@ func main() -> i32 [
 ## Control flow
 
 ```vanta
-n = 7
+mut n = 7
 when (n > 5) [
     io.print("big")
 ] else when (n > 2) [
@@ -307,7 +317,7 @@ while (n > 0) [
 
 each i in 0..3 [ io.print(i) ]          // 0, 1, 2
 each i in 0..=3 [ io.print(i) ]         // 0, 1, 2, 3
-xs = [10, 20, 30]
+mut xs = [10, 20, 30]
 each x in xs [ io.print(x) ]
 each i, x in xs [ io.print(i) ]         // index and value
 each ref x in xs [ x += 1 ]             // by reference: x can be changed
@@ -375,6 +385,8 @@ func main() -> i32 [
     ]
     missing: i32? = none
     io.print(missing.is_none())
+    flag = ask parse_flag("maybe") else [ yield false ]   // handle the error here
+    io.print(flag)
     return 0
 ]
 ```
@@ -384,7 +396,7 @@ func main() -> i32 [
 ```vanta
 func sum(values: span[f64]) -> f64 [
     region total [
-        acc = 0.0
+        mut acc = 0.0
         each v in values [ acc += v ]
         yield acc
     ] -> result by [reduce, simd]
@@ -422,7 +434,7 @@ func bump(counter: i32) -> i32 [
 func main() -> i32 [
     s = String.from("x")
     consume(s)                   // `s` is moved; using it again is an error
-    n = 1
+    mut n = 1
     bump(n)                      // n is now 2
     xs = [1, 2, 3]
     r = ref xs[0]                // a read-only reference

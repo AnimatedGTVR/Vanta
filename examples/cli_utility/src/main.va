@@ -24,8 +24,8 @@ enum ArgError [
 ]
 
 func parse_args() -> Options ! ArgError [
-    opts = Options()
-    have_pattern = false
+    mut opts = Options()
+    mut have_pattern = false
     args = env.args()
     each i in 1..args.len() [
         arg = args[i].as_str()
@@ -59,13 +59,13 @@ func matches(opts: Options, line: str) -> bool [
 
 /// Prints matching lines and returns how many matched.
 func search(opts: Options, text: str, label: str) -> usize [
-    found: usize = 0
+    mut found: usize = 0
     lines = strings.lines(text)
     each n, ref line in lines.as_span() [
         when (matches(opts, line.as_str())) [
             found += 1
             when (!opts.count_only) [
-                out = String.from(label)
+                mut out = String.from(label)
                 when (opts.numbers) [
                     out.push(to_string(n + 1).as_str())
                     out.push(":")
@@ -99,9 +99,9 @@ func main() -> i32 [
         return 2
     ]
     opts = parsed.unwrap()
-    total: usize = 0
+    mut total: usize = 0
     when (opts.files.is_empty()) [
-        input = String()
+        mut input = String()
         while (io.read_line() is some(line)) [
             input.push(line.as_str())
             input.push("\n")

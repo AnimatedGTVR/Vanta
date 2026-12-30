@@ -1,6 +1,6 @@
 //! `vanta lsp`: a language server over stdin/stdout (JSON-RPC 2.0, LSP 3.17).
 //!
-//! Supported in 0.1:
+//! Supported in 0.3:
 //! - diagnostics: syntax errors while typing; full type and ownership
 //!   checking of the project when a file is opened or saved
 //! - document symbols (outline)

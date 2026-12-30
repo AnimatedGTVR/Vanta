@@ -31,7 +31,7 @@ test "copy overlapping ranges" [
 ]
 
 test "copy_span copies the shorter length" [
-    dst: i32[3]
+    mut dst: i32[3]
     src = [7, 8, 9, 10]
     n = memory.copy_span(dst[0..3], src[0..4])
     assert n == 3, "three copied"
@@ -39,28 +39,28 @@ test "copy_span copies the shorter length" [
 ]
 
 test "replace returns the old value" [
-    x = 5
+    mut x = 5
     old = memory.replace(x, 6)
     assert old == 5 && x == 6, "integers"
-    s = String.from("first")
+    mut s = String.from("first")
     prev = memory.replace(s, String.from("second"))
     assert prev.as_str() == "first", "old string returned"
     assert s.as_str() == "second", "new string stored"
 ]
 
 test "swap exchanges values" [
-    a = String.from("a")
-    b = String.from("b")
+    mut a = String.from("a")
+    mut b = String.from("b")
     memory.swap(a, b)
     assert a.as_str() == "b" && b.as_str() == "a", "strings swapped"
-    x = 1
-    y = 2
+    mut x = 1
+    mut y = 2
     memory.swap(x, y)
     assert x == 2 && y == 1, "integers swapped"
 ]
 
 test "Buffer.filled, get, set, fill and len" [
-    b = Buffer.filled(4, 1)
+    mut b = Buffer.filled(4, 1)
     assert b.len() == 4, "length"
     assert !b.is_empty(), "not empty"
     b.set(2, 9)
@@ -68,7 +68,7 @@ test "Buffer.filled, get, set, fill and len" [
     assert b.get(4) is none, "get past the end"
     assert b[2] == 9, "index"
     b.fill(3)
-    t = 0
+    mut t = 0
     each v in b [
         t += v
     ]
@@ -76,7 +76,7 @@ test "Buffer.filled, get, set, fill and len" [
 ]
 
 test "Buffer.from, as_span and as_mut_span" [
-    b = Buffer[u8].from([1 as u8, 2, 3])
+    mut b = Buffer[u8].from([1 as u8, 2, 3])
     [
         s = b.as_span()
         assert s.len() == 3 && s[1] == 2, "span view"

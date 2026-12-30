@@ -30,7 +30,7 @@ public func exit(code: i32) -> never [
 public func run(program: str, args: span[str]) -> i32 ! IOError [
     n = args.len() + 1
     code: i32 = 0
-    status: i32 = 0
+    mut status: i32 = 0
     unsafe [
         ptrs = memory.alloc[ptr[u8]](n)
         lens = memory.alloc[usize](n)

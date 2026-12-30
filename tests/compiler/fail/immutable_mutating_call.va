@@ -1,0 +1,8 @@
+use std.collections [List]
+
+func main() -> i32 [
+    names = List[i32]()
+    names.push(1)
+    return 0
+]
+//! V0308

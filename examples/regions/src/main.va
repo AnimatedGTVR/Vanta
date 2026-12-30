@@ -12,7 +12,7 @@ const N: usize = 1000
 /// reassociate it (and vectorize it with `simd`).
 func dot(a: span[f64], b: span[f64]) -> f64 [
     region products [
-        acc = 0.0
+        mut acc = 0.0
         each i in 0..a.len() [
             acc += a[i] * b[i]
         ]
@@ -34,7 +34,7 @@ func square_all(mut data: span[i64]) [
 /// (VANTA_THREADS limits the count; small inputs stay on one thread).
 func count_multiples(limit: i64, k: i64) -> i64 [
     region counting [
-        n: i64 = 0
+        mut n: i64 = 0
         each i in 0..limit [
             when (i % k == 0) [ n += 1 ]
         ]
@@ -53,15 +53,15 @@ func check(value: i64) -> bool [
 ] by cold
 
 func main() -> i32 [
-    a: f64[N] = zeroed[f64[N]]()
-    b: f64[N] = zeroed[f64[N]]()
+    mut a: f64[N] = zeroed[f64[N]]()
+    mut b: f64[N] = zeroed[f64[N]]()
     each i in 0..N [
         a[i] = i as f64
         b[i] = 2.0
     ]
     io.print(dot(a, b))
 
-    values: i64[8] = [1, 2, 3, 4, 5, 6, 7, 8]
+    mut values: i64[8] = [1, 2, 3, 4, 5, 6, 7, 8]
     square_all(values)
     io.print(values[7])
 
