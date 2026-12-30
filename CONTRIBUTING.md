@@ -91,7 +91,8 @@ every `vanta` block (CI runs it). Mark a block `<!-- run -->` to compare its
 output with the `text` block after it, `<!-- fails -->` for an intentional
 error, and `<!-- skip -->` for grammar sketches.
 
-The documentation is also built as a book with
+The documentation is also the website (<https://animatedgtvr.github.io/Vanta/>),
+published by the `Website` workflow on every push to `main`. It is built with
 [mdBook](https://rust-lang.github.io/mdBook/): `book.toml` is in the
 repository root, the table of contents is `docs/SUMMARY.md`, and
 `mdbook serve --open` previews it (the output goes to `target/book`). A new

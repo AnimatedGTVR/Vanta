@@ -6,6 +6,10 @@ Vanta is a compiled systems programming language with ownership-based memory
 management, no garbage collector and no required runtime. Programs compile
 ahead of time to native executables and libraries for Linux and Windows.
 
+**[Website and documentation](https://animatedgtvr.github.io/Vanta/)** ·
+[A tour of Vanta](https://animatedgtvr.github.io/Vanta/tour.html) ·
+[Install](https://animatedgtvr.github.io/Vanta/install.html)
+
 ```vanta
 use std.io
 use std.collections [List]
@@ -152,10 +156,10 @@ online registry yet.
 
 ## Documentation
 
-The documentation is also a book: install
-[mdBook](https://rust-lang.github.io/mdBook/) and run `mdbook serve --open`
-in this directory, or download the `vanta-book` artifact from a CI run. Start
-with the [introduction](docs/introduction.md).
+**Website: <https://animatedgtvr.github.io/Vanta/>**: the documentation as a
+book, with [a tour of the language](docs/tour.md) for beginners. It is built
+from `docs/` with [mdBook](https://rust-lang.github.io/mdBook/); run
+`mdbook serve --open` here to preview changes.
 
 | | |
 |---|---|

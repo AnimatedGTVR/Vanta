@@ -1,16 +1,17 @@
 # Summary
 
-[Introduction](introduction.md)
+[Welcome](introduction.md)
 
-# Guide
+# Learn
 
-- [Installing Vanta](install.md)
-- [Getting started](getting-started.md)
-- [Examples](examples.md)
+- [Install Vanta](install.md)
+- [A tour of Vanta](tour.md)
+- [Your first project](getting-started.md)
+- [Example programs](examples.md)
 
-# Language
+# The language
 
-- [Syntax cheat sheet](syntax.md)
+- [Cheat sheet](syntax.md)
 - [Types](types.md)
 - [Memory and ownership](memory.md)
 - [Language reference](spec.md)
@@ -18,18 +19,18 @@
 # Library and tools
 
 - [Standard library](stdlib.md)
-- [Command-line tools](cli.md)
-- [Diagnostics](diagnostics.md)
+- [The vanta command](cli.md)
+- [Error messages](diagnostics.md)
 
 # Under the hood
 
-- [Compiler architecture](architecture.md)
+- [How the compiler works](architecture.md)
 - [Benchmarks](benchmarks.md)
 - [Safety comparison](safety.md)
 
 # Project
 
-- [Limitations](limitations.md)
+- [Known limitations](limitations.md)
 - [Roadmap](roadmap.md)
 - [Release notes](release-notes/index.md)
     - [v0.2.0](release-notes/v0.2.0.md)
