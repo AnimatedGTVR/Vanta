@@ -32,6 +32,7 @@
 
 # Project
 
+- [Vanta in Modularity](modularity.md)
 - [News](news.md)
 - [Known limitations](limitations.md)
 - [Roadmap](roadmap.md)

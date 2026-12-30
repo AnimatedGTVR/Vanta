@@ -1,5 +1,10 @@
 # News
 
+## 2026-12-30: Vanta is coming to Modularity
+
+[Modularity](https://www.moduengine.xyz/), the game engine, is going to use
+Vanta for plugins. [Read more](modularity.md).
+
 ## 2026-12-30: A playground, editor support, and compile-time functions
 
 - **[The playground](playground.md)**: write and run Vanta in your browser.
