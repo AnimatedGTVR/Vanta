@@ -1,6 +1,6 @@
 # Diagnostics
 
-Every error and warning from the Vanta 0.3 compiler has a code `Vnnnn`. This
+Every error and warning from the Vanta 0.2 compiler has a code `Vnnnn`. This
 page lists all of them with their meaning, a fix, and a program that
 triggers the diagnostic, followed by the exact message the compiler prints
 (`--color=never`; `example.va` stands for the file name). Every example on
@@ -2329,7 +2329,7 @@ error[V0403]: constant value must be computable at compile time
  --> example.va:4:14
   |
 4 | const AREA = square(4)
-  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.3
+  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.2
 ```
 
 ### V0404
@@ -3210,7 +3210,7 @@ error[V0611]: region `r` cannot run in parallel: iterations cannot `break` or `c
 
 ### V0612
 
-**`fuse` not implemented** (warning). `fuse` is accepted but has no effect in 0.3.
+**`fuse` not implemented** (warning). `fuse` is accepted but has no effect in 0.2.
 
 Fix: Remove it.
 
@@ -3228,7 +3228,7 @@ func sum(xs: span[f64]) -> f64 [
 ```
 
 ```text
-warning[V0612]: `fuse` is not implemented in Vanta 0.3 and has no effect
+warning[V0612]: `fuse` is not implemented in Vanta 0.2 and has no effect
  --> example.va:3:5
   |
 3 |     region total [
@@ -3517,7 +3517,7 @@ error[V0804]: calling an `extern` function requires `unsafe`
 
 Fix: Report it with the program; try rewriting the expression in the meantime.
 
-This program hits a known 0.3 bug (float `%` on two literals) and is reported by `vanta build example.va`:
+This program hits a known 0.2 bug (float `%` on two literals) and is reported by `vanta build example.va`:
 
 <!-- skip -->
 ```vanta

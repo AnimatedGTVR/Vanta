@@ -61,7 +61,7 @@ and indentation has no meaning.
 
 ## Status
 
-**Version 0.3.0** is the current release: locals are immutable unless
+**Version 0.2.0** is the current release: locals are immutable unless
 declared `mut`, and the language gained `ask ... else` and ordered rule
 functions (see the [changelog](CHANGELOG.md)). The compiler, standard library,
 package manager, formatter, test runner, documentation generator and
@@ -119,7 +119,7 @@ vanta run
 ```
 
 ```text
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -171,7 +171,7 @@ with the [introduction](docs/introduction.md).
 | [Examples](docs/examples.md) | ten complete programs in [examples/](examples) |
 | [Benchmarks](docs/benchmarks.md) | methodology and measured results |
 | [Safety](docs/safety.md) | what is checked, compared with other languages |
-| [Limitations](docs/limitations.md) | known gaps in 0.3 |
+| [Limitations](docs/limitations.md) | known gaps in 0.2 |
 | [Roadmap](docs/roadmap.md) | what comes next |
 
 ## Building from source

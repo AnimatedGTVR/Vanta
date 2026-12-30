@@ -1,10 +1,10 @@
 # Roadmap
 
-Plans, not promises. Version 0.3.0 is the current release; everything here is
+Plans, not promises. Version 0.2.0 is the current release; everything here is
 **not implemented** unless it says otherwise. What exists today is described
 in the [specification](spec.md) and its gaps in [limitations.md](limitations.md).
 
-## 0.4
+## 0.3
 
 - **Compile-time function evaluation**: calling ordinary functions in
   constants and `compile` blocks.

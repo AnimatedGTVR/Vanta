@@ -1,4 +1,4 @@
-# Known limitations of Vanta 0.3
+# Known limitations of Vanta 0.2
 
 This is the first release. Everything below is a known gap, not a hidden
 one; most are listed again in the [roadmap](roadmap.md). If you hit

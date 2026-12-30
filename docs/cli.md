@@ -5,13 +5,13 @@ generator, language server and package manager in one program. This page
 lists every command, option, configuration key and environment variable in
 Vanta 0.1.
 
-All output below is real output from Vanta 0.3.0 on x86_64 Linux, captured
+All output below is real output from Vanta 0.2.0 on x86_64 Linux, captured
 with `--color=never` in a project created by `vanta new hello`. Times and
 sizes vary.
 
 ## The backend
 
-Vanta 0.3 has no machine-code generator of its own. `vanta build` checks the
+Vanta 0.2 has no machine-code generator of its own. `vanta build` checks the
 program, writes one C11 file (using GNU extensions), and compiles and links
 it with a C compiler:
 
@@ -30,7 +30,7 @@ Vanta.
 
 ```text
 $ vanta help
-vanta 0.3.0
+vanta 0.2.0
 The Vanta compiler, package manager and tools.
 
 Usage:
@@ -72,7 +72,7 @@ Run `vanta help <command>` for the options of a command.
 ```
 
 `vanta help <command>` shows a command's options. For package commands
-`vanta <command> --help` works too; for build commands it does not in 0.3
+`vanta <command> --help` works too; for build commands it does not in 0.2
 (`vanta run --help` reports `unknown option`), so use `vanta help run`.
 
 An unknown command gets a suggestion:
@@ -104,7 +104,7 @@ error: invalid value `sometimes` for `--color` (expected auto, always or never)
 
 Human-readable status lines go to standard error, with the verb
 right-aligned in 12 columns. Build commands (`build`, `run`, `check`, `test`)
-start with a ` VANTA  v0.3.0` header line. Program output, `--json` events and
+start with a ` VANTA  v0.2.0` header line. Program output, `--json` events and
 `vanta version` go to standard output.
 
 ## Build commands
@@ -132,7 +132,7 @@ Builds the project in the current directory (found by searching upward for
 
 ```text
 $ vanta build --release --emit-c
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -167,7 +167,7 @@ error: `build/x86_64-linux/debug/seg` was killed by signal 11 (SIGSEGV: invalid 
 
 ```text
 $ vanta run
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -189,7 +189,7 @@ Runs the parser, type checker and ownership checker without generating C.
 
 ```text
 $ vanta check
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
     Checking  .
    Resolving  dependencies
@@ -202,7 +202,7 @@ A program with errors:
 
 ```text
 $ vanta check
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
     Checking  .
    Resolving  dependencies
@@ -247,7 +247,7 @@ tests pass, 1 otherwise.
 
 ```text
 $ vanta test
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -255,9 +255,9 @@ $ vanta test
               build/x86_64-linux/debug/hello-test (77.4 KiB)
      Running  4 tests
    PASS   rect area 0.4ms
-   PASS   arithmetic works 0.3ms
+   PASS   arithmetic works 0.2ms
    PASS   square is square 0.4ms
-   FAIL   this one fails 0.3ms
+   FAIL   this one fails 0.2ms
               panic: assertion failed: 2 * 2 == 5 (math is broken)
                 at /home/user/hello/tests/main_test.va:15
 
@@ -327,7 +327,7 @@ supports:
 | formatting | the same formatter as `vanta fmt` |
 | go to definition | for top-level items in the same file |
 
-Hover and completion are not implemented in 0.3.
+Hover and completion are not implemented in 0.2.
 
 ### `vanta tui`
 
@@ -340,9 +340,9 @@ built with the default `tui` feature.
 
 ```text
 $ vanta version
-vanta 0.3.0 (x86_64-linux)
+vanta 0.2.0 (x86_64-linux)
 $ vanta --json version
-{"name":"vanta","version":"0.3.0","host":"x86_64-linux"}
+{"name":"vanta","version":"0.2.0","host":"x86_64-linux"}
 ```
 
 ## Package commands
@@ -350,7 +350,7 @@ $ vanta --json version
 Vanta has no public online registry. Packages come from local paths, git
 repositories, the source library bundled with the toolchain (`srclib`, in
 `<VANTA_ROOT>/packages/`), and registries configured in `config.toml`. The
-0.3 toolchain's `srclib` contains `geometry`, `argparse` and `jsonwrite`
+0.2 toolchain's `srclib` contains `geometry`, `argparse` and `jsonwrite`
 (version 0.1.0 each), so `vanta add argparse` works offline.
 
 | Command | Purpose | Options |
@@ -369,7 +369,7 @@ repositories, the source library bundled with the toolchain (`srclib`, in
 
 ```text
 $ vanta new hello
- VANTA  v0.3.0  New project
+ VANTA  v0.2.0  New project
 
      Created  application `hello` in hello/
               vanta.toml, vanta.lock, README.md, src/main.va, tests/main_test.va, examples/.gitkeep, assets/.gitkeep, .gitignore
@@ -379,7 +379,7 @@ $ vanta new hello
 
 ```text
 $ vanta clean
- VANTA  v0.3.0  Clean
+ VANTA  v0.2.0  Clean
 
     Removing  build (257 KiB)
 
@@ -457,7 +457,7 @@ written.
 
 ```toml
 [build]
-jobs = 8                     # validated; not used by 0.3 builds
+jobs = 8                     # validated; not used by 0.2 builds
 cc = "gcc"
 
 [registries.company]
@@ -480,7 +480,7 @@ project `vanta.toml` (only `cc`), `config.toml`, built-in default.
 | `VANTA_ROOT` | toolchain root containing `stdlib/`, `runtime/`, `packages/` and `templates/`; default: found next to the `vanta` executable, or the source checkout it was built from |
 | `VANTA_HOME` | user directory for `config.toml` and the package cache; default `~/.vanta` |
 | `VANTA_CC` | C compiler (same as `--cc`) |
-| `VANTA_JOBS` | parallel jobs; validated but not used by 0.3 builds |
+| `VANTA_JOBS` | parallel jobs; validated but not used by 0.2 builds |
 | `VANTA_OFFLINE` | `1`, `true`, `yes` or `on`: package commands use no network (`vanta build` uses only `--offline`) |
 | `VANTA_THREADS` | at run time: the maximum number of worker threads for `parallel` regions |
 | `NO_COLOR` | non-empty: disables color |
@@ -531,7 +531,7 @@ runtime is compiled once per configuration and cached as
 | `native` | for the host | default |
 | `x86_64-linux` | ELF executable | |
 | `x86_64-windows` | PE executable (`.exe`) | on Linux needs `x86_64-w64-mingw32-gcc` |
-| `aarch64-linux` | ELF executable | **Untested in 0.3.** On other hosts, uses `aarch64-linux-gnu-gcc` (or `VANTA_CC`/`--cc`), and fails with an error if no cross compiler is found. |
+| `aarch64-linux` | ELF executable | **Untested in 0.2.** On other hosts, uses `aarch64-linux-gnu-gcc` (or `VANTA_CC`/`--cc`), and fails with an error if no cross compiler is found. |
 | `freestanding` | object file (`.o`) | no runtime, no allocator, no threads; compiled with `-ffreestanding -fno-builtin -fno-stack-protector`; panics trap. Link it into your own program (see the `freestanding` example). |
 
 ## C compiler flags

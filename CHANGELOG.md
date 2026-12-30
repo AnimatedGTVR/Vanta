@@ -3,11 +3,9 @@
 All notable changes to Vanta. Versions follow [semantic versioning](https://semver.org);
 before 1.0, minor versions may change the language.
 
-## 0.3.0 — 2026-12-30
+## 0.2.0 — 2026-12-30
 
-There was no 0.2.0 release; 0.3.0 follows 0.1.0.
-
-Release notes: [docs/release-notes/v0.3.0.md](docs/release-notes/v0.3.0.md).
+Release notes: [docs/release-notes/v0.2.0.md](docs/release-notes/v0.2.0.md).
 
 ### Changed (breaking)
 

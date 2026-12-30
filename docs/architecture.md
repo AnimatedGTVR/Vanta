@@ -1,6 +1,6 @@
 # Compiler architecture
 
-This page describes how the Vanta 0.3 compiler is built, for people who want
+This page describes how the Vanta 0.2 compiler is built, for people who want
 to read or change it. The compiler is one Rust crate (about 27,000 lines)
 plus a small C runtime. Its only dependencies are `ratatui` and `crossterm`,
 used by the optional `tui` feature.
@@ -39,7 +39,7 @@ used by the optional `tui` feature.
 before any C is written; the C compiler is not expected to report errors
 (when it does, `vanta` prints V0901, which is a compiler bug).
 
-**There is no machine-code backend in 0.3.** Code generation, optimization,
+**There is no machine-code backend in 0.2.** Code generation, optimization,
 register allocation and linking are done by the C compiler. The C output
 uses GNU extensions (statement expressions, `__builtin_*_overflow`, `asm`
 labels, `#pragma GCC unroll`), so only gcc and clang are supported. MSVC
@@ -213,7 +213,7 @@ Representation choices:
 
 `src/sema/layout.rs` computes sizes and alignment with the same rules the
 generator uses for struct field order; `sizeof` and `alignof` in Vanta code
-come from it. In 0.3 the generated C does not contain static assertions that
+come from it. In 0.2 the generated C does not contain static assertions that
 cross-check this layout against the C compiler's.
 
 ### Drop glue

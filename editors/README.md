@@ -16,7 +16,7 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.vscode\extensions\vanta-0.1
 ```
 
 Restart VS Code afterwards. The extension does not start the language server
-in 0.3; any editor with a generic LSP client can run `vanta lsp` (see below).
+in 0.2; any editor with a generic LSP client can run `vanta lsp` (see below).
 
 ## Vim and Neovim
 
@@ -30,7 +30,7 @@ For Neovim use `~/.config/nvim/` instead of `~/.vim/`.
 
 ## Language server
 
-`vanta lsp` speaks the Language Server Protocol over stdin and stdout. In 0.3
+`vanta lsp` speaks the Language Server Protocol over stdin and stdout. In 0.2
 it provides diagnostics (syntax errors while typing, the full type and
 ownership check on open and save), document symbols, formatting, and go to
 definition for top-level items in the same file. Hover and completion are

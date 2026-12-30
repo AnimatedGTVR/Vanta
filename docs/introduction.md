@@ -80,7 +80,7 @@ checked.
   release notes.
 
 Every Vanta example in this book is compiled, and examples that show output
-are run, before each release. This book describes Vanta 0.3.
+are run, before each release. This book describes Vanta 0.2.
 
 To build this book locally, install [mdBook](https://rust-lang.github.io/mdBook/)
 and run `mdbook serve --open` in the repository root.

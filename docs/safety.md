@@ -1,6 +1,6 @@
 # Safety
 
-This page describes which classes of bugs the Vanta 0.3 compiler rejects or
+This page describes which classes of bugs the Vanta 0.2 compiler rejects or
 catches at run time, and how that compares with C, C++, Rust and Go on the
 same small programs. The comparison suite is in [`safety/`](https://github.com/AnimatedGTVR/Vanta/tree/main/safety); run it
 with `python3 safety/run.py`, which regenerates
@@ -51,7 +51,7 @@ lexical (no lifetime annotations), so some correct programs are rejected,
 and stack overflow from deep recursion is not caught (the program is killed
 by the operating system).
 
-So Vanta 0.3 is memory-safe for programs that do not use `unsafe`, within the
+So Vanta 0.2 is memory-safe for programs that do not use `unsafe`, within the
 limits above. It has no formal proof, has been tested with the test suites,
 fuzzing of the compiler front end, and AddressSanitizer/UndefinedBehaviorSanitizer
 runs of the generated code (`scripts/sanitize.sh`), not with an independent

@@ -7,13 +7,13 @@ collector and no runtime virtual machine.
 
 This guide takes about 15 minutes. It assumes `vanta` is installed and on your
 `PATH`; see [install.md](install.md) if it is not. You also need gcc or clang,
-because Vanta 0.3 uses a C compiler as its backend.
+because Vanta 0.2 uses a C compiler as its backend.
 
 ## Create a project
 
 ```text
 $ vanta new hello
- VANTA  v0.3.0  New project
+ VANTA  v0.2.0  New project
 
      Created  application `hello` in hello/
               vanta.toml, vanta.lock, README.md, src/main.va, tests/main_test.va, examples/.gitkeep, assets/.gitkeep, .gitignore
@@ -53,7 +53,7 @@ at line ends. `main` returns the process exit status.
 ```text
 $ cd hello
 $ vanta run
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
@@ -74,16 +74,16 @@ You can also build a single file without a project: `vanta run file.va`.
 
 ```text
 $ vanta test
- VANTA  v0.3.0
+ VANTA  v0.2.0
 
    Compiling  hello v0.1.0
    Resolving  dependencies
     Finished  debug [x86_64-linux] in 0.04s
               build/x86_64-linux/debug/hello-test (76.3 KiB)
      Running  1 test
-   PASS   arithmetic works 0.3ms
+   PASS   arithmetic works 0.2ms
 
-  Result  1 passed, 0 failed in 0.3ms
+  Result  1 passed, 0 failed in 0.2ms
 ```
 
 Tests are `test "name" [ ... ]` blocks in `src/` or `tests/`. Each test runs
