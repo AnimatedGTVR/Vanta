@@ -4,3 +4,4 @@ build/
 *.o
 *.obj
 /.claude/
+/playground/target

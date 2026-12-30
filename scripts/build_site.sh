@@ -2,7 +2,9 @@
 # Builds the Vanta website into target/book:
 #   - the documentation book (mdBook, from docs/)
 #   - the standard library API reference (vanta doc --std) at target/book/std
-# Usage: scripts/build_site.sh   (needs mdbook on PATH and a built vanta)
+#   - the playground at target/book/playground (scripts/build_playground.sh)
+# Usage: scripts/build_site.sh   (needs mdbook on PATH, and the
+#        wasm32-unknown-unknown Rust target for the playground)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -27,4 +29,6 @@ cat >> "$out/style.css" <<'CSS'
 a{color:#d44c00}header a{margin-right:4px}a.site{color:inherit;text-decoration:none}header{border-bottom:3px solid #f25a00}
 @media (prefers-color-scheme:dark){a{color:#ff8a3d}a.site{color:inherit}}
 CSS
+scripts/build_playground.sh
+
 echo "website built in target/book"
