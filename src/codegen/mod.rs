@@ -7,7 +7,7 @@
 //!
 //! The generated C relies on GNU extensions that both GCC and Clang support
 //! (statement expressions and overflow builtins). MSVC's `cl` is not a
-//! supported backend compiler in 0.3; on Windows, Clang or MinGW-w64 GCC is used.
+//! supported backend compiler in 0.2; on Windows, Clang or MinGW-w64 GCC is used.
 
 mod func;
 

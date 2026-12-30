@@ -714,7 +714,7 @@ impl<'p> Checker<'p> {
                     }
                 }
                 TacticKind::Fuse => {
-                    self.warn("V0612", span, "`fuse` is not implemented in Vanta 0.3 and has no effect", "ignored tactic").help("the region runs as written");
+                    self.warn("V0612", span, "`fuse` is not implemented in Vanta 0.2 and has no effect", "ignored tactic").help("the region runs as written");
                 }
                 _ => {}
             }

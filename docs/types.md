@@ -1,6 +1,6 @@
 # Types
 
-This page describes every built-in type in Vanta 0.3: its size, its C
+This page describes every built-in type in Vanta 0.2: its size, its C
 equivalent, how literals get their type, which conversions are implicit, what
 `as` does, and which operations are checked at run time.
 
@@ -291,7 +291,7 @@ func main() -> i32 [
 `&&` and `||` short-circuit. `== !=` work on integers, floats, `bool`, `char`,
 `str`, pointers and enums without payloads. `< <= > >=` work on numbers,
 `char` and `str` (byte-wise). Comparisons cannot be chained: `a < b < c` is
-an error (V0102). In 0.3, `==` is not defined for structures, arrays or
+an error (V0102). In 0.2, `==` is not defined for structures, arrays or
 optionals; use pattern matching or `is_none()` for optionals.
 
 ## Arrays

@@ -1,4 +1,4 @@
-// Vanta 0.3: immutable locals, `mut`, `ask ... else`, ordered rules.
+// Vanta 0.2: immutable locals, `mut`, `ask ... else`, ordered rules.
 use std.io
 
 enum ParseError [ Empty, NotANumber ]

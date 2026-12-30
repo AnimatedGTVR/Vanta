@@ -12,7 +12,7 @@ native executable, so you also need **GCC or Clang**:
 | platform | supported C compilers |
 |---|---|
 | Linux | GCC 9+ or Clang 12+ (`cc`, `gcc` or `clang` on `PATH`) |
-| Windows | MinGW-w64 GCC (preferred) or Clang/LLVM; MSVC `cl.exe` is not supported in 0.3 |
+| Windows | MinGW-w64 GCC (preferred) or Clang/LLVM; MSVC `cl.exe` is not supported in 0.2 |
 
 Set `VANTA_CC` (or `cc` in `vanta.toml`) to choose a specific compiler.
 

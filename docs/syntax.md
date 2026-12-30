@@ -1,6 +1,6 @@
 # Vanta syntax cheat sheet
 
-One example per construct. Every block on this page compiles with Vanta 0.3.
+One example per construct. Every block on this page compiles with Vanta 0.2.
 Blocks that contain only statements are fragments: they compile when placed
 inside `func main() -> i32 [ ... ]` of a file that has `use std.io`.
 For the rules behind each construct, see the [language reference](spec.md).

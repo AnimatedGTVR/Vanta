@@ -1,8 +1,8 @@
-# Vanta 0.3 language reference
+# Vanta 0.2 language reference
 
-This document describes the language accepted by the Vanta 0.3 compiler. It is
+This document describes the language accepted by the Vanta 0.2 compiler. It is
 written from the compiler's parser and checker. Constructs that the parser
-accepts but the compiler does not support are marked **Not in 0.3**.
+accepts but the compiler does not support are marked **Not in 0.2**.
 
 For a quick overview see [syntax.md](syntax.md). Types are covered in detail
 in [types.md](types.md), ownership in [memory.md](memory.md).
@@ -301,7 +301,7 @@ hi, ada
 
 * The body is a block, `= expression`, or ordered rules (below).
 * Arguments may be named. Positional arguments come before named ones.
-  Parameters cannot have default values in 0.3.
+  Parameters cannot have default values in 0.2.
 * A function without `->` returns nothing (`void`). A function whose return
   type is not `void` must return on every path (V0230).
 * Functions cannot be nested and cannot capture locals.
@@ -697,7 +697,7 @@ Bindings of values that need drop refer to the matched value; they do not move
 out of it ([memory.md](memory.md#pattern-bindings-borrow)).
 
 Exhaustiveness is checked for `bool`, optionals, results and enums. Other
-types (integers, strings, ...) need an `else` or `_` arm. In 0.3 the check
+types (integers, strings, ...) need an `else` or `_` arm. In 0.2 the check
 looks only at the outermost pattern: `err(A)` and `err(B)` together do not
 cover `err(_)` even if `A` and `B` are all the variants, so add a catch-all arm
 or match the inner value separately.
@@ -942,7 +942,7 @@ a circle
 * Generic bounds use static dispatch; `dyn[I]` uses a vtable. `dyn[I]` is a
   view, so it cannot outlive the value it refers to, and `own self` methods
   cannot be called through it (V0237).
-* **Not in 0.3:** `static func` in interfaces. The parser accepts it, but a
+* **Not in 0.2:** `static func` in interfaces. The parser accepts it, but a
   static interface method must have a body and the body cannot construct
   `Self`, so it cannot be implemented usefully.
 * Marker interfaces (`Copy`, `Eq`, `Ord`, `Numeric`, `Integer`, `Float`,
@@ -1030,7 +1030,7 @@ Tactics:
 | `reduce` | regions | marks the accumulator for `simd` and `parallel` |
 | `unroll(n)` | regions, `while`, `each` | `#pragma GCC unroll n`; `n` from 1 to 64, default 4 |
 | `parallel` | regions | splits the loop across threads |
-| `fuse` | regions | accepted, but **not in 0.3**: warning V0612, no effect |
+| `fuse` | regions | accepted, but **not in 0.2**: warning V0612, no effect |
 
 Checked requirements:
 
@@ -1143,7 +1143,7 @@ bitwise and comparison operators, `&&` `||` `!`, `as` conversions,
 structure literals of constants. Constant arithmetic is checked: overflow and
 division by zero are compile-time errors (V0406).
 
-**Function calls are not evaluated at compile time in 0.3.** A `const`
+**Function calls are not evaluated at compile time in 0.2.** A `const`
 initializer that calls a function is rejected (V0403):
 
 <!-- fails -->
@@ -1158,7 +1158,7 @@ error[V0403]: constant value must be computable at compile time
  --> example.va:3:14
   |
 3 | const AREA = square(4)  // error[V0403]
-  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.3
+  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.2
 ```
 
 ### Static assertions
@@ -1252,7 +1252,7 @@ func main() -> i32 ! str [
 error: `main` returned an error
 ```
 
-The error value itself is not printed in 0.3. Command-line arguments come from `std.env`
+The error value itself is not printed in 0.2. Command-line arguments come from `std.env`
 (`env.args()`, `env.arg(i)`).
 
 A panic prints a message and the source location to standard error and exits
