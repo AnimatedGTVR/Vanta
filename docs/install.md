@@ -82,6 +82,19 @@ vanta run
 `vanta run` should print `Hello from hello!`. If it reports `no C compiler
 found`, install one of the compilers above or set `VANTA_CC`.
 
+## Editor setup
+
+**VS Code:** download `vanta-vscode-<version>.vsix` from the
+[releases page](https://github.com/AnimatedGTVR/Vanta/releases) and install it
+with **Extensions: Install from VSIX...** in the command palette. You get
+highlighting, errors as you type, hover, completion, go to definition and
+formatting.
+
+**Other editors:** any editor with a language server client can run
+`vanta lsp`; Vim syntax files are in `editors/vim`. See
+[editors/README.md](https://github.com/AnimatedGTVR/Vanta/blob/main/editors/README.md)
+for Neovim, Helix and others.
+
 ## Portable use
 
 The archives are self-contained. `bin/vanta` finds the standard library and
@@ -95,7 +108,7 @@ bin/vanta            the compiler, package manager and tools
 stdlib/              the standard library (use std.*)
 runtime/             the C runtime linked into programs
 packages/            the bundled source library (srclib)
-editors/             VS Code and Vim syntax support
+editors/             the VS Code extension and Vim syntax files
 examples/  docs/     examples and documentation
 install.sh | install.ps1
 ```

@@ -147,7 +147,7 @@ One `vanta` binary contains:
 | test runner | `test`, with `test "name" [ ... ]` blocks in sources and `tests/` |
 | formatter | `fmt`, `fmt --check` |
 | documentation | `doc` builds HTML from `///` comments |
-| editor support | `lsp` language server; syntax files for VS Code and Vim in [editors/](editors) |
+| editor support | `lsp` language server (errors, hover, completion, go to definition, formatting); a VS Code extension and Vim syntax in [editors/](editors) |
 | `tui` | an optional terminal view of a project |
 
 Dependencies come from local paths, git repositories, private registries and

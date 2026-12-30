@@ -325,9 +325,14 @@ supports:
 | diagnostics | on open, change and save |
 | document symbols | |
 | formatting | the same formatter as `vanta fmt` |
-| go to definition | for top-level items in the same file |
+| go to definition | top-level items in the file, and names from imported modules (`io.print` opens `stdlib/io.va`) |
+| hover | the signature and `///` documentation of functions, types, fields and methods; a short explanation of keywords and built-in types |
+| completion | names in scope, keywords and types; module members after `io.`; fields, methods and variants after `List.`, `self.` or a variable; module names after `use std.` |
 
-Hover and completion are not implemented in 0.2.
+Hover and completion read source code, not the type checker, so they work
+while a file has errors. The type of a variable for `x.` completion is taken
+from its declaration (`x = Name(...)`, `x: Name`); when it cannot be
+determined, no members are offered. Rename is not implemented.
 
 ### `vanta tui`
 

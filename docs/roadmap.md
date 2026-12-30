@@ -15,8 +15,8 @@ in the [specification](spec.md) and its gaps in [limitations.md](limitations.md)
 - **Result values as parameters and fields.**
 - **Saturating arithmetic** and unchecked indexing in `unsafe` code
   (wrapping `+%`, `-%`, `*%` exist today).
-- **Language server**: completion, hover, cross-file go-to-definition,
-  rename.
+- **Language server**: rename, find references, and completion that uses
+  the type checker.
 - **Standard library**: directory listing and file metadata, process output
   capture, buffered I/O, IPv6 and UDP, date and time formatting.
 

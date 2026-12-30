@@ -52,6 +52,22 @@ jobs:
           name: vanta-book
           path: target/book
 
+  vscode:
+    name: Package the VS Code extension
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+        working-directory: editors/vscode
+      - run: npx --yes @vscode/vsce@3 package --out vanta.vsix
+        working-directory: editors/vscode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vanta-vscode
+          path: editors/vscode/vanta.vsix
+
   test:
     name: Test (${{ matrix.os }})
     strategy:

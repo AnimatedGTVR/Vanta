@@ -2,21 +2,30 @@
 
 ## VS Code
 
-`editors/vscode` is a VS Code extension with syntax highlighting, bracket
-matching and comment toggling for `.va` files. To install it from source:
+`editors/vscode` is the VS Code extension: syntax highlighting, errors as you
+type, hover, completion, go to definition, outline and formatting. It runs
+`vanta lsp`, so install Vanta first.
+
+**From a release:** download `vanta-vscode-<version>.vsix` from the
+[releases page](https://github.com/AnimatedGTVR/Vanta/releases), then in VS
+Code run **Extensions: Install from VSIX...** from the command palette, or:
 
 ```sh
-# Linux and macOS
-ln -s "$PWD/editors/vscode" ~/.vscode/extensions/vanta-0.1.0
+code --install-extension vanta-vscode-0.2.0.vsix
 ```
 
-```powershell
-# Windows (PowerShell)
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.vscode\extensions\vanta-0.1.0" -Target "$PWD\editors\vscode"
+**From source** (needs Node.js):
+
+```sh
+cd editors/vscode
+npm install
+npx @vscode/vsce package --out vanta.vsix
+code --install-extension vanta.vsix
 ```
 
-Restart VS Code afterwards. The extension does not start the language server
-in 0.2; any editor with a generic LSP client can run `vanta lsp` (see below).
+If `vanta` is not on your PATH, set **Vanta: Path** (`vanta.path`) in the
+settings to the full path of the program. **Vanta: Restart Language Server**
+restarts it after you install a new version.
 
 ## Vim and Neovim
 
@@ -30,11 +39,11 @@ For Neovim use `~/.config/nvim/` instead of `~/.vim/`.
 
 ## Language server
 
-`vanta lsp` speaks the Language Server Protocol over stdin and stdout. In 0.2
-it provides diagnostics (syntax errors while typing, the full type and
-ownership check on open and save), document symbols, formatting, and go to
-definition for top-level items in the same file. Hover and completion are
-planned.
+`vanta lsp` speaks the Language Server Protocol over stdin and stdout. It
+provides diagnostics (syntax errors while typing, the full type and
+ownership check on open and save), document symbols, formatting, hover
+(signatures, docs and keyword explanations), completion (after `.` too) and
+go to definition, also into imported modules and the standard library.
 
 Neovim (0.11+):
 
