@@ -1,6 +1,7 @@
 name: Website
 
-# Builds the documentation book and publishes it as the Vanta website on
+# Builds the documentation book and the standard library API reference
+# (scripts/build_site.sh) and publishes them as the Vanta website on
 # GitHub Pages: https://animatedgtvr.github.io/Vanta/
 on:
   push:
@@ -26,7 +27,9 @@ jobs:
         run: |
           curl -fsSL https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: mdbook build
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the book and the standard library reference
+        run: scripts/build_site.sh
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

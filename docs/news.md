@@ -1,0 +1,52 @@
+# News
+
+## 2026-12-30: Vanta 0.2: immutable by default, and a website
+
+Vanta 0.2.0 is out. The big change: **variables no longer change unless you
+say so.**
+
+```vanta
+use std.io
+
+func main() -> i32 [
+    limit = 3          // cannot change
+    mut count = 0      // can change
+    while (count < limit) [
+        count += 1
+    ]
+    io.print(count)
+    return 0
+]
+```
+
+Forget a `mut` and the compiler points at the declaration and tells you
+where to add it. In the same spirit, a variable can no longer quietly reuse
+the name of one from an outer block.
+
+Two new ways to write everyday code:
+
+- **`ask ... else`** handles an error right where it happens:
+  `port = ask parse(text) else [ yield 8080 ]`.
+- **Rule functions** list results from top to bottom:
+
+```vanta
+func shipping(weight_kg: i32) -> i32
+    when weight_kg > 20: 30
+    when weight_kg > 5: 12
+    else: 5
+```
+
+And Vanta has a home on the web: this site, with [a tour of the
+language](tour.md), a page for people [coming from other
+languages](coming-from.md) (C#, Lua, C, C++, Rust, Go, Zig, Odin and more),
+and the full [standard library reference](std/index.html).
+
+Read the [release notes](release-notes/v0.2.0.md) for the details and how
+to upgrade from 0.1, or [download 0.2.0](https://github.com/AnimatedGTVR/Vanta/releases/tag/v0.2.0).
+
+## 2026-12-24: Vanta 0.1, the first release
+
+The first official release of the remade language: ownership-checked memory
+without a garbage collector, errors as values, a standard library of 19
+modules, a package manager, formatter, test runner and language server, for
+Linux and Windows. [Release notes](release-notes/v0.1.0.md).

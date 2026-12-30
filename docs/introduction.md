@@ -103,11 +103,13 @@ loops, your own types and error handling in about 15 minutes.
 
 <div class="vanta-cards vanta-cards-links">
 <a class="vanta-card" href="tour.html"><h3>A tour of Vanta</h3><p>The language, one small program at a time.</p></a>
+<a class="vanta-card" href="coming-from.html"><h3>Coming from another language</h3><p>Vanta next to C#, Lua, C, C++, Rust, Go, Zig, Odin and more.</p></a>
 <a class="vanta-card" href="getting-started.html"><h3>Your first project</h3><p>Projects, tests and the <code>vanta</code> command.</p></a>
 <a class="vanta-card" href="examples.html"><h3>Example programs</h3><p>Ten complete programs to read and run.</p></a>
 <a class="vanta-card" href="syntax.html"><h3>Cheat sheet</h3><p>Every construct with an example, on one page.</p></a>
-<a class="vanta-card" href="stdlib.html"><h3>Standard library</h3><p>Collections, strings, files, time, threads, networking.</p></a>
+<a class="vanta-card" href="std/index.html"><h3>Standard library API</h3><p>Every type and function: collections, strings, files, time, threads, networking.</p></a>
 <a class="vanta-card" href="spec.html"><h3>Language reference</h3><p>The exact rules, when you need them.</p></a>
+<a class="vanta-card" href="news.html"><h3>News</h3><p>What is new in Vanta 0.2.</p></a>
 </div>
 
 Vanta is young: version 0.2. The language will still change before 1.0, and
