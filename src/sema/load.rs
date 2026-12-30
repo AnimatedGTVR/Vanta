@@ -9,7 +9,6 @@
 use crate::diag::{Diagnostic, FileId, SourceFile, SourceMap};
 use crate::syntax::{ast, lexer, parser};
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
@@ -54,7 +53,7 @@ impl<'a> Loader<'a> {
 
     /// Parses one file into the source map.
     pub fn parse_file(&mut self, path: &Path) -> Option<(FileId, ast::File)> {
-        let text = match fs::read(path) {
+        let text = match files::read(path) {
             Ok(bytes) => match String::from_utf8(bytes) {
                 Ok(t) => t,
                 Err(_) => {
@@ -144,7 +143,7 @@ impl<'a> Loader<'a> {
             let rest = &segments[prefix.len()..];
             if rest.is_empty() {
                 if let Some(entry) = &root.entry {
-                    if entry.is_file() {
+                    if files::is_file(entry) {
                         return Some((path.to_string(), root.package.clone(), vec![entry.clone()]));
                     }
                 }
@@ -171,14 +170,13 @@ fn module_files(dir: &Path, segments: &[&str]) -> Option<Vec<PathBuf>> {
         file.push(s);
     }
     let single = file.with_extension("va");
-    if single.is_file() {
+    if files::is_file(&single) {
         return Some(vec![single]);
     }
-    if file.is_dir() {
-        let mut files: Vec<PathBuf> = fs::read_dir(&file)
-            .ok()?
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|e| e == "va") && p.is_file())
+    if files::is_dir(&file) {
+        let mut files: Vec<PathBuf> = files::list(&file)
+            .into_iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "va") && files::is_file(p))
             .filter(|p| !p.file_stem().is_some_and(|s| s.to_string_lossy().ends_with("_test")))
             .collect();
         files.sort();
@@ -187,4 +185,49 @@ fn module_files(dir: &Path, segments: &[&str]) -> Option<Vec<PathBuf>> {
         }
     }
     None
+}
+
+/// Where source files come from: the disk, or (for the browser playground,
+/// which has no file system) a set of files held in memory.
+pub mod files {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
+    thread_local! {
+        static MEMORY: RefCell<Option<BTreeMap<PathBuf, String>>> = const { RefCell::new(None) };
+    }
+
+    /// Reads all source files from `files` instead of the disk, on this thread.
+    pub fn use_memory(files: BTreeMap<PathBuf, String>) {
+        MEMORY.with(|m| *m.borrow_mut() = Some(files));
+    }
+
+    fn with_memory<T>(f: impl FnOnce(&BTreeMap<PathBuf, String>) -> T) -> Option<T> {
+        MEMORY.with(|m| m.borrow().as_ref().map(f))
+    }
+
+    pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+        match with_memory(|m| m.get(path).map(|t| t.clone().into_bytes())) {
+            Some(Some(bytes)) => Ok(bytes),
+            Some(None) => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no such file")),
+            None => std::fs::read(path),
+        }
+    }
+
+    pub fn is_file(path: &Path) -> bool {
+        with_memory(|m| m.contains_key(path)).unwrap_or_else(|| path.is_file())
+    }
+
+    pub fn is_dir(path: &Path) -> bool {
+        with_memory(|m| m.keys().any(|k| k.starts_with(path) && k != path)).unwrap_or_else(|| path.is_dir())
+    }
+
+    /// The entries directly inside a directory.
+    pub fn list(dir: &Path) -> Vec<PathBuf> {
+        if let Some(found) = with_memory(|m| m.keys().filter(|k| k.parent() == Some(dir)).cloned().collect()) {
+            return found;
+        }
+        std::fs::read_dir(dir).map(|it| it.filter_map(|e| e.ok().map(|e| e.path())).collect()).unwrap_or_default()
+    }
 }

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vanta Playground</title>
+<meta name="description" content="Write Vanta in your browser: see errors as you type, format your code and read the C it compiles to.">
+<meta property="og:title" content="Vanta Playground">
+<meta property="og:description" content="Write Vanta in your browser: see errors as you type, format your code and read the C it compiles to.">
+<meta property="og:image" content="https://animatedgtvr.github.io/Vanta/images/social-preview.png">
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="playground.css">
+<script>
+  // Follow the website's theme choice, else the system setting.
+  (function () {
+    var t = null;
+    try { t = JSON.parse(localStorage.getItem("mdbook-theme")); } catch (e) {}
+    var dark = t ? ["coal", "navy", "ayu"].indexOf(t) >= 0 : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.className = dark ? "dark" : "light";
+  })();
+</script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../index.html"><img src="../images/vanta-logo.png" class="logo logo-light" alt="Vanta"><img src="../images/vanta-logo-dark.png" class="logo logo-dark" alt="Vanta"><span>Playground</span></a>
+  <label class="examples">Example
+    <select id="examples"></select>
+  </label>
+  <div class="actions">
+    <button id="check" class="primary" title="Ctrl+Enter">Check</button>
+    <button id="format" title="Shift+Alt+F">Format</button>
+    <button id="show-c">Show C</button>
+    <button id="share">Share</button>
+  </div>
+  <nav class="links"><a href="../tour.html">Tour</a><a href="../syntax.html">Cheat sheet</a><a href="../install.html">Install</a></nav>
+</header>
+
+<main>
+  <section class="editor-pane">
+    <div class="editor" id="editor">
+      <div class="gutter" id="gutter" aria-hidden="true"></div>
+      <div class="code">
+        <pre class="highlight" id="highlight" aria-hidden="true"><code></code></pre>
+        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Vanta source code"></textarea>
+      </div>
+    </div>
+  </section>
+  <section class="output-pane">
+    <div class="status" id="status">Loading the compiler…</div>
+    <ul class="problems" id="problems"></ul>
+    <pre class="output" id="output"></pre>
+  </section>
+</main>
+
+<footer class="note">
+  The playground checks your program with the real Vanta compiler, running in
+  your browser. It cannot run programs: Vanta compiles to C, and running needs a C
+  compiler. <a href="../install.html">Install Vanta</a> to run them, it takes a minute.
+</footer>
+
+<script src="highlight.js"></script>
+<script src="vanta-highlight.js"></script>
+<script src="examples.js"></script>
+<script src="playground.js"></script>
+</body>
+</html>

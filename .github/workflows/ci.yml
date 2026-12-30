@@ -47,6 +47,11 @@ jobs:
           curl -fsSL https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: mdbook build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build the playground (the compiler as WebAssembly)
+        run: scripts/build_playground.sh
       - uses: actions/upload-artifact@v4
         with:
           name: vanta-book

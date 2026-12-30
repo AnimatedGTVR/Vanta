@@ -5,6 +5,7 @@
 <p class="vanta-sub">Native programs for Linux and Windows, with no garbage collector, no runtime and no null.</p>
 <div class="vanta-buttons">
 <a class="vanta-button vanta-button-primary" href="tour.html">Take the tour</a>
+<a class="vanta-button" href="playground/index.html">Try it in your browser</a>
 <a class="vanta-button" href="install.html">Install</a>
 <a class="vanta-button" href="https://github.com/AnimatedGTVR/Vanta">GitHub</a>
 </div>

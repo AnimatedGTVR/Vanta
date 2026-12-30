@@ -6,6 +6,7 @@
 
 - [Install Vanta](install.md)
 - [A tour of Vanta](tour.md)
+- [Playground](playground.md)
 - [Coming from another language](coming-from.md)
 - [Your first project](getting-started.md)
 - [Example programs](examples.md)

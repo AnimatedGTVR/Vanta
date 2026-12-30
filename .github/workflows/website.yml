@@ -28,7 +28,9 @@ jobs:
           curl -fsSL https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build the book and the standard library reference
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build the book, the standard library reference and the playground
         run: scripts/build_site.sh
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -1,5 +1,20 @@
 # News
 
+## 2026-12-30: A playground, editor support, and compile-time functions
+
+- **[The playground](playground.md)**: write Vanta in your browser and see
+  errors as you type. It runs the real compiler, built to WebAssembly.
+- **VS Code**: the extension now shows errors, hover documentation and
+  completion, and jumps to definitions, also into the standard library. Get
+  `vanta-vscode-<version>.vsix` from the next release, or build it from
+  `editors/vscode`. Other editors get the same through `vanta lsp`.
+- **Constants can call functions**: `const TABLE = build_table()` runs the
+  function while compiling.
+- **`match` can move values out**: `match load() [ ok(file): keep(file) ... ]`
+  no longer needs `unwrap`.
+
+These are on `main` now and will be in the next release.
+
 ## 2026-12-30: Vanta 0.2: immutable by default, and a website
 
 Vanta 0.2.0 is out. The big change: **variables no longer change unless you

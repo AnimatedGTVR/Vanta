@@ -21,6 +21,8 @@ before 1.0, minor versions may change the language.
 - `vanta lsp`: hover (signatures, `///` docs, keyword explanations),
   completion (names, keywords, members after `.`, modules after `use std.`)
   and go to definition into imported modules and the standard library.
+- A browser playground on the website: the compiler built to WebAssembly
+  (`playground/`) checks, formats and shows the C of a program as you type.
 - The VS Code extension starts the language server, has `vanta.path` and
   **Vanta: Restart Language Server**, and is attached to each release as
   `vanta-vscode-<version>.vsix`.

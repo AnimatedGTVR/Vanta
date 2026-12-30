@@ -8,6 +8,7 @@ ahead of time to native executables and libraries for Linux and Windows.
 
 **[Website and documentation](https://animatedgtvr.github.io/Vanta/)** ·
 [A tour of Vanta](https://animatedgtvr.github.io/Vanta/tour.html) ·
+[Playground](https://animatedgtvr.github.io/Vanta/playground/) ·
 [Install](https://animatedgtvr.github.io/Vanta/install.html)
 
 ```vanta
