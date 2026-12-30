@@ -1,0 +1,6 @@
+func main() -> i32 [
+    total = 1
+    total += 2
+    return total
+]
+//! V0308

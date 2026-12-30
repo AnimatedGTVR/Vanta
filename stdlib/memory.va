@@ -17,7 +17,7 @@ extern "vt_copy" func rt_copy(dst: ptr[u8], src: ptr[u8], n: usize)
 /// of `T`. Panics when memory runs out or `n * sizeof[T]` overflows.
 /// Release it with `free[T](p, n)` using the same `n`.
 public unsafe func alloc[T](n: usize) -> ptr[T] [
-    p: ptr[T] = null
+    mut p: ptr[T] = null
     unsafe [
         p = rt_alloc(n * sizeof[T], alignof[T]) as ptr[T]
     ]
@@ -44,7 +44,7 @@ public unsafe func copy[T](dst: ptr[T], src: ptr[T], n: usize) [
 /// Copies as many elements as fit from `src` into `dst` and returns how many
 /// were copied: the smaller of the two lengths.
 public func copy_span[T: Copy](mut dst: span[T], src: span[T]) -> usize [
-    n = dst.len()
+    mut n = dst.len()
     when (src.len() < n) [
         n = src.len()
     ]
@@ -86,7 +86,7 @@ public type Buffer[T: Copy] [
 
     /// A buffer of `n` elements, each set to `fill`.
     public static func filled(n: usize, fill: T) -> Buffer[T] [
-        b = Buffer[T]()
+        mut b = Buffer[T]()
         when (n > 0) [
             unsafe [
                 b.data = alloc[T](n)
@@ -101,7 +101,7 @@ public type Buffer[T: Copy] [
 
     /// A buffer holding a copy of `items`.
     public static func from(items: span[T]) -> Buffer[T] [
-        b = Buffer[T]()
+        mut b = Buffer[T]()
         when (items.len() > 0) [
             unsafe [
                 b.data = alloc[T](items.len())
@@ -159,7 +159,7 @@ public type Buffer[T: Copy] [
 
     /// The elements as a read-only span.
     public func as_span() -> span[T] [
-        s: span[T] = []
+        mut s: span[T] = []
         when (self.length > 0) [
             unsafe [
                 s = raw_span[T](self.data, self.length)
@@ -170,7 +170,7 @@ public type Buffer[T: Copy] [
 
     /// The elements as a span that can be written through.
     public func as_mut_span(mut self) -> span[T] [
-        s: span[T] = []
+        mut s: span[T] = []
         when (self.length > 0) [
             unsafe [
                 s = raw_span[T](self.data, self.length)

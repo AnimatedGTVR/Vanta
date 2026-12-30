@@ -74,7 +74,7 @@ func use_check(n: i32) -> i32 ! Fail [
 
 func sum_span(data: span[i32]) -> i32 [
     region total [
-        acc: i32 = 0
+        mut acc: i32 = 0
         each v in data [
             acc += v
         ]
@@ -87,7 +87,7 @@ func main() -> i32 [
     io.print(area(Shape.Circle(2.0)))
     io.print(area(Shape.Rect(3.0, 4.5)))
     io.print(area(Shape.Empty))
-    p = Point(x: 3, y: 4)
+    mut p = Point(x: 3, y: 4)
     p.shift(10)
     io.print(p.sum())
     n = Named("widget", 7)
@@ -105,7 +105,7 @@ func main() -> i32 [
     ]
     numbers: i32[5] = [1, 2, 3, 4, 5]
     io.print(sum_span(numbers))
-    total = 0
+    mut total = 0
     each i, v in numbers [
         when (i % 2 == 0) [
             continue
@@ -113,7 +113,7 @@ func main() -> i32 [
         total += v
     ]
     io.print(total)
-    s = String.from("abc")
+    mut s = String.from("abc")
     defer io.print("deferred")
     each c in "héllo" [
         s.push_char(c)

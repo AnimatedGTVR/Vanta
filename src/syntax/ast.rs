@@ -463,17 +463,19 @@ pub struct EachBinding {
 pub enum StmtKind {
     Expr(Expr),
     /// `target = value`, `target += value`. A plain name that is not yet bound
-    /// declares a new local.
+    /// declares a new local that cannot change (`mut name = value` declares one that can).
     Assign {
         target: Expr,
         op: AssignOp,
         value: Expr,
     },
-    /// `name: T = value`
+    /// `name: T = value`, `mut name = value`, `mut name: T = value`, `mut buf: u8[64]`.
+    /// Without `mut` the variable cannot change after it is initialized.
     Decl {
         name: Ident,
-        ty: TypeExpr,
+        ty: Option<TypeExpr>,
         value: Option<Expr>,
+        mutable: bool,
     },
     /// `const NAME = value` inside a function.
     Const {

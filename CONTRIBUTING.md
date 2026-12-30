@@ -86,10 +86,17 @@ changes a module's status, an update to `stdlib/STATUS.md`.
 Describe what the code does today. Features that are planned go in
 [docs/roadmap.md](docs/roadmap.md), and known gaps in
 [docs/limitations.md](docs/limitations.md). Examples in the documentation
-must compile: `python3 scripts/check_docs.py docs/*.md README.md` checks
+must compile: `python3 scripts/check_docs.py docs/*.md docs/release-notes/v0.3.0.md README.md` checks
 every `vanta` block (CI runs it). Mark a block `<!-- run -->` to compare its
 output with the `text` block after it, `<!-- fails -->` for an intentional
 error, and `<!-- skip -->` for grammar sketches.
+
+The documentation is also built as a book with
+[mdBook](https://rust-lang.github.io/mdBook/): `book.toml` is in the
+repository root, the table of contents is `docs/SUMMARY.md`, and
+`mdbook serve --open` previews it (the output goes to `target/book`). A new
+page must be added to `docs/SUMMARY.md` to appear in the book. Link to files
+outside `docs/` with a full GitHub URL so the link works in the book too.
 
 Benchmark and safety results must come from running `benchmarks/run.py` and
 `safety/run.py`. Do not edit result tables by hand.

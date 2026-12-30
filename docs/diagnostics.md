@@ -1,6 +1,6 @@
 # Diagnostics
 
-Every error and warning from the Vanta 0.1 compiler has a code `Vnnnn`. This
+Every error and warning from the Vanta 0.3 compiler has a code `Vnnnn`. This
 page lists all of them with their meaning, a fix, and a program that
 triggers the diagnostic, followed by the exact message the compiler prints
 (`--color=never`; `example.va` stands for the file name). Every example on
@@ -25,6 +25,7 @@ left out of the examples.
 | [V0003](#v0003) | warning | value discarded |
 | [V0004](#v0004) | warning | constant condition |
 | [V0005](#v0005) | warning | unreachable match arm |
+| [V0006](#v0006) | warning | `mut` local never changes |
 | [V0100](#v0100) | error | unreadable source |
 | [V0101](#v0101) | error | invalid token |
 | [V0102](#v0102) | error | syntax error |
@@ -211,7 +212,7 @@ Fix: Assign the value or remove the statement.
 ```vanta
 // warning[V0003] (intentional)
 func main() -> i32 [
-    x = 1
+    mut x = 1
     x + 1
     x = 2
     return 0
@@ -272,6 +273,31 @@ warning[V0005]: unreachable match arm
   |
 4 |     1: 1
   |     ^^^^ an earlier arm matches everything
+```
+
+### V0006
+
+**`mut` local never changes** (warning). A local is declared with `mut`, but nothing assigns or changes it.
+
+Fix: Remove `mut`.
+
+<!-- warns -->
+```vanta
+// warning[V0006] (intentional)
+func main() -> i32 [
+    mut limit = 10
+    return limit
+]
+```
+
+```text
+warning[V0006]: `limit` is declared `mut` but never changes
+ --> example.va:3:9
+  |
+3 |     mut limit = 10
+  |         ^^^^^ never changed
+  |
+  = help: remove `mut`: `limit = ...`
 ```
 
 ## Lexer and parser
@@ -946,7 +972,7 @@ Fix: Use a method or compare fields; for strings use `push`.
 ```vanta
 // error[V0221] (intentional)
 func main() -> i32 [
-    s = String.from("a")
+    mut s = String.from("a")
     s += "b"
     return 0
 ]
@@ -1930,7 +1956,7 @@ func append(mut dst: String, src: str) [
 ]
 
 func main() -> i32 [
-    s = String.from("ab")
+    mut s = String.from("ab")
     append(s, s.as_str())
     return 0
 ]
@@ -1949,9 +1975,9 @@ error[V0307]: `s` is passed as `mut` and also used in another argument
 
 ### V0308
 
-**write to read-only value** (error). A read-only parameter, view or reference is changed.
+**write to read-only value** (error). A local declared without `mut`, a read-only parameter, a view or a reference is changed.
 
-Fix: Declare the parameter `mut` (or wrap the change in `claim mut p [ ... ]`).
+Fix: Declare the local with `mut`, declare the parameter `mut` (or wrap the change in `claim mut p [ ... ]`).
 
 <!-- fails -->
 ```vanta
@@ -1969,6 +1995,28 @@ error[V0308]: cannot call a mutating method on parameter `s`: parameters are rea
   |     ^^^^^^^^^^^ read-only parameter
   |
   = help: claim it for the change: `claim mut s [ ... ]`, or declare `mut s`
+```
+
+<!-- fails -->
+```vanta
+// error[V0308] (intentional)
+func main() -> i32 [
+    total = 1
+    total += 2
+    return total
+]
+```
+
+```text
+error[V0308]: cannot assign to `total`: it was declared without `mut`
+ --> example.va:4:5
+  |
+3 |     total = 1
+  |     ----- declared here
+4 |     total += 2
+  |     ^^^^^ cannot change
+  |
+  = help: declare it with `mut total = ...` if it changes
 ```
 
 ### V0309
@@ -2281,7 +2329,7 @@ error[V0403]: constant value must be computable at compile time
  --> example.va:4:14
   |
 4 | const AREA = square(4)
-  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.1
+  |              ^^^^^^^^^ calls `square`; function calls are not evaluated at compile time in Vanta 0.3
 ```
 
 ### V0404
@@ -2468,7 +2516,7 @@ error[V0503]: `str` is a built-in type name
 
 ### V0504
 
-**duplicate declaration** (error). A name is declared twice in the same scope (items, fields, variants, parameters, `name: T` locals).
+**duplicate declaration** (error). A name is declared twice in the same scope (items, fields, variants, parameters, locals). A local cannot reuse the name of a variable in an enclosing block either.
 
 Fix: Rename or remove one declaration.
 
@@ -2486,10 +2534,12 @@ func main() -> i32 [
 error[V0504]: `x` is already declared in this block
  --> example.va:4:5
   |
+3 |     x: i32 = 1
+  |     - first declared here
 4 |     x: i32 = 2
-  |     ^ redeclared
+  |     ^ declared again
   |
-  = help: assign without a type to change it: `x = ...`
+  = help: assign to change it: `x = ...`, or choose another name
 ```
 
 ### V0506
@@ -2869,7 +2919,7 @@ Fix: Use `unroll(1)` to `unroll(64)`; other tactics take no argument.
 // error[V0601] (intentional)
 func sum(xs: span[f64]) -> f64 [
     region total [
-        acc = 0.0
+        mut acc = 0.0
         each x in xs [ acc += x ]
         yield acc
     ] -> result by unroll(100)
@@ -2896,7 +2946,7 @@ Fix: Use inline, noinline, hot, cold, simd, parallel, reduce, unroll or fuse.
 // error[V0602] (intentional)
 func sum(xs: span[f64]) -> f64 [
     region total [
-        acc = 0.0
+        mut acc = 0.0
         each x in xs [ acc += x ]
         yield acc
     ] -> result by vectorize
@@ -3023,7 +3073,7 @@ Fix: Use an `each` loop over a range.
 ```vanta
 // warning[V0607] (intentional)
 func main() -> i32 [
-    i = 0
+    mut i = 0
     while (i < 10) [
         i += 1
     ] by simd
@@ -3108,7 +3158,7 @@ Fix: Rewrite the loop to that shape, or drop `reduce`.
 // error[V0610] (intentional)
 func sum(xs: span[f64]) -> f64 [
     region total [
-        acc = 0.0
+        mut acc = 0.0
         each x in xs [ acc = acc + x ]
         yield acc
     ] -> result by reduce
@@ -3137,7 +3187,7 @@ Fix: Simplify the loop; use `reduce` for accumulators.
 // error[V0611] (intentional)
 func f(n: i64) -> i64 [
     region r [
-        total: i64 = 0
+        mut total: i64 = 0
         each i in 0..n [
             when (i > 5) [ break ]
             total += i
@@ -3160,7 +3210,7 @@ error[V0611]: region `r` cannot run in parallel: iterations cannot `break` or `c
 
 ### V0612
 
-**`fuse` not implemented** (warning). `fuse` is accepted but has no effect in 0.1.
+**`fuse` not implemented** (warning). `fuse` is accepted but has no effect in 0.3.
 
 Fix: Remove it.
 
@@ -3169,7 +3219,7 @@ Fix: Remove it.
 // warning[V0612] (intentional)
 func sum(xs: span[f64]) -> f64 [
     region total [
-        acc = 0.0
+        mut acc = 0.0
         each x in xs [ acc += x ]
         yield acc
     ] -> result by fuse
@@ -3178,7 +3228,7 @@ func sum(xs: span[f64]) -> f64 [
 ```
 
 ```text
-warning[V0612]: `fuse` is not implemented in Vanta 0.1 and has no effect
+warning[V0612]: `fuse` is not implemented in Vanta 0.3 and has no effect
  --> example.va:3:5
   |
 3 |     region total [
@@ -3285,7 +3335,7 @@ func fill(mut x: i32) [
 ]
 
 func main() -> i32 [
-    v = 0
+    mut v = 0
     task t = spawn fill(v)
     await t
     return v
@@ -3467,7 +3517,7 @@ error[V0804]: calling an `extern` function requires `unsafe`
 
 Fix: Report it with the program; try rewriting the expression in the meantime.
 
-This program hits a known 0.1 bug (float `%` on two literals) and is reported by `vanta build example.va`:
+This program hits a known 0.3 bug (float `%` on two literals) and is reported by `vanta build example.va`:
 
 <!-- skip -->
 ```vanta

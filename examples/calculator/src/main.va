@@ -25,7 +25,7 @@ type Parser [
     ]
 
     func number(mut self) -> i64 ! CalcError [
-        value: i64 = 0
+        mut value: i64 = 0
         start = self.pos
         while (self.peek() >= '0' as u8 && self.peek() <= '9' as u8) [
             digit = (self.peek() - '0' as u8) as i64
@@ -63,7 +63,7 @@ type Parser [
     ]
 
     func term(mut self) -> i64 ! CalcError [
-        left = try self.factor()
+        mut left = try self.factor()
         while (true) [
             self.skip_spaces()
             op = self.peek()
@@ -81,7 +81,7 @@ type Parser [
     ]
 
     func expr(mut self) -> i64 ! CalcError [
-        left = try self.term()
+        mut left = try self.term()
         while (true) [
             self.skip_spaces()
             op = self.peek()
@@ -99,7 +99,7 @@ type Parser [
 ]
 
 func evaluate(text: str) -> i64 ! CalcError [
-    p = Parser(text: text)
+    mut p = Parser(text: text)
     v = try p.expr()
     p.skip_spaces()
     when (p.pos < text.len()) [ fail CalcError.UnexpectedChar(p.peek() as char) ]

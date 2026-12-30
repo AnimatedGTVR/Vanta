@@ -1,0 +1,6 @@
+func sign(n: i32) -> i32
+    when n > 0: 1
+    when n < 0: -1
+
+func main() -> i32 = sign(2)
+//! V0102

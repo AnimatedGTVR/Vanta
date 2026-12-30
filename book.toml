@@ -1,0 +1,25 @@
+[book]
+title = "The Vanta Book"
+description = "The Vanta programming language: guide, reference, standard library and tools."
+authors = ["The Vanta contributors"]
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/AnimatedGTVR/Vanta"
+edit-url-template = "https://github.com/AnimatedGTVR/Vanta/edit/main/{path}"
+additional-js = ["docs/theme/vanta-highlight.js"]
+additional-css = ["docs/theme/vanta.css"]
+default-theme = "light"
+preferred-dark-theme = "navy"
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.search]
+limit-results = 40

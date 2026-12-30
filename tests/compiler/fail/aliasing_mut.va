@@ -3,7 +3,7 @@ func both(mut a: i32, mut b: i32) [
 ]
 
 func main() -> i32 [
-    x = 1
+    mut x = 1
     both(x, x)
     return x
 ]

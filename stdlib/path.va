@@ -41,7 +41,7 @@ func root_len(p: str) -> usize [
 func trim_trailing(p: str) -> str [
     b = p.bytes()
     root = root_len(p)
-    n = b.len()
+    mut n = b.len()
     while (n > root && is_separator(b[n - 1])) [
         n -= 1
     ]
@@ -51,7 +51,7 @@ func trim_trailing(p: str) -> str [
 // Position just after the last separator in `p`, or 0.
 func after_last_separator(p: str) -> usize [
     b = p.bytes()
-    i = b.len()
+    mut i = b.len()
     while (i > 0) [
         when (is_separator(b[i - 1])) [
             return i
@@ -77,7 +77,7 @@ public func join(a: str, b: str) -> String [
     when (a.len() == 0 || is_absolute(b)) [
         return String.from(b)
     ]
-    out = String.from(a)
+    mut out = String.from(a)
     when (b.len() == 0) [
         return out
     ]
@@ -97,7 +97,7 @@ public func file_name(p: str) -> str [
     when (t.len() == root) [
         return ""
     ]
-    start = after_last_separator(t)
+    mut start = after_last_separator(t)
     when (start < root) [
         start = root
     ]
@@ -144,7 +144,7 @@ public func parent(p: str) -> str? [
         return t[0..root]
     ]
     // Drop the separator(s) before the last component.
-    end = start
+    mut end = start
     b = t.bytes()
     while (end > root && is_separator(b[end - 1])) [
         end -= 1
@@ -156,7 +156,7 @@ public func parent(p: str) -> str? [
 /// empty `ext` removes the extension.
 public func with_extension(p: str, ext: str) -> String [
     name = file_name(p)
-    keep = p.len()
+    mut keep = p.len()
     when (strings.rfind(name, ".") is some(i)) [
         when (i > 0) [
             // `name` ends where the trimmed path ends.
@@ -167,7 +167,7 @@ public func with_extension(p: str, ext: str) -> String [
     when (name.len() > 0 && keep == p.len()) [
         keep = trim_trailing(p).len()
     ]
-    out = String.from(p[0..keep])
+    mut out = String.from(p[0..keep])
     when (ext.len() > 0) [
         out.push(".")
         out.push(ext)

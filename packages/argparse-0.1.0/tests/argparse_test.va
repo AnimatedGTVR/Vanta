@@ -4,13 +4,13 @@ use argparse [Parser, ArgError]
 use std.collections [List]
 
 func list(items: span[str]) -> List[String] [
-    out = List[String]()
+    mut out = List[String]()
     each s in items [ out.push(String.from(s)) ]
     return out
 ]
 
 func parser() -> Parser [
-    p = Parser()
+    mut p = Parser()
     p.flag("verbose", "v")
     p.option("out", "o")
     return p

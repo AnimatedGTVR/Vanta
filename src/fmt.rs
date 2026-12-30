@@ -116,6 +116,7 @@ pub fn format_source(src: &str) -> Result<String, String> {
     let mut prev: Option<Item> = None;
     let mut prev_unary = false;
     let mut continuation = false;
+    let mut prev_rule = false;
     for (idx, item) in items.iter().enumerate() {
         let span = item.span();
         let nl = match prev {
@@ -145,7 +146,16 @@ pub fn format_source(src: &str) -> Result<String, String> {
             let starts_dot = matches!(item, Item::Tok(t) if t.kind == Tk::Dot);
             // Contract clauses sit one level inside the declaration they belong to.
             let contract = matches!(item, Item::Tok(t) if matches!(t.kind, Tk::Require | Tk::Ensure));
-            if !closes && (continuation || starts_dot || contract) {
+            // So do ordered rules: `when cond: value` and `else: value` lines.
+            // (A match arm can be `else: value` too; a rule `else` follows a rule `when` line.)
+            let rule = match item {
+                Item::Tok(t) if t.kind == Tk::When => is_rule_line(&items[idx..], src),
+                Item::Tok(t) if t.kind == Tk::Else => prev_rule && is_rule_line(&items[idx..], src),
+                Item::Comment(_) => prev_rule,
+                _ => false,
+            };
+            prev_rule = rule;
+            if !closes && (continuation || starts_dot || contract || rule) {
                 indent += 1;
             }
             let _ = blocks;
@@ -201,6 +211,26 @@ pub fn format_source(src: &str) -> Result<String, String> {
     let result = tidy(&out);
     verify(src, &result)?;
     Ok(result)
+}
+
+/// The line starting at `items[0]` (`when` or `else`) is an ordered rule: a `:` comes
+/// before any `[` outside parentheses, on the same line.
+fn is_rule_line(items: &[Item], src: &str) -> bool {
+    let mut depth = 0i32;
+    for (i, it) in items.iter().enumerate() {
+        if i > 0 && src[items[i - 1].span().end as usize..it.span().start as usize].contains('\n') {
+            return false;
+        }
+        let Item::Tok(t) = it else { continue };
+        match t.kind {
+            Tk::LParen => depth += 1,
+            Tk::RParen => depth -= 1,
+            Tk::LBracket if depth == 0 => return false,
+            Tk::Colon if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn space_between(a: Tk, b: Tk, a_unary: bool, source_space: bool) -> bool {
@@ -396,6 +426,12 @@ mod tests {
         let once = format_source(src).unwrap();
         assert_eq!(once, "func f() [\n    x = 1\n\n    y = -x\n]\n");
         assert_eq!(format_source(&once).unwrap(), once);
+    }
+
+    #[test]
+    fn rules_are_indented() {
+        let src = "func sign(n: i32) -> i32\nwhen n > 0: 1\n      when n < 0: -1\nelse: 0\n";
+        assert_eq!(format_source(src).unwrap(), "func sign(n: i32) -> i32\n    when n > 0: 1\n    when n < 0: -1\n    else: 0\n");
     }
 
     #[test]

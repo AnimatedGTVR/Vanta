@@ -66,6 +66,12 @@ pub(crate) struct LocalInfo {
     pub view_mut: bool,
     /// Parameter explicitly declared `mut` (writes allowed without `claim`).
     pub declared_mut: bool,
+    /// Local declared without `mut`: it cannot change after it is initialized.
+    pub immutable: bool,
+    /// Local declared with `mut`.
+    pub declared_with_mut: bool,
+    /// Assigned, changed or borrowed by a view (for the "`mut` but never changes" warning).
+    pub changed: bool,
 }
 
 pub(crate) struct FnState {
@@ -172,12 +178,21 @@ impl<'p> Checker<'p> {
         let scope = f.scopes.pop().unwrap();
         let locals = scope.locals;
         let unused: Vec<LocalId> = locals.iter().copied().filter(|l| !f.locals[l.0 as usize].used && !f.locals[l.0 as usize].name.starts_with('_')).collect();
-        for l in unused {
+        for l in &unused {
             let local = &self.fsr().locals[l.0 as usize];
             if local.param.is_none() {
                 let (name, span) = (local.name.clone(), local.span);
                 self.warn("V0001", span, format!("unused variable `{name}`"), "never read")
                     .help(format!("remove it, or name it `_{name}` if that is intentional"));
+            }
+        }
+        for l in &locals {
+            let info = &self.fsr().info[l.0 as usize];
+            let local = &self.fsr().locals[l.0 as usize];
+            if info.declared_with_mut && !info.changed && !unused.contains(l) && !local.name.starts_with('_') {
+                let (name, span) = (local.name.clone(), local.span);
+                self.warn("V0006", span, format!("`{name}` is declared `mut` but never changes"), "never changed")
+                    .help(format!("remove `mut`: `{name} = ...`"));
             }
         }
         locals
@@ -192,7 +207,15 @@ impl<'p> Checker<'p> {
         let id = LocalId(f.locals.len() as u32);
         f.locals.push(Local { name: name.to_string(), ty, span, param, is_ref: false, used: param.is_some() });
         let depth = f.scopes.len() - 1;
-        f.info.push(LocalInfo { depth: if param.is_some() { 0 } else { depth }, roots: Vec::new(), view_mut: false, declared_mut: false });
+        f.info.push(LocalInfo {
+            depth: if param.is_some() { 0 } else { depth },
+            roots: Vec::new(),
+            view_mut: false,
+            declared_mut: false,
+            immutable: false,
+            declared_with_mut: false,
+            changed: false,
+        });
         let scope = f.scopes.last_mut().unwrap();
         scope.names.insert(name.to_string(), id);
         scope.locals.push(id);
@@ -799,6 +822,17 @@ pub fn stmt_diverges(s: &Stmt) -> bool {
         StmtKind::While(cond, body, _) => matches!(cond.kind, ExprKind::Bool(true)) && !contains_break(body),
         _ => false,
     }
+}
+
+/// The block always leaves through `return`, `fail`, `break` or `continue` (used by
+/// value blocks such as `ask ... else [ continue ]`; unlike `stmt_diverges`, a loop jump counts).
+pub fn block_leaves(b: &Block) -> bool {
+    b.stmts.last().is_some_and(|s| match &s.kind {
+        StmtKind::Break | StmtKind::Continue => true,
+        StmtKind::When(_, t, Some(e)) => block_leaves(t) && block_leaves(e),
+        StmtKind::Block(x) | StmtKind::Unsafe(x) => block_leaves(x),
+        _ => stmt_diverges(s),
+    })
 }
 
 fn contains_break(b: &Block) -> bool {

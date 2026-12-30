@@ -5,7 +5,7 @@ func bump(mut counter: i64) [
 ]
 
 func main() -> i32 [
-    counter: i64 = 0
+    mut counter: i64 = 0
     task a = spawn bump(counter)
     task b = spawn bump(counter)
     await a

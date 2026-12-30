@@ -4,14 +4,14 @@ use std.memory
 const N: usize = 20000000
 
 func main() -> i32 [
-    composite = memory.Buffer[bool].filled(N, false)
+    mut composite = memory.Buffer[bool].filled(N, false)
     flags = composite.as_mut_span()
-    count = 0
-    i: usize = 2
+    mut count = 0
+    mut i: usize = 2
     while (i < N) [
         when (!flags[i]) [
             count += 1
-            j = i * i
+            mut j = i * i
             while (j < N) [
                 flags[j] = true
                 j += i

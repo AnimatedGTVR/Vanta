@@ -3,7 +3,7 @@ if exists("b:current_syntax")
   finish
 endif
 
-syn keyword vantaControl when else while each in break continue return match yield defer try fail spawn await task
+syn keyword vantaControl when else while each in break continue return match yield defer try ask fail spawn await task
 syn keyword vantaKeyword module use as with impl for const var static property init deinit claim region by compile require ensure assert unsafe extern export is test
 syn keyword vantaDecl func type enum interface alias nextgroup=vantaName skipwhite
 syn keyword vantaModifier public private internal mut own ref

@@ -1,7 +1,7 @@
 use std.io
 
 func main() -> i32 [
-    s = String.from("abc")
+    mut s = String.from("abc")
     each c in s.as_str() [
         s.push_char('x')
     ]

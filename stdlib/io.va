@@ -13,7 +13,7 @@ func write_fd(fd: i32, text: str) [
 
 /// Writes a value and a newline to standard output.
 public func print[T: Display](value: T) [
-    f = Formatter()
+    mut f = Formatter()
     value.fmt(f)
     f.write_byte(10)
     write_fd(1, f.text())
@@ -21,14 +21,14 @@ public func print[T: Display](value: T) [
 
 /// Writes a value to standard output without a newline.
 public func write[T: Display](value: T) [
-    f = Formatter()
+    mut f = Formatter()
     value.fmt(f)
     write_fd(1, f.text())
 ]
 
 /// Writes a value and a newline to standard error.
 public func eprint[T: Display](value: T) [
-    f = Formatter()
+    mut f = Formatter()
     value.fmt(f)
     f.write_byte(10)
     write_fd(2, f.text())
@@ -43,14 +43,14 @@ extern "vt_rt_free_buffer" func rt_free_buffer(p: ptr[u8])
 /// buffered `stdin`.
 public func read_line() -> String? [
     data: ptr[u8] = null
-    n: i64 = 0
+    mut n: i64 = 0
     unsafe [
         n = rt_read_line(addr(data))
     ]
     when (n < 0) [
         return none
     ]
-    line = String()
+    mut line = String()
     unsafe [
         bytes = raw_span[u8](data, n as usize)
         push_lossy(line, bytes)
@@ -66,11 +66,11 @@ public func push_lossy(mut out: String, bytes: span[u8]) [
         out.push(text)
         return
     ]
-    i: usize = 0
+    mut i: usize = 0
     while (i < bytes.len()) [
-        taken = false
+        mut taken = false
         // Try the longest valid sequence first (UTF-8 sequences are 1 to 4 bytes).
-        len: usize = 4
+        mut len: usize = 4
         while (len >= 1 && !taken) [
             when (i + len <= bytes.len()) [
                 when (utf8_str(bytes[i..i + len]) is some(piece)) [

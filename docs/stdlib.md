@@ -4,7 +4,7 @@ The standard library is written in Vanta (`stdlib/*.va`), with small C
 helpers in the runtime (`runtime/vanta_rt.c`) for operating-system calls. Every
 module has a POSIX (Linux) and a Win32 implementation of its system calls.
 The per-module status, platforms and known limitations are listed in
-[`stdlib/STATUS.md`](../stdlib/STATUS.md); `vanta doc --std` generates HTML
+[`stdlib/STATUS.md`](https://github.com/AnimatedGTVR/Vanta/blob/main/stdlib/STATUS.md); `vanta doc --std` generates HTML
 reference pages from the `///` comments.
 
 ```vanta
@@ -19,19 +19,19 @@ use std.fs as files              // or rename the module
 
 | module | contents | status |
 |---|---|---|
-| `std.core` | `String`, `Formatter`, `Display`, `AsStr`, `AsSpan`, `Index`, `Iterator`, marker interfaces (`Copy`, `Eq`, `Ord`, `Numeric`, `Integer`, `Float`, `Send`), `concat`, `to_string` | stable for 0.1 |
+| `std.core` | `String`, `Formatter`, `Display`, `AsStr`, `AsSpan`, `Index`, `Iterator`, marker interfaces (`Copy`, `Eq`, `Ord`, `Numeric`, `Integer`, `Float`, `Send`), `concat`, `to_string` | stable for 0.3 |
 | `std.io` | `print`, `write`, `eprint`, `read_line` | minimal |
-| `std.memory` | `alloc`, `free`, `copy` (unsafe), `replace`, `swap`, `copy_span`, `Buffer[T]` | stable for 0.1 |
-| `std.collections` | `List[T]`, `Map[K, V]`, `Set[T]`, `Hash`, `sort`, `contains` | stable for 0.1 |
-| `std.strings` | searching, trimming, `split`, `lines`, `join`, case conversion, `replace`, `parse_int`, `parse_float` | stable for 0.1 |
-| `std.math` | `abs`, `min`, `max`, `clamp`, `sqrt`, `pow`, trigonometry, rounding, constants | stable for 0.1 |
-| `std.encoding` | hex, base64, UTF-8 validation | stable for 0.1 |
-| `std.path` | `join`, `file_name`, `extension`, `stem`, `parent`, `is_absolute` | stable for 0.1 |
+| `std.memory` | `alloc`, `free`, `copy` (unsafe), `replace`, `swap`, `copy_span`, `Buffer[T]` | stable for 0.3 |
+| `std.collections` | `List[T]`, `Map[K, V]`, `Set[T]`, `Hash`, `sort`, `contains` | stable for 0.3 |
+| `std.strings` | searching, trimming, `split`, `lines`, `join`, case conversion, `replace`, `parse_int`, `parse_float` | stable for 0.3 |
+| `std.math` | `abs`, `min`, `max`, `clamp`, `sqrt`, `pow`, trigonometry, rounding, constants | stable for 0.3 |
+| `std.encoding` | hex, base64, UTF-8 validation | stable for 0.3 |
+| `std.path` | `join`, `file_name`, `extension`, `stem`, `parent`, `is_absolute` | stable for 0.3 |
 | `std.fs` | `File`, `read_file`, `write_file`, `append_file`, `exists`, `remove`, `rename`, `create_dir_all`, `IOError` | minimal |
 | `std.env` | `args`, `arg`, `get`, `set`, `current_dir` | minimal |
 | `std.process` | `run`, `exit`, `id` | minimal |
-| `std.time` | `Instant`, `Duration`, `sleep`, `unix_seconds` | stable for 0.1 |
-| `std.system` | `os`, `arch`, `is_windows`, `line_ending`, `cpu_count` | stable for 0.1 |
+| `std.time` | `Instant`, `Duration`, `sleep`, `unix_seconds` | stable for 0.3 |
+| `std.system` | `os`, `arch`, `is_windows`, `line_ending`, `cpu_count` | stable for 0.3 |
 | `std.thread` | `sleep`, `yield_now`, `current_id`, `cpu_count` | minimal |
 | `std.sync` | `Mutex`, `AtomicI64`, `AtomicUsize`, `AtomicBool` | experimental |
 | `std.net` | blocking IPv4 TCP: `TcpListener`, `TcpStream` | experimental |
@@ -51,7 +51,7 @@ functions that do not allocate, and `std.path`/`std.encoding` functions that
 do not return `String`. `String`, `Formatter` and every module that performs
 I/O or allocates need a hosted target. A failed runtime check executes a
 trap instruction instead of printing a message. See
-[`examples/freestanding`](../examples/freestanding).
+[`examples/freestanding`](https://github.com/AnimatedGTVR/Vanta/tree/main/examples/freestanding).
 
 ## Examples
 
@@ -63,7 +63,7 @@ use std.collections [Map]
 
 func word_counts(path: str) -> Map[String, i32] ! fs.IOError [
     text = try fs.read_file(path)
-    counts = Map[String, i32]()
+    mut counts = Map[String, i32]()
     each ref word in strings.split_whitespace(text.as_str()).as_span() [
         n = counts.get_or(word.clone(), 0)
         counts.insert(word.clone(), n + 1)

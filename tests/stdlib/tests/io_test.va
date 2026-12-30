@@ -12,7 +12,7 @@ compile when (target.os == "linux") [
 ]
 
 test "push_lossy replaces invalid bytes" [
-    s = String()
+    mut s = String()
     io.push_lossy(s, "ok".bytes())
     bad = [0x61 as u8, 0xff, 0x62, 0xe2, 0x82, 0xac]
     io.push_lossy(s, bad[0..6])

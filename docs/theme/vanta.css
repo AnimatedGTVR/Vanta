@@ -1,0 +1,15 @@
+/* Small adjustments for the Vanta book. */
+.hljs-title.function_,
+.hljs-title.class_ {
+    font-weight: 600;
+}
+
+/* Diagnostics in ```text blocks read better a little tighter. */
+pre > code.language-text {
+    line-height: 1.35;
+}
+
+table {
+    display: block;
+    overflow-x: auto;
+}

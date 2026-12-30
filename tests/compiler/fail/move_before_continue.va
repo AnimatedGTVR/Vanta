@@ -2,7 +2,7 @@ use std.io
 func take(own s: String) [ io.print(s.as_str()) ]
 func main() -> i32 [
     s = String.from("hello")
-    i = 0
+    mut i = 0
     while (i < 3) [
         i += 1
         when (i == 1) [

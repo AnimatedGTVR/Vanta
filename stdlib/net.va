@@ -112,12 +112,12 @@ public type TcpListener [
     /// with `local_port`.
     public static func bind(address: str, port: u16) -> TcpListener ! NetError [
         h: isize = -1
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_listen(address.as_ptr(), address.len(), port, 128, addr(h))
         ]
         try check(status)
-        l = TcpListener()
+        mut l = TcpListener()
         l.handle = h
         return l
     ]
@@ -125,12 +125,12 @@ public type TcpListener [
     /// Waits for the next incoming connection.
     public func accept() -> TcpStream ! NetError [
         h: isize = -1
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_accept(self.handle, addr(h))
         ]
         try check(status)
-        s = TcpStream()
+        mut s = TcpStream()
         s.handle = h
         return s
     ]
@@ -138,7 +138,7 @@ public type TcpListener [
     /// The local port the listener is bound to.
     public func local_port() -> u16 ! NetError [
         port: u16 = 0
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_local_port(self.handle, addr(port))
         ]
@@ -165,12 +165,12 @@ public type TcpStream [
     /// `port`, trying each resolved address in turn.
     public static func connect(host: str, port: u16) -> TcpStream ! NetError [
         h: isize = -1
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_connect(host.as_ptr(), host.len(), port, addr(h))
         ]
         try check(status)
-        s = TcpStream()
+        mut s = TcpStream()
         s.handle = h
         return s
     ]
@@ -182,7 +182,7 @@ public type TcpStream [
             return 0
         ]
         got: usize = 0
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_recv(self.handle, buf.as_ptr(), buf.len(), addr(got))
         ]
@@ -196,7 +196,7 @@ public type TcpStream [
             return 0
         ]
         sent: usize = 0
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_send(self.handle, data.as_ptr(), data.len(), addr(sent))
         ]
@@ -206,7 +206,7 @@ public type TcpStream [
 
     /// Writes all of `data`.
     public func write_all(mut self, data: span[u8]) -> void ! NetError [
-        done: usize = 0
+        mut done: usize = 0
         while (done < data.len()) [
             n = try self.write(data[done..])
             when (n == 0) [
@@ -224,7 +224,7 @@ public type TcpStream [
     /// Closes the sending side: the peer's reads then return 0 once the
     /// data already sent has arrived.
     public func shutdown_write(mut self) -> void ! NetError [
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_shutdown(self.handle, 1)
         ]
@@ -233,7 +233,7 @@ public type TcpStream [
 
     /// Turns Nagle's algorithm off (`true`) so small writes are sent at once.
     public func set_nodelay(mut self, on: bool) -> void ! NetError [
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_set_nodelay(self.handle, on)
         ]
@@ -243,7 +243,7 @@ public type TcpStream [
     /// The local port of this connection.
     public func local_port() -> u16 ! NetError [
         port: u16 = 0
-        status: i32 = 0
+        mut status: i32 = 0
         unsafe [
             status = rt_local_port(self.handle, addr(port))
         ]

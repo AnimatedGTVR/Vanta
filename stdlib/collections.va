@@ -25,7 +25,7 @@ const FNV_PRIME: u64 = 1099511628211
 
 /// The 64-bit FNV-1a hash of `data`.
 public func hash_bytes(data: span[u8]) -> u64 [
-    h = FNV_OFFSET
+    mut h = FNV_OFFSET
     each b in data [
         h = (h ^ (b as u64)) *% FNV_PRIME
     ]
@@ -34,7 +34,7 @@ public func hash_bytes(data: span[u8]) -> u64 [
 
 /// Spreads the bits of an integer (the splitmix64 finalizer).
 public func hash_u64(value: u64) -> u64 [
-    z = value +% 0x9E3779B97F4A7C15
+    mut z = value +% 0x9E3779B97F4A7C15
     z = (z ^ (z >> 30)) *% 0xBF58476D1CE4E5B9
     z = (z ^ (z >> 27)) *% 0x94D049BB133111EB
     return z ^ (z >> 31)
@@ -129,7 +129,7 @@ public type List[T] [
 
     /// An empty list with room for `n` elements.
     public static func with_capacity(n: usize) -> List[T] [
-        l = List[T]()
+        mut l = List[T]()
         l.reserve(n)
         return l
     ]
@@ -147,7 +147,7 @@ public type List[T] [
     func drop_from(mut self, start: usize) [
         n = self.length
         self.length = start
-        i = start
+        mut i = start
         while (i < n) [
             unsafe [
                 _dropped = self.data[i]
@@ -173,7 +173,7 @@ public type List[T] [
         when (need <= self.cap) [
             return
         ]
-        new_cap = self.cap * 2
+        mut new_cap = self.cap * 2
         when (new_cap < need) [
             new_cap = need
         ]
@@ -310,8 +310,8 @@ public type List[T] [
         when (self.length < 2) [
             return
         ]
-        i: usize = 0
-        j = self.length - 1
+        mut i: usize = 0
+        mut j = self.length - 1
         while (i < j) [
             unsafe [
                 tmp = self.data[i]
@@ -325,7 +325,7 @@ public type List[T] [
 
     /// The elements as a read-only span.
     public func as_span() -> span[T] [
-        s: span[T] = []
+        mut s: span[T] = []
         when (self.length > 0) [
             unsafe [
                 s = raw_span[T](self.data, self.length)
@@ -336,7 +336,7 @@ public type List[T] [
 
     /// The elements as a span that can be written through.
     public func as_mut_span(mut self) -> span[T] [
-        s: span[T] = []
+        mut s: span[T] = []
         when (self.length > 0) [
             unsafe [
                 s = raw_span[T](self.data, self.length)
@@ -389,7 +389,7 @@ public func contains[T: Eq](items: span[T], value: T) -> bool = index_in(items, 
 
 /// A new list holding a copy of `items`.
 public func list_of[T: Copy](items: span[T]) -> List[T] [
-    l = List[T].with_capacity(items.len())
+    mut l = List[T].with_capacity(items.len())
     each x in items [
         l.push(x)
     ]
@@ -403,12 +403,12 @@ public func sort[T: Ord](mut items: span[T]) [
     when (n < 2) [
         return
     ]
-    start = n / 2
+    mut start = n / 2
     while (start > 0) [
         start -= 1
         sift_down(items, start, n)
     ]
-    end = n - 1
+    mut end = n - 1
     while (end > 0) [
         tmp = items[0]
         items[0] = items[end]
@@ -419,9 +419,9 @@ public func sort[T: Ord](mut items: span[T]) [
 ]
 
 func sift_down[T: Ord](mut items: span[T], first: usize, n: usize) [
-    root = first
+    mut root = first
     while (true) [
-        child = root * 2 + 1
+        mut child = root * 2 + 1
         when (child >= n) [
             return
         ]
@@ -508,9 +508,9 @@ public type Map[K: Hash, V] [
             return none
         ]
         mask = self.slot_cap - 1
-        i = (h as usize) & mask
+        mut i = (h as usize) & mask
         while (true) [
-            s: usize = 0
+            mut s: usize = 0
             unsafe [
                 s = self.slots[i]
             ]
@@ -545,7 +545,7 @@ public type Map[K: Hash, V] [
         mask = new_cap - 1
         each e in 0..self.count [
             unsafe [
-                i = (self.hashes[e] as usize) & mask
+                mut i = (self.hashes[e] as usize) & mask
                 while (self.slots[i] != EMPTY) [
                     i = (i + 1) & mask
                 ]
@@ -555,7 +555,7 @@ public type Map[K: Hash, V] [
     ]
 
     func grow_entries(mut self) [
-        new_cap = self.entry_cap * 2
+        mut new_cap = self.entry_cap * 2
         when (new_cap < 8) [
             new_cap = 8
         ]
@@ -590,7 +590,7 @@ public type Map[K: Hash, V] [
         ]
         // Keep the table at most 3/4 full, counting tombstones.
         when ((self.used_slots + 1) * 4 > self.slot_cap * 3) [
-            new_cap = self.slot_cap
+            mut new_cap = self.slot_cap
             when (new_cap < 8) [
                 new_cap = 8
             ]
@@ -604,7 +604,7 @@ public type Map[K: Hash, V] [
         ]
         e = self.count
         mask = self.slot_cap - 1
-        i = (h as usize) & mask
+        mut i = (h as usize) & mask
         unsafe [
             while (self.slots[i] != EMPTY && self.slots[i] != TOMBSTONE) [
                 i = (i + 1) & mask
@@ -655,7 +655,7 @@ public type Map[K: Hash, V] [
                 self.values_data[e] = self.values_data[last]
                 self.hashes[e] = self.hashes[last]
                 mask = self.slot_cap - 1
-                i = (self.hashes[e] as usize) & mask
+                mut i = (self.hashes[e] as usize) & mask
                 while (self.slots[i] != last + 1) [
                     i = (i + 1) & mask
                 ]
@@ -678,7 +678,7 @@ public type Map[K: Hash, V] [
 
     /// The keys, in storage order.
     public func keys() -> span[K] [
-        s: span[K] = []
+        mut s: span[K] = []
         when (self.count > 0) [
             unsafe [
                 s = raw_span[K](self.keys_data, self.count)
@@ -689,7 +689,7 @@ public type Map[K: Hash, V] [
 
     /// The values, in the same order as `keys()`.
     public func values() -> span[V] [
-        s: span[V] = []
+        mut s: span[V] = []
         when (self.count > 0) [
             unsafe [
                 s = raw_span[V](self.values_data, self.count)
@@ -700,7 +700,7 @@ public type Map[K: Hash, V] [
 
     /// The values as a span that can be written through.
     public func values_mut(mut self) -> span[V] [
-        s: span[V] = []
+        mut s: span[V] = []
         when (self.count > 0) [
             unsafe [
                 s = raw_span[V](self.values_data, self.count)

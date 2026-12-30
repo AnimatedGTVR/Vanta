@@ -1,7 +1,7 @@
 use std.io
 
 func main() -> i32 [
-    s = String.from("Hello")
+    mut s = String.from("Hello")
     s.push(", ")
     s.push("Vanta")
     s.push_char('!')
@@ -9,12 +9,12 @@ func main() -> i32 [
     io.print(s.len())
     t: str = "größe"
     io.print(t.len())
-    count = 0
+    mut count = 0
     each c in t [ count += 1 ]
     io.print(count)
     io.print("abc" == "abc")
     io.print("abc" < "abd")
-    f = Formatter()
+    mut f = Formatter()
     f.write("x=")
     f.write_int(-42)
     f.write(" hex=")

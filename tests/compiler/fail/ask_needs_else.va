@@ -1,0 +1,7 @@
+func f() -> i32 ! str = 1
+
+func main() -> i32 [
+    v = ask f()
+    return v
+]
+//! V0102
