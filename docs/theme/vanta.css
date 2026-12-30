@@ -1,14 +1,133 @@
-/* Small adjustments for the Vanta book. */
+/* The Vanta website: brand colours and the home page. */
+
+/* Brand orange, from the logo. */
+:root {
+    --vanta-orange: #f25a00;
+    --vanta-amber: #f5a300;
+}
+
+.light, .rust {
+    --links: #d44c00;
+    --sidebar-active: #d44c00;
+    --sidebar-header-border-color: #f25a00;
+    --vanta-card-bg: #fff8f2;
+    --vanta-card-border: #f6dcc8;
+    --vanta-muted: #5b5b66;
+}
+
+.coal, .navy, .ayu {
+    --links: #ff8a3d;
+    --sidebar-active: #ff9a52;
+    --sidebar-header-border-color: #ff8a3d;
+    --vanta-card-bg: rgba(255, 138, 61, 0.07);
+    --vanta-card-border: rgba(255, 138, 61, 0.25);
+    --vanta-muted: #a9a9b3;
+}
+
+/* Logo: dark lettering on light themes, light lettering on dark themes. */
+.vanta-logo { display: none; }
+.light .vanta-logo-light, .rust .vanta-logo-light { display: inline-block; }
+.coal .vanta-logo-dark, .navy .vanta-logo-dark, .ayu .vanta-logo-dark { display: inline-block; }
+
+/* Home page header. */
+.vanta-hero {
+    text-align: center;
+    padding: 2.5em 0 1.5em;
+}
+.vanta-hero .vanta-logo {
+    width: min(460px, 85%);
+    height: auto;
+}
+.vanta-tagline {
+    font-size: 1.6em;
+    font-weight: 600;
+    margin: 0.8em 0 0.2em;
+    line-height: 1.3;
+}
+.vanta-sub {
+    font-size: 1.1em;
+    color: var(--vanta-muted);
+    margin: 0 auto 1.4em;
+    max-width: 36em;
+}
+.vanta-buttons {
+    display: flex;
+    gap: 0.75em;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+.content a.vanta-button {
+    display: inline-block;
+    padding: 0.6em 1.4em;
+    border-radius: 999px;
+    border: 2px solid var(--vanta-orange);
+    color: var(--links);
+    font-weight: 600;
+    text-decoration: none;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.content a.vanta-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(242, 90, 0, 0.2);
+    text-decoration: none;
+}
+.content a.vanta-button-primary {
+    background: linear-gradient(135deg, var(--vanta-orange), var(--vanta-amber));
+    border-color: transparent;
+    color: #fff;
+}
+
+/* Feature and navigation cards. */
+.vanta-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1em;
+    margin: 1em 0 1.5em;
+}
+.vanta-card {
+    background: var(--vanta-card-bg);
+    border: 1px solid var(--vanta-card-border);
+    border-top: 3px solid var(--vanta-orange);
+    border-radius: 10px;
+    padding: 0.9em 1.1em;
+}
+.vanta-card h3 {
+    margin: 0.1em 0 0.4em;
+    font-size: 1.05em;
+}
+.vanta-card p {
+    margin: 0;
+    font-size: 0.93em;
+    line-height: 1.5;
+}
+.content a.vanta-card {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.content a.vanta-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(242, 90, 0, 0.15);
+}
+.content a.vanta-card h3 { color: var(--links); }
+
+/* Headings get a small orange accent. */
+.content h2 {
+    border-bottom: 1px solid var(--vanta-card-border);
+    padding-bottom: 0.2em;
+}
+
+/* Code and output. */
 .hljs-title.function_,
 .hljs-title.class_ {
     font-weight: 600;
 }
-
-/* Diagnostics in ```text blocks read better a little tighter. */
 pre > code.language-text {
     line-height: 1.35;
 }
 
+/* Wide tables scroll instead of overflowing the page. */
 table {
     display: block;
     overflow-x: auto;

@@ -1,8 +1,16 @@
-# The Vanta Book
+<div class="vanta-hero">
+<img class="vanta-logo vanta-logo-light" src="images/vanta-logo.png" alt="Vanta">
+<img class="vanta-logo vanta-logo-dark" src="images/vanta-logo-dark.png" alt="Vanta">
+<p class="vanta-tagline">A fast, safe systems language that stays easy to read.</p>
+<p class="vanta-sub">Native programs for Linux and Windows, with no garbage collector, no runtime and no null.</p>
+<div class="vanta-buttons">
+<a class="vanta-button vanta-button-primary" href="tour.html">Take the tour</a>
+<a class="vanta-button" href="install.html">Install</a>
+<a class="vanta-button" href="https://github.com/AnimatedGTVR/Vanta">GitHub</a>
+</div>
+</div>
 
-Vanta is a compiled systems programming language with ownership-based memory
-management, no garbage collector and no required runtime. Programs compile
-ahead of time to native executables and libraries for Linux and Windows.
+# Welcome to Vanta
 
 ```vanta
 use std.io
@@ -13,18 +21,6 @@ type Player [
     hp: i32 = 100
 ]
 
-enum ParseError [ Empty, NotANumber ]
-
-func parse_hp(text: str) -> i32 ! ParseError [
-    when (text.len() == 0) [ fail ParseError.Empty ]
-    mut n = 0
-    each c in text [
-        when (c < '0' || c > '9') [ fail ParseError.NotANumber ]
-        n = n * 10 + (c as i32 - '0' as i32)
-    ]
-    return n
-]
-
 func rank(hp: i32) -> str
     when hp >= 100: "healthy"
     when hp > 0: "hurt"
@@ -32,55 +28,88 @@ func rank(hp: i32) -> str
 
 func main() -> i32 [
     mut team = List[Player]()
-    hp = ask parse_hp("95") else [ yield 0 ]
-    team.push(Player(name: String.from("Lin"), hp: hp))
+    team.push(Player(name: String.from("Ada")))
+    team.push(Player(name: String.from("Lin"), hp: 40))
     each ref p in team.as_span() [
+        io.write(p.name.as_str())
+        io.write(": ")
         io.print(rank(p.hp))
     ]
     return 0
 ]
 ```
 
-Square brackets are blocks, arrays, indexing and generics; parentheses are
-calls, parameters and grouping. Locals are immutable unless declared `mut`.
-There are no braces, no required semicolons, and indentation has no meaning.
+Square brackets are blocks, there are no semicolons, and indentation has no
+meaning. Variables do not change unless they are declared `mut`.
 
-## What the compiler checks
+## Why Vanta
 
-- **Ownership.** Values that own memory or other resources have exactly one
-  owner and are freed when it goes out of scope. Use after move, double
-  free, dangling views and iterator invalidation are compile errors.
-- **Mutability.** Locals cannot change unless declared `mut`; parameters are
-  read-only borrows unless marked `mut` or `own`, and a `mut` argument cannot
-  alias another argument.
-- **No null.** Absence is an optional type (`T?`), and errors are values
-  (`-> T ! E`, `try`, `ask`, `fail`).
-- **Run-time checks** for array bounds, integer overflow and lossy casts, in
-  every build profile.
-- **Contracts.** `require` and `ensure` clauses, compile-time asserts.
-- **Tactics are checked.** `by [parallel, reduce]` on a region is accepted
-  only if the code is a valid parallel reduction.
+<div class="vanta-cards">
+<div class="vanta-card">
+<h3>Safe by default</h3>
+<p>Use-after-free, double free, dangling references and tasks changing the same variable are compile errors. Array bounds and integer overflow are checked at run time in every build. <a href="safety.html">What is checked.</a></p>
+</div>
+<div class="vanta-card">
+<h3>Fast and small</h3>
+<p>Compiled ahead of time to native code through C. No garbage collector, no virtual machine, no required runtime. Number crunching runs about as fast as C. <a href="benchmarks.html">Benchmarks.</a></p>
+</div>
+<div class="vanta-card">
+<h3>Easy to read</h3>
+<p>A small, regular syntax. Types are inferred for local variables, and errors are values you can see in a function's signature.</p>
+</div>
+<div class="vanta-card">
+<h3>Helpful errors</h3>
+<p>Every diagnostic has a code, points at your source, and says how to fix it. <a href="diagnostics.html">See them all.</a></p>
+</div>
+<div class="vanta-card">
+<h3>Batteries included</h3>
+<p>One <code>vanta</code> tool builds, runs, tests, formats and documents your code, manages packages, and runs a language server.</p>
+</div>
+<div class="vanta-card">
+<h3>Talks to C</h3>
+<p>Call C libraries directly, or build Vanta code into static and shared libraries that C can call.</p>
+</div>
+</div>
 
-Code in `unsafe` blocks (raw pointers, manual allocation, C calls) is not
-checked.
+## Install in one line
 
-## How this book is organized
+Linux:
 
-- **Guide**: install the toolchain, write a first project, and read
-  complete example programs.
-- **Language**: a one-page [syntax cheat sheet](syntax.md), the
-  [types](types.md), [memory and ownership](memory.md), and the full
-  [language reference](spec.md).
-- **Library and tools**: the [standard library](stdlib.md), the
-  [`vanta` command](cli.md), and every [diagnostic](diagnostics.md) with an
-  example.
-- **Under the hood**: how the [compiler](architecture.md) works,
-  [benchmarks](benchmarks.md) and the [safety comparison](safety.md).
-- **Project**: [limitations](limitations.md), the [roadmap](roadmap.md) and
-  release notes.
+```sh
+curl -fsSL https://raw.githubusercontent.com/AnimatedGTVR/Vanta/main/scripts/install.sh | sh
+```
 
-Every Vanta example in this book is compiled, and examples that show output
-are run, before each release. This book describes Vanta 0.2.
+Windows (PowerShell):
 
-To build this book locally, install [mdBook](https://rust-lang.github.io/mdBook/)
-and run `mdbook serve --open` in the repository root.
+```powershell
+irm https://raw.githubusercontent.com/AnimatedGTVR/Vanta/main/scripts/install.ps1 | iex
+```
+
+Vanta needs GCC or Clang installed. [Installing Vanta](install.md) has the
+details, archives and checksums.
+
+## Your first program
+
+```sh
+vanta new hello
+cd hello
+vanta run
+```
+
+Then take [the tour](tour.md): it walks through variables, functions,
+loops, your own types and error handling in about 15 minutes.
+
+## Find your way around
+
+<div class="vanta-cards vanta-cards-links">
+<a class="vanta-card" href="tour.html"><h3>A tour of Vanta</h3><p>The language, one small program at a time.</p></a>
+<a class="vanta-card" href="getting-started.html"><h3>Your first project</h3><p>Projects, tests and the <code>vanta</code> command.</p></a>
+<a class="vanta-card" href="examples.html"><h3>Example programs</h3><p>Ten complete programs to read and run.</p></a>
+<a class="vanta-card" href="syntax.html"><h3>Cheat sheet</h3><p>Every construct with an example, on one page.</p></a>
+<a class="vanta-card" href="stdlib.html"><h3>Standard library</h3><p>Collections, strings, files, time, threads, networking.</p></a>
+<a class="vanta-card" href="spec.html"><h3>Language reference</h3><p>The exact rules, when you need them.</p></a>
+</div>
+
+Vanta is young: version 0.2. The language will still change before 1.0, and
+[the limitations page](limitations.md) lists what is missing today. Every
+code example on this site is compiled and run before each release.
