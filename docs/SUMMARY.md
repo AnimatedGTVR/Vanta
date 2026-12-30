@@ -6,6 +6,7 @@
 
 - [Install Vanta](install.md)
 - [A tour of Vanta](tour.md)
+- [Coming from another language](coming-from.md)
 - [Your first project](getting-started.md)
 - [Example programs](examples.md)
 
@@ -30,6 +31,7 @@
 
 # Project
 
+- [News](news.md)
 - [Known limitations](limitations.md)
 - [Roadmap](roadmap.md)
 - [Release notes](release-notes/index.md)
