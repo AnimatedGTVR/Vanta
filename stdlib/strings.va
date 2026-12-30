@@ -337,7 +337,119 @@ public func char_count(text: str) -> usize [
     return n
 ]
 
+/// The part of `text` before the first `sep`, or `none` if `sep` does not
+/// occur: `before("key=value", "=")` is `"key"`.
+public func before(text: str, sep: str) -> str? [
+    when (find(text, sep) is some(i)) [
+        return text[0..i]
+    ]
+    return none
+]
+
+/// The part of `text` after the first `sep`, or `none` if `sep` does not
+/// occur: `after("key=value", "=")` is `"value"`.
+public func after(text: str, sep: str) -> str? [
+    when (find(text, sep) is some(i)) [
+        return text[i + sep.len()..]
+    ]
+    return none
+]
+
+/// `text` without `prefix` at its start, or `none` if it does not start
+/// with it.
+public func strip_prefix(text: str, prefix: str) -> str? [
+    when (starts_with(text, prefix)) [
+        return text[prefix.len()..]
+    ]
+    return none
+]
+
+/// `text` without `suffix` at its end, or `none` if it does not end with it.
+public func strip_suffix(text: str, suffix: str) -> str? [
+    when (ends_with(text, suffix)) [
+        return text[0..text.len() - suffix.len()]
+    ]
+    return none
+]
+
+/// `text` with `fill` added in front until it is `width` characters long:
+/// `pad_start("7", 3, '0')` is `"007"`. Longer text is returned unchanged.
+public func pad_start(text: str, width: usize, fill: char) -> String [
+    mut out = String()
+    mut n = char_count(text)
+    while (n < width) [
+        out.push_char(fill)
+        n += 1
+    ]
+    out.push(text)
+    return out
+]
+
+/// `text` with `fill` added after it until it is `width` characters long:
+/// `pad_end("ab", 4, '.')` is `"ab.."`.
+public func pad_end(text: str, width: usize, fill: char) -> String [
+    mut out = String.from(text)
+    mut n = char_count(text)
+    while (n < width) [
+        out.push_char(fill)
+        n += 1
+    ]
+    return out
+]
+
+/// Whether `b` is an ASCII letter or digit.
+public func is_alnum(b: u8) -> bool = is_alpha(b) || is_digit(b)
+
 // ----- Numbers ----------------------------------------------------------------
+
+/// Parses an integer in base `radix` (2 to 36), with an optional sign:
+/// `parse_int_radix("ff", 16)` is 255, `parse_int_radix("-101", 2)` is -5.
+/// Letters may be upper or lower case. No prefix such as `0x` is accepted.
+public func parse_int_radix(text: str, radix: u32) -> i64 ! ParseError [
+    when (radix < 2 || radix > 36) [
+        fail ParseError.InvalidDigit
+    ]
+    b = text.bytes()
+    mut i: usize = 0
+    mut negative = false
+    when (b.len() > 0 && (b[0] == 43 || b[0] == 45)) [
+        negative = b[0] == 45
+        i = 1
+    ]
+    when (i == b.len()) [
+        fail ParseError.Empty
+    ]
+    // Accumulate as a negative number so the smallest i64 parses too.
+    r = radix as i64
+    mut v: i64 = 0
+    min: i64 = -9223372036854775807 - 1
+    while (i < b.len()) [
+        c = b[i]
+        mut d: i64 = 99
+        when (is_digit(c)) [
+            d = (c - 48) as i64
+        ] else when (c >= 97 && c <= 122) [
+            d = (c - 87) as i64
+        ] else when (c >= 65 && c <= 90) [
+            d = (c - 55) as i64
+        ]
+        when (d >= r) [
+            fail ParseError.InvalidDigit
+        ]
+        when (v < (min + d) / r) [
+            fail ParseError.Overflow
+        ]
+        v = v * r - d
+        i += 1
+    ]
+    when (negative) [
+        return v
+    ]
+    when (v == min) [
+        fail ParseError.Overflow
+    ]
+    return -v
+]
 
 /// Parses a decimal integer with an optional `+` or `-` sign. No spaces,
 /// underscores or prefixes are accepted.

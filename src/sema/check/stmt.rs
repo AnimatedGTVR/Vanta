@@ -485,6 +485,10 @@ impl<'p> Checker<'p> {
         let depth = self.depth();
         // `each ref` over a read-only collection gives read-only references.
         let mut ref_writable = true;
+        // What `each ref` element references point into. Usually the collection's own
+        // variable; for a collection that is itself a reference (a pattern binding such as
+        // `Array(items)`), the variables it refers to.
+        let mut elem_roots: Vec<LocalId> = Vec::new();
         let (kind, value_ty, root) = if let E::Range { lo, hi, inclusive } = &iter.kind {
             let (Some(lo), Some(hi)) = (lo, hi) else {
                 self.err("V0213", iter.span, "a loop range needs both ends: `a..b`", "open range");
@@ -519,6 +523,7 @@ impl<'p> Checker<'p> {
             let it = self.check_expr(iter, None);
             let it = self.auto_deref(it);
             let root = place_root(&it);
+            elem_roots = self.expr_roots(&it);
             match self.p.types.kind(it.ty).clone() {
                 TyKind::Array(el, _) | TyKind::Span(el) => {
                     if binding.by_ref {
@@ -577,7 +582,7 @@ impl<'p> Checker<'p> {
             self.fs().locals[value.0 as usize].is_ref = true;
             self.fs().info[value.0 as usize].view_mut = ref_writable;
             if let Some(r) = root {
-                self.fs().info[value.0 as usize].roots = vec![r];
+                self.fs().info[value.0 as usize].roots = if elem_roots.is_empty() { vec![r] } else { elem_roots };
             }
         }
         self.check_loop_tactics(&tactics, span, false);

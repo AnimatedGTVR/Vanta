@@ -927,7 +927,8 @@ pub fn block_diverges(b: &Block) -> bool {
 pub fn stmt_diverges(s: &Stmt) -> bool {
     match &s.kind {
         StmtKind::Return(_) | StmtKind::Fail(_) => true,
-        StmtKind::Expr(e) => e.ty == NEVER,
+        // A `match` is exhaustive, so it diverges when every arm does.
+        StmtKind::Expr(e) => e.ty == NEVER || matches!(&e.kind, ExprKind::Match(_, arms) if !arms.is_empty() && arms.iter().all(|a| block_diverges(&a.body))),
         StmtKind::When(_, t, Some(e)) => block_diverges(t) && block_diverges(e),
         StmtKind::Block(b) | StmtKind::Claim(b) | StmtKind::Unsafe(b) => block_diverges(b),
         StmtKind::While(cond, body, _) => matches!(cond.kind, ExprKind::Bool(true)) && !contains_break(body),

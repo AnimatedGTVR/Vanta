@@ -29,6 +29,22 @@ before 1.0, minor versions may change the language.
   parallel loops on one thread, and errors for processes and the network.
 - `VT_PORTABLE`: generated C and the runtime work with smaller C compilers
   (no `__int128`, overflow builtins, asm labels or `_Static_assert`).
+- New modules: `std.json` (parse, look up, build and write JSON) and
+  `std.random` (seeded and OS-seeded generators, `int`, `float`, `shuffle`,
+  `secure_bytes`).
+- `std.time.DateTime`: UTC dates and times from Unix time, `format`
+  (`%Y-%m-%d`, month and weekday names, ...), ISO 8601 `parse`, `weekday`,
+  `add_days`, `add_months`, comparisons.
+- `std.fs`: `list_dir`, `list_paths`, `metadata`/`link_metadata`
+  (kind, size, modification time, read-only), `file_size`, `copy_file`,
+  `remove_dir_all` (does not follow links), and `File.seek`, `seek_end`,
+  `position`.
+- `std.process.output` and `output_with_input`: run a program and collect
+  what it prints.
+- `std.io.read_all` and `std.io.Writer` (buffered output).
+- `std.strings`: `before`, `after`, `strip_prefix`, `strip_suffix`,
+  `pad_start`, `pad_end`, `is_alnum`, `parse_int_radix`.
+- Types can contain lists of themselves (`enum Tree [ Node(List[Tree]) ]`).
 - The VS Code extension starts the language server, has `vanta.path` and
   **Vanta: Restart Language Server**, and is attached to each release as
   `vanta-vscode-<version>.vsix`.
@@ -37,6 +53,11 @@ before 1.0, minor versions may change the language.
 
 - `while (true)` with a `break` inside a `match` arm no longer warns that the
   code after the loop is unreachable.
+- A `match` statement whose arms all return now counts as returning (no
+  false "can reach its end without returning" error).
+- `each ref` over a pattern binding (`when (v is List(items)) [ each ref x
+  in items [ return ref x ] ]`) can return the element reference.
+- `call().field is Pattern` no longer produces C that does not compile.
 - An owning local declared inside a value-producing `match` arm was not freed
   when the arm yielded its value.
 

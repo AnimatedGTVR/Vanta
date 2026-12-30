@@ -141,18 +141,14 @@ pub(crate) fn global_init_expr(g: &mut Gen, e: &Expr) -> String {
     if fg.decls.is_empty() { v } else { format!("({{ {} {v}; }})", fg.decls.replace('\n', " ")) }
 }
 
+/// Whether `e` is a C lvalue (its address can be taken). A field is one only
+/// if what it belongs to is: `f().x` is not.
 fn is_place(e: &Expr) -> bool {
-    matches!(
-        e.kind,
-        ExprKind::Local(_)
-            | ExprKind::Global(_)
-            | ExprKind::Field(..)
-            | ExprKind::Component(..)
-            | ExprKind::Index(..)
-            | ExprKind::PtrIndex(..)
-            | ExprKind::Deref(_)
-            | ExprKind::VariantField(..)
-    )
+    match &e.kind {
+        ExprKind::Local(_) | ExprKind::Global(_) | ExprKind::Index(..) | ExprKind::PtrIndex(..) | ExprKind::Deref(_) => true,
+        ExprKind::Field(b, _) | ExprKind::Component(b, _) | ExprKind::VariantField(b, _, _) => is_place(b),
+        _ => false,
+    }
 }
 
 fn contains_break(b: &Block) -> bool {

@@ -34,3 +34,29 @@ test "id is the process id" [
 test "exit ends the process" [
     process.exit(0)
 ]
+
+test "output captures stdout, stderr and the status" [
+    compile when (target.os == "linux") [
+        o = process.output("sh", ["-c", "echo out; echo err >&2; exit 3"]).unwrap()
+        assert o.stdout.as_str() == "out\n", "stdout"
+        assert o.stderr.as_str() == "err\n", "stderr"
+        assert o.code == 3 && !o.success(), "status"
+        big = process.output("sh", ["-c", "head -c 3000000 /dev/zero; head -c 2000000 /dev/zero >&2"]).unwrap()
+        assert big.stdout.len() == 3000000 && big.stderr.len() == 2000000, "large output on both streams"
+        t = process.output_with_input("tr", ["a-z", "A-Z"], "hello\n").unwrap()
+        assert t.stdout.as_str() == "HELLO\n", "input"
+        mut input = String()
+        each _ in 0..200000 [
+            input.push("0123456789")
+        ]
+        w = process.output_with_input("wc", ["-c"], input.as_str()).unwrap()
+        assert w.stdout.as_str() == "2000000\n", "large input"
+        early = process.output_with_input("true", [], input.as_str()).unwrap()
+        assert early.success(), "a program that does not read its input"
+    ]
+    compile when (target.os == "windows") [
+        o = process.output("cmd", ["/c", "echo hi"]).unwrap()
+        assert o.stdout.as_str() == "hi\r\n", "stdout"
+    ]
+    assert process.output("no-such-program-vanta", []) is err(IOError.NotFound), "not found"
+]

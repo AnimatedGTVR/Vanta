@@ -23,17 +23,19 @@ use std.fs as files              // or rename the module
 | module | contents | status |
 |---|---|---|
 | [`std.core`](std/std.core.html) | `String`, `Formatter`, `Display`, `AsStr`, `AsSpan`, `Index`, `Iterator`, marker interfaces (`Copy`, `Eq`, `Ord`, `Numeric`, `Integer`, `Float`, `Send`), `concat`, `to_string` | stable for 0.2 |
-| [`std.io`](std/std.io.html) | `print`, `write`, `eprint`, `read_line` | minimal |
+| [`std.io`](std/std.io.html) | `print`, `write`, `eprint`, `read_line`, `read_all`, `Writer` (buffered output) | minimal |
 | [`std.memory`](std/std.memory.html) | `alloc`, `free`, `copy` (unsafe), `replace`, `swap`, `copy_span`, `Buffer[T]` | stable for 0.2 |
 | [`std.collections`](std/std.collections.html) | `List[T]`, `Map[K, V]`, `Set[T]`, `Hash`, `sort`, `contains` | stable for 0.2 |
-| [`std.strings`](std/std.strings.html) | searching, trimming, `split`, `lines`, `join`, case conversion, `replace`, `parse_int`, `parse_float` | stable for 0.2 |
+| [`std.strings`](std/std.strings.html) | searching, trimming, `split`, `lines`, `join`, `before`/`after`, `strip_prefix`, `pad_start`, case conversion, `replace`, `parse_int`, `parse_int_radix`, `parse_float` | stable for 0.2 |
 | [`std.math`](std/std.math.html) | `abs`, `min`, `max`, `clamp`, `sqrt`, `pow`, trigonometry, rounding, constants | stable for 0.2 |
 | [`std.encoding`](std/std.encoding.html) | hex, base64, UTF-8 validation | stable for 0.2 |
+| [`std.json`](std/std.json.html) | `parse`, `Value` (look up, build, change), `stringify`, `pretty`, `quote` | new |
+| [`std.random`](std/std.random.html) | `Random` (seeded or from the OS), `int`, `float`, `shuffle`, `secure_bytes` | new |
 | [`std.path`](std/std.path.html) | `join`, `file_name`, `extension`, `stem`, `parent`, `is_absolute` | stable for 0.2 |
-| [`std.fs`](std/std.fs.html) | `File`, `read_file`, `write_file`, `append_file`, `exists`, `remove`, `rename`, `create_dir_all`, `IOError` | minimal |
+| [`std.fs`](std/std.fs.html) | `File` (with `seek`), `read_file`, `write_file`, `append_file`, `list_dir`, `metadata`, `copy_file`, `exists`, `remove`, `rename`, `create_dir_all`, `remove_dir_all`, `IOError` | minimal |
 | [`std.env`](std/std.env.html) | `args`, `arg`, `get`, `set`, `current_dir` | minimal |
-| [`std.process`](std/std.process.html) | `run`, `exit`, `id` | minimal |
-| [`std.time`](std/std.time.html) | `Instant`, `Duration`, `sleep`, `unix_seconds` | stable for 0.2 |
+| [`std.process`](std/std.process.html) | `run`, `output` (capture what a program prints), `output_with_input`, `exit`, `id` | minimal |
+| [`std.time`](std/std.time.html) | `Instant`, `Duration`, `sleep`, `unix_seconds`, `DateTime` (UTC dates: `format`, `parse`, `weekday`, `add_days`) | stable for 0.2 |
 | [`std.system`](std/std.system.html) | `os`, `arch`, `is_windows`, `line_ending`, `cpu_count` | stable for 0.2 |
 | [`std.thread`](std/std.thread.html) | `sleep`, `yield_now`, `current_id`, `cpu_count` | minimal |
 | [`std.sync`](std/std.sync.html) | `Mutex`, `AtomicI64`, `AtomicUsize`, `AtomicBool` | experimental |
@@ -42,7 +44,8 @@ use std.fs as files              // or rename the module
 | [`std.platform.windows`](std/std.platform.windows.html) | raw Windows calls (`GetCurrentProcessId`, ...) | experimental |
 
 "Minimal" modules work and are tested but are deliberately small;
-"experimental" ones may change. Threads are created with the language's
+"experimental" ones may change; "new" ones are new on `main` and may still
+change before the next release. Threads are created with the language's
 `spawn` and `await`; see [memory.md](memory.md) for what the compiler does and
 does not check about sharing data between tasks.
 
@@ -72,6 +75,22 @@ func word_counts(path: str) -> Map[String, i32] ! fs.IOError [
         counts.insert(word.clone(), n + 1)
     ]
     return counts
+]
+```
+
+Reading JSON, and a date:
+
+```vanta
+use std.io
+use std.json
+use std.time [DateTime]
+
+func main() -> i32 ! json.ParseError [
+    v = try json.parse("{\"name\": \"Ada\", \"born\": \"1815-12-10\"}")
+    io.print(v.get_str("name") ?? "nobody")
+    born = DateTime.parse(v.get_str("born") ?? "") ?? DateTime()
+    io.print(born.format("%A, %B %d %Y"))
+    return 0
 ]
 ```
 

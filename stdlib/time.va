@@ -1,4 +1,5 @@
-/// Durations, a monotonic clock and wall-clock time.
+/// Durations, a monotonic clock, wall-clock time, and calendar dates and
+/// times in UTC (`DateTime`), with formatting and ISO 8601 parsing.
 module std.time
 
 extern "vt_time_monotonic_ns" func rt_monotonic_ns() -> u64
@@ -126,3 +127,513 @@ public func unix_millis() -> i64 = unix_nanos() / 1000000
 
 /// Whole seconds since 1970-01-01 00:00:00 UTC.
 public func unix_seconds() -> i64 = unix_nanos() / 1000000000
+
+// ----- Calendar dates and times (UTC) ---------------------------------------------
+
+/// A day of the week.
+public enum Weekday [
+    Monday
+    Tuesday
+    Wednesday
+    Thursday
+    Friday
+    Saturday
+    Sunday
+
+    /// The English name: `"Monday"`.
+    public func name() -> str = match self [
+        Monday: "Monday"
+        Tuesday: "Tuesday"
+        Wednesday: "Wednesday"
+        Thursday: "Thursday"
+        Friday: "Friday"
+        Saturday: "Saturday"
+        Sunday: "Sunday"
+    ]
+
+    /// 1 for Monday up to 7 for Sunday (ISO 8601).
+    public func number() -> i32 = match self [
+        Monday: 1
+        Tuesday: 2
+        Wednesday: 3
+        Thursday: 4
+        Friday: 5
+        Saturday: 6
+        Sunday: 7
+    ]
+]
+
+impl Display for Weekday [
+    func fmt(self, mut f: Formatter) [
+        f.write(self.name())
+    ]
+]
+
+/// Whether `year` has a February 29th.
+public func is_leap_year(year: i32) -> bool = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+
+/// The number of days in `month` (1 to 12) of `year`; 0 for a month out of range.
+public func days_in_month(year: i32, month: i32) -> i32 [
+    when (month == 2) [
+        when (is_leap_year(year)) [
+            return 29
+        ]
+        return 28
+    ] else when (month == 4 || month == 6 || month == 9 || month == 11) [
+        return 30
+    ] else when (month >= 1 && month <= 12) [
+        return 31
+    ]
+    return 0
+]
+
+/// The English name of `month` (1 to 12): `"January"`; `""` out of range.
+public func month_name(month: i32) -> str = match month [
+    1: "January"
+    2: "February"
+    3: "March"
+    4: "April"
+    5: "May"
+    6: "June"
+    7: "July"
+    8: "August"
+    9: "September"
+    10: "October"
+    11: "November"
+    12: "December"
+    else: ""
+]
+
+/// A date and a time of day in UTC, to the nanosecond. There are no time
+/// zones: `DateTime.now()` is the time in UTC (as on a clock in London in
+/// winter), and `parse` converts times with an offset to UTC.
+///
+/// It prints as ISO 8601, `2026-12-30T17:29:16Z`; `format` writes other
+/// layouts. Years from -9999 to 9999 are supported by `parse` and `of`.
+public type DateTime [
+    /// The year, such as 2026.
+    public year: i32 = 1970
+    /// The month, 1 (January) to 12 (December).
+    public month: i32 = 1
+    /// The day of the month, 1 to 31.
+    public day: i32 = 1
+    /// 0 to 23.
+    public hour: i32 = 0
+    /// 0 to 59.
+    public minute: i32 = 0
+    /// 0 to 59.
+    public second: i32 = 0
+    /// 0 to 999999999.
+    public nanosecond: i32 = 0
+
+    /// The current date and time in UTC.
+    public static func now() -> DateTime = DateTime.from_unix_nanos(unix_nanos())
+
+    /// The date and time `s` seconds after 1970-01-01 00:00:00 UTC (before it
+    /// if negative).
+    public static func from_unix_seconds(s: i64) -> DateTime [
+        days = floor_div(s, 86400)
+        rest = s - days * 86400
+        mut d = date_from_days(days)
+        d.hour = (rest / 3600) as i32
+        d.minute = ((rest / 60) % 60) as i32
+        d.second = (rest % 60) as i32
+        return d
+    ]
+
+    /// The date and time `ns` nanoseconds after 1970-01-01 00:00:00 UTC.
+    public static func from_unix_nanos(ns: i64) -> DateTime [
+        s = floor_div(ns, 1000000000)
+        mut d = DateTime.from_unix_seconds(s)
+        d.nanosecond = (ns - s * 1000000000) as i32
+        return d
+    ]
+
+    /// The date and time with these parts, or `none` if one is out of range
+    /// (such as February 30th or hour 24).
+    public static func of(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32) -> DateTime? [
+        d = DateTime(year: year, month: month, day: day, hour: hour, minute: minute, second: second)
+        when (!d.is_valid()) [
+            return none
+        ]
+        return d
+    ]
+
+    /// Midnight at the start of a date, or `none` if it does not exist.
+    public static func date(year: i32, month: i32, day: i32) -> DateTime? = DateTime.of(year, month, day, 0, 0, 0)
+
+    /// Whether every part is in range.
+    public func is_valid() -> bool [
+        return self.year >= -9999 && self.year <= 9999 && self.month >= 1 && self.month <= 12 && self.day >= 1 && self.day <= days_in_month(self.year, self.month) && self.hour >= 0 && self.hour <= 23 && self.minute >= 0 && self.minute <= 59 && self.second >= 0 && self.second <= 59 && self.nanosecond >= 0 && self.nanosecond <= 999999999
+    ]
+
+    /// Days since 1970-01-01 (negative before it).
+    func days() -> i64 [
+        mut y = self.year as i64
+        m = self.month as i64
+        when (m <= 2) [
+            y -= 1
+        ]
+        era = floor_div(y, 400)
+        yoe = y - era * 400
+        mut mp = m - 3
+        when (m <= 2) [
+            mp = m + 9
+        ]
+        doy = (153 * mp + 2) / 5 + (self.day as i64) - 1
+        doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146097 + doe - 719468
+    ]
+
+    /// Seconds since 1970-01-01 00:00:00 UTC (the nanoseconds are dropped).
+    public func to_unix_seconds() -> i64 = self.days() * 86400 + (self.hour as i64) * 3600 + (self.minute as i64) * 60 + (self.second as i64)
+
+    /// Nanoseconds since 1970-01-01 00:00:00 UTC. Panics outside the years
+    /// 1678 to 2261, which do not fit in an `i64`.
+    public func to_unix_nanos() -> i64 = self.to_unix_seconds() * 1000000000 + (self.nanosecond as i64)
+
+    /// The day of the week.
+    public func weekday() -> Weekday = match floor_mod(self.days() + 3, 7) [
+        0: Weekday.Monday
+        1: Weekday.Tuesday
+        2: Weekday.Wednesday
+        3: Weekday.Thursday
+        4: Weekday.Friday
+        5: Weekday.Saturday
+        else: Weekday.Sunday
+    ]
+
+    /// The day of the year: 1 for January 1st, up to 366.
+    public func day_of_year() -> i32 [
+        mut n = self.day
+        mut m = 1
+        while (m < self.month) [
+            n += days_in_month(self.year, m)
+            m += 1
+        ]
+        return n
+    ]
+
+    /// This time moved by `n` seconds (back if negative).
+    public func add_seconds(n: i64) -> DateTime [
+        mut d = DateTime.from_unix_seconds(self.to_unix_seconds() + n)
+        d.nanosecond = self.nanosecond
+        return d
+    ]
+
+    /// This time moved by `n` days (back if negative); the time of day stays.
+    public func add_days(n: i64) -> DateTime = self.add_seconds(n * 86400)
+
+    /// The same day and time `n` months later (earlier if negative). The day
+    /// is moved back to the end of a shorter month: January 31st plus one
+    /// month is February 28th (or 29th).
+    public func add_months(n: i32) -> DateTime [
+        total = (self.year as i64) * 12 + (self.month as i64) - 1 + (n as i64)
+        mut d = self
+        d.year = floor_div(total, 12) as i32
+        d.month = (floor_mod(total, 12) + 1) as i32
+        last = days_in_month(d.year, d.month)
+        when (d.day > last) [
+            d.day = last
+        ]
+        return d
+    ]
+
+    /// Whole seconds from `other` to this time (negative if `other` is later).
+    public func seconds_since(other: DateTime) -> i64 = self.to_unix_seconds() - other.to_unix_seconds()
+
+    /// -1, 0 or 1 as this time is before, equal to or after `other`.
+    public func compare(other: DateTime) -> i32 [
+        a = self.to_unix_seconds()
+        b = other.to_unix_seconds()
+        when (a < b || (a == b && self.nanosecond < other.nanosecond)) [
+            return -1
+        ] else when (a == b && self.nanosecond == other.nanosecond) [
+            return 0
+        ]
+        return 1
+    ]
+
+    /// Whether this time is earlier than `other`.
+    public func is_before(other: DateTime) -> bool = self.compare(other) < 0
+
+    /// Whether this time is later than `other`.
+    public func is_after(other: DateTime) -> bool = self.compare(other) > 0
+
+    /// The date as `2026-12-30`.
+    public func date_text() -> String = self.format("%Y-%m-%d")
+
+    /// The time of day as `17:29:16`.
+    public func time_text() -> String = self.format("%H:%M:%S")
+
+    /// The date and time written as `pattern` says. Each `%` code is
+    /// replaced; everything else is copied:
+    ///
+    /// | code | meaning | example |
+    /// |---|---|---|
+    /// | `%Y` | year | `2026` |
+    /// | `%m` | month, two digits | `03` |
+    /// | `%d` | day, two digits | `09` |
+    /// | `%H` | hour, 00 to 23 | `17` |
+    /// | `%I` | hour, 01 to 12 | `05` |
+    /// | `%p` | `AM` or `PM` | `PM` |
+    /// | `%M` | minute | `29` |
+    /// | `%S` | second | `16` |
+    /// | `%f` | milliseconds, three digits | `250` |
+    /// | `%B` / `%b` | month name, full or three letters | `March` / `Mar` |
+    /// | `%A` / `%a` | weekday, full or three letters | `Monday` / `Mon` |
+    /// | `%j` | day of the year, three digits | `064` |
+    /// | `%%` | a `%` | `%` |
+    ///
+    /// ```vanta
+    /// d.format("%A, %B %d %Y at %I:%M %p")   // Monday, March 09 2026 at 05:29 PM
+    /// ```
+    public func format(pattern: str) -> String [
+        mut f = Formatter()
+        b = pattern.bytes()
+        mut i: usize = 0
+        while (i < b.len()) [
+            c = b[i]
+            when (c != 37 || i + 1 == b.len()) [
+                f.write_byte(c)
+                i += 1
+                continue
+            ]
+            code = b[i + 1]
+            i += 2
+            match code [
+                89: write_year(f, self.year)
+                109: write_padded(f, self.month as i64, 2)
+                100: write_padded(f, self.day as i64, 2)
+                72: write_padded(f, self.hour as i64, 2)
+                73: [
+                    mut h = self.hour % 12
+                    when (h == 0) [
+                        h = 12
+                    ]
+                    write_padded(f, h as i64, 2)
+                ]
+                112: [
+                    when (self.hour < 12) [
+                        f.write("AM")
+                    ] else [
+                        f.write("PM")
+                    ]
+                ]
+                77: write_padded(f, self.minute as i64, 2)
+                83: write_padded(f, self.second as i64, 2)
+                102: write_padded(f, (self.nanosecond / 1000000) as i64, 3)
+                66: f.write(month_name(self.month))
+                98: f.write(month_name(self.month)[0..3])
+                65: f.write(self.weekday().name())
+                97: f.write(self.weekday().name()[0..3])
+                106: write_padded(f, self.day_of_year() as i64, 3)
+                37: f.write_byte(37)
+                else: [
+                    f.write_byte(37)
+                    f.write_byte(code)
+                ]
+            ]
+        ]
+        return f.finish()
+    ]
+
+    /// Reads an ISO 8601 date and time, and converts it to UTC:
+    /// `2026-12-30`, `2026-12-30T17:29:16Z`, `2026-12-30 17:29`,
+    /// `2026-12-30T17:29:16.250+01:00`. A time without `Z` or an offset is
+    /// taken as UTC. Returns `none` if the text is not one of these forms or
+    /// names a date that does not exist.
+    public static func parse(text: str) -> DateTime? [
+        b = text.bytes()
+        mut p = Reader(at: 0)
+        mut sign: i32 = 1
+        when (b.len() > 0 && b[0] == 45) [
+            sign = -1
+            p.at = 1
+        ]
+        y = p.digits(b, 4) ?? -1
+        when (y < 0 || !p.byte(b, 45)) [
+            return none
+        ]
+        mo = p.digits(b, 2) ?? -1
+        when (mo < 0 || !p.byte(b, 45)) [
+            return none
+        ]
+        dd = p.digits(b, 2) ?? -1
+        when (dd < 0) [
+            return none
+        ]
+        mut d = DateTime(year: sign * y, month: mo, day: dd)
+        when (p.at == b.len()) [
+            when (d.is_valid()) [
+                return d
+            ]
+            return none
+        ]
+        when (!p.byte(b, 84) && !p.byte(b, 116) && !p.byte(b, 32)) [
+            return none
+        ]
+        d.hour = p.digits(b, 2) ?? -1
+        when (!p.byte(b, 58)) [
+            return none
+        ]
+        d.minute = p.digits(b, 2) ?? -1
+        when (p.byte(b, 58)) [
+            d.second = p.digits(b, 2) ?? -1
+            when (p.byte(b, 46) || p.byte(b, 44)) [
+                // A fraction of a second: up to 9 digits are kept.
+                mut scale: i32 = 100000000
+                mut any = false
+                while (p.at < b.len() && b[p.at] >= 48 && b[p.at] <= 57) [
+                    d.nanosecond += ((b[p.at] - 48) as i32) * scale
+                    scale /= 10
+                    p.at += 1
+                    any = true
+                ]
+                when (!any) [
+                    return none
+                ]
+            ]
+        ]
+        mut offset: i64 = 0
+        when (p.at < b.len()) [
+            when (p.byte(b, 90) || p.byte(b, 122)) [
+                offset = 0
+            ] else when (b[p.at] == 43 || b[p.at] == 45) [
+                mut s: i64 = 1
+                when (b[p.at] == 45) [
+                    s = -1
+                ]
+                p.at += 1
+                oh = p.digits(b, 2) ?? -1
+                p.byte(b, 58)
+                om = p.digits(b, 2) ?? -1
+                when (oh < 0 || oh > 23 || om < 0 || om > 59) [
+                    return none
+                ]
+                offset = s * ((oh as i64) * 3600 + (om as i64) * 60)
+            ] else [
+                return none
+            ]
+        ]
+        when (p.at != b.len() || !d.is_valid()) [
+            return none
+        ]
+        when (offset == 0) [
+            return d
+        ]
+        // 10:00+02:00 is 08:00 UTC.
+        return d.add_seconds(-offset)
+    ]
+]
+
+impl Display for DateTime [
+    func fmt(self, mut f: Formatter) [
+        write_year(f, self.year)
+        f.write_byte(45)
+        write_padded(f, self.month as i64, 2)
+        f.write_byte(45)
+        write_padded(f, self.day as i64, 2)
+        f.write_byte(84)
+        write_padded(f, self.hour as i64, 2)
+        f.write_byte(58)
+        write_padded(f, self.minute as i64, 2)
+        f.write_byte(58)
+        write_padded(f, self.second as i64, 2)
+        when (self.nanosecond != 0) [
+            // The fraction without trailing zeros: .25, .000001
+            mut digits = self.nanosecond
+            mut width: i64 = 9
+            while (digits % 10 == 0) [
+                digits /= 10
+                width -= 1
+            ]
+            f.write_byte(46)
+            write_padded(f, digits as i64, width)
+        ]
+        f.write_byte(90)
+    ]
+]
+
+/// A position in text being parsed.
+type Reader [
+    at: usize = 0
+
+    /// Exactly `n` ASCII digits as a number.
+    func digits(mut self, b: span[u8], n: usize) -> i32? [
+        when (self.at + n > b.len()) [
+            return none
+        ]
+        mut v: i32 = 0
+        each c in b[self.at..self.at + n] [
+            when (c < 48 || c > 57) [
+                return none
+            ]
+            v = v * 10 + ((c - 48) as i32)
+        ]
+        self.at += n
+        return v
+    ]
+
+    /// Skips the byte `c` if it is next.
+    func byte(mut self, b: span[u8], c: u8) -> bool [
+        when (self.at < b.len() && b[self.at] == c) [
+            self.at += 1
+            return true
+        ]
+        return false
+    ]
+]
+
+func write_padded(mut f: Formatter, value: i64, width: i64) [
+    mut digits: i64 = 1
+    mut v = value
+    while (v >= 10) [
+        v /= 10
+        digits += 1
+    ]
+    while (digits < width) [
+        f.write_byte(48)
+        digits += 1
+    ]
+    f.write_int(value)
+]
+
+func write_year(mut f: Formatter, year: i32) [
+    when (year < 0) [
+        f.write_byte(45)
+        write_padded(f, -(year as i64), 4)
+    ] else [
+        write_padded(f, year as i64, 4)
+    ]
+]
+
+func floor_div(a: i64, b: i64) -> i64 [
+    q = a / b
+    when ((a % b != 0) && ((a < 0) != (b < 0))) [
+        return q - 1
+    ]
+    return q
+]
+
+func floor_mod(a: i64, b: i64) -> i64 = a - floor_div(a, b) * b
+
+/// The date `days` days after 1970-01-01 (midnight).
+func date_from_days(days: i64) -> DateTime [
+    z = days + 719468
+    era = floor_div(z, 146097)
+    doe = z - era * 146097
+    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    mp = (5 * doy + 2) / 153
+    d = doy - (153 * mp + 2) / 5 + 1
+    mut m = mp + 3
+    when (mp >= 10) [
+        m = mp - 9
+    ]
+    mut y = yoe + era * 400
+    when (m <= 2) [
+        y += 1
+    ]
+    return DateTime(year: y as i32, month: m as i32, day: d as i32)
+]

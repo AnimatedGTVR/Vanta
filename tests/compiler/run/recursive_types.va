@@ -1,0 +1,60 @@
+// A type can contain a list of itself, directly or through another type;
+// a `match` whose arms all return counts as returning.
+use std.io
+use std.collections [List]
+
+enum Tree [
+    Leaf(i32)
+    Node(List[Branch])
+]
+
+type Branch [
+    label: String
+    tree: Tree
+]
+
+func total(t: Tree) -> i32 [
+    match t [
+        Leaf(n): [
+            return n
+        ]
+        Node(branches): [
+            mut sum = 0
+            each ref b in branches [
+                sum += total(b.tree)
+            ]
+            return sum
+        ]
+    ]
+]
+
+func find(t: Tree, label: str) -> ref[Tree]? [
+    when (t is Node(branches)) [
+        each ref b in branches [
+            when (b.label.as_str() == label) [
+                return ref b.tree
+            ]
+        ]
+    ]
+    return none
+]
+
+func main() -> i32 [
+    mut inner = List[Branch]()
+    inner.push(Branch(label: String.from("x"), tree: Tree.Leaf(5)))
+    inner.push(Branch(label: String.from("y"), tree: Tree.Leaf(7)))
+    mut outer = List[Branch]()
+    outer.push(Branch(label: String.from("a"), tree: Tree.Leaf(1)))
+    outer.push(Branch(label: String.from("b"), tree: Tree.Node(inner)))
+    t = Tree.Node(outer)
+    io.print(total(t))
+    when (find(t, "b") is some(b)) [
+        io.print(total(b))
+    ]
+    io.print(find(t, "z") is none)
+    return 0
+]
+
+//> 13
+//> 12
+//> true

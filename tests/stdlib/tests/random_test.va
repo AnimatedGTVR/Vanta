@@ -1,0 +1,76 @@
+module tests.random_test
+
+use std.random
+use std.random [Random]
+use std.collections [List]
+
+test "a seed gives the same numbers on every platform" [
+    mut a = Random.seeded(42)
+    a.next_u64()
+    // The reference xoshiro256** with splitmix64 seeding gives this value.
+    assert a.next_u64() == 6990951692964543102, "reference value"
+    mut b = Random.seeded(7)
+    mut c = Random.seeded(7)
+    each _ in 0..100 [
+        assert b.int(-50, 50) == c.int(-50, 50), "same sequence"
+    ]
+]
+
+test "ranges" [
+    mut r = Random.new()
+    mut seen: bool[6] = [false, false, false, false, false, false]
+    each _ in 0..10000 [
+        d = r.int(1, 6)
+        assert d >= 1 && d <= 6, "dice range"
+        seen[(d - 1) as usize] = true
+    ]
+    each s in seen [
+        assert s, "every side comes up"
+    ]
+    assert r.int(5, 5) == 5, "a single value"
+    r.int(-9223372036854775807 - 1, 9223372036854775807)
+    each _ in 0..10000 [
+        f = r.float()
+        assert f >= 0.0 && f < 1.0, "float range"
+        g = r.float_between(-2.0, 3.0)
+        assert g >= -2.0 && g < 3.0, "float_between"
+        assert r.below(3) < 3, "below"
+    ]
+    assert r.chance(1.0) && !r.chance(0.0), "chance"
+]
+
+test "shuffle keeps every element" [
+    mut r = Random.seeded(1)
+    mut items = List[String]()
+    each i in 0..50 [
+        items.push(to_string(i))
+    ]
+    r.shuffle(items.as_mut_span())
+    mut total: usize = 0
+    mut moved = false
+    each i, ref s in items [
+        total += s.len()
+        when (s.as_str() != to_string(i).as_str()) [
+            moved = true
+        ]
+    ]
+    assert total == 90, "same strings"
+    assert moved, "the order changed"
+]
+
+test "secure bytes and the module functions" [
+    a = random.secure_bytes(32)
+    b = random.secure_bytes(32)
+    assert a.len() == 32, "length"
+    mut same = true
+    each i in 0..32 [
+        when (a[i] != b[i]) [
+            same = false
+        ]
+    ]
+    assert !same, "different each time"
+    d = random.int(1, 6)
+    assert d >= 1 && d <= 6, "random.int"
+    f = random.float()
+    assert f >= 0.0 && f < 1.0, "random.float"
+]

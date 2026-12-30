@@ -524,6 +524,26 @@ int64_t vt_io_read_line(uint8_t **out) {
     return (int64_t)n;
 }
 
+/* Reads the rest of standard input. Returns the length and stores a
+ * malloc'd buffer in *out (free with vt_rt_free_buffer). */
+int64_t vt_io_read_all(uint8_t **out) {
+    size_t cap = 4096, n = 0;
+    uint8_t *buf = (uint8_t *)malloc(cap);
+    if (!buf) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    size_t got;
+    while ((got = fread(buf + n, 1, cap - n, stdin)) > 0) {
+        n += got;
+        if (n == cap) {
+            cap *= 2;
+            uint8_t *nb = (uint8_t *)realloc(buf, cap);
+            if (!nb) { free(buf); vt_panic_cstr("out of memory", __FILE__, __LINE__); }
+            buf = nb;
+        }
+    }
+    *out = buf;
+    return (int64_t)n;
+}
+
 #if !defined(VT_WEB)
 
 /* ---- tests ----
@@ -610,6 +630,9 @@ int vt_test_main(const vt_test_case *tests, size_t count, int argc, char **argv)
 #include <netinet/tcp.h>
 #include <netdb.h>
 #include <arpa/inet.h>
+#include <dirent.h>
+#include <poll.h>
+#include <signal.h>
 extern char **environ;
 #endif
 
@@ -910,6 +933,136 @@ int32_t vt_fs_rename(const uint8_t *from, size_t fn, const uint8_t *to, size_t t
 #endif
 }
 
+/* Appends n bytes and a NUL to a growing malloc'd buffer. */
+static void vt_buf_push(uint8_t **buf, size_t *cap, size_t *len, const void *data, size_t n, bool nul) {
+    size_t need = *len + n + (nul ? 1 : 0);
+    if (need > *cap) {
+        size_t c = *cap ? *cap : 256;
+        while (c < need) c *= 2;
+        uint8_t *nb = (uint8_t *)realloc(*buf, c);
+        if (!nb) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+        *buf = nb;
+        *cap = c;
+    }
+    if (n) memcpy(*buf + *len, data, n);
+    *len += n;
+    if (nul) (*buf)[(*len)++] = 0;
+}
+
+/* The names in a directory, without "." and "..", each followed by a NUL
+ * byte, in a malloc'd buffer (free with vt_rt_free_buffer). */
+int32_t vt_fs_list_dir(const uint8_t *path, size_t n, uint8_t **out, size_t *len) {
+    uint8_t *buf = NULL;
+    size_t cap = 0, used = 0;
+#if defined(_WIN32)
+    wchar_t *w = vt_wide(path, n);
+    if (!w) return VT_E_INVALID;
+    size_t wl = wcslen(w);
+    wchar_t *pattern = (wchar_t *)malloc((wl + 3) * sizeof(wchar_t));
+    if (!pattern) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    memcpy(pattern, w, wl * sizeof(wchar_t));
+    free(w);
+    if (wl > 0 && pattern[wl - 1] != L'\\' && pattern[wl - 1] != L'/') pattern[wl++] = L'\\';
+    pattern[wl++] = L'*';
+    pattern[wl] = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    free(pattern);
+    if (h == INVALID_HANDLE_VALUE) return VT_LAST_STATUS();
+    do {
+        if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+        size_t nl = 0;
+        uint8_t *name = vt_narrow(fd.cFileName, wcslen(fd.cFileName), &nl);
+        vt_buf_push(&buf, &cap, &used, name, nl, true);
+        free(name);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+#else
+    char *p = vt_cpath(path, n);
+    if (!p) return VT_E_INVALID;
+    DIR *d = opendir(p);
+    free(p);
+    if (!d) return VT_LAST_STATUS();
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+        vt_buf_push(&buf, &cap, &used, e->d_name, strlen(e->d_name), true);
+    }
+    closedir(d);
+#endif
+    *out = buf;
+    *len = used;
+    return VT_OK;
+}
+
+/* Information about a path. kind: 1 file, 2 directory, 3 something else,
+ * 4 a symbolic link (only when follow is 0). mtime: nanoseconds since 1970. */
+int32_t vt_fs_stat(const uint8_t *path, size_t n, int32_t follow, int32_t *kind, uint64_t *size, int64_t *mtime, int32_t *readonly) {
+#if defined(_WIN32)
+    wchar_t *w = vt_wide(path, n);
+    if (!w) return VT_E_INVALID;
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    BOOL ok = GetFileAttributesExW(w, GetFileExInfoStandard, &d);
+    DWORD err = GetLastError();
+    bool link = ok && (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
+    if (link && follow) {
+        /* Ask about the target instead. */
+        HANDLE h = CreateFileW(w, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        BY_HANDLE_FILE_INFORMATION bi;
+        ok = h != INVALID_HANDLE_VALUE && GetFileInformationByHandle(h, &bi);
+        err = GetLastError();
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        if (ok) {
+            d.dwFileAttributes = bi.dwFileAttributes;
+            d.ftLastWriteTime = bi.ftLastWriteTime;
+            d.nFileSizeHigh = bi.nFileSizeHigh;
+            d.nFileSizeLow = bi.nFileSizeLow;
+        }
+        link = false;
+    }
+    free(w);
+    if (!ok) return vt_os_status(err);
+    *kind = link ? 4 : (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? 2 : 1;
+    *size = *kind == 1 ? (((uint64_t)d.nFileSizeHigh << 32) | d.nFileSizeLow) : 0;
+    uint64_t t = ((uint64_t)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
+    *mtime = ((int64_t)t - 116444736000000000LL) * 100; /* 100 ns units since 1601 */
+    *readonly = (d.dwFileAttributes & FILE_ATTRIBUTE_READONLY) != 0;
+    return VT_OK;
+#else
+    char *p = vt_cpath(path, n);
+    if (!p) return VT_E_INVALID;
+    struct stat st;
+    int r = follow ? stat(p, &st) : lstat(p, &st);
+    free(p);
+    if (r != 0) return VT_LAST_STATUS();
+    *kind = S_ISREG(st.st_mode) ? 1 : S_ISDIR(st.st_mode) ? 2 : S_ISLNK(st.st_mode) ? 4 : 3;
+    *size = (uint64_t)st.st_size;
+#if defined(__APPLE__)
+    *mtime = (int64_t)st.st_mtimespec.tv_sec * 1000000000 + st.st_mtimespec.tv_nsec;
+#else
+    *mtime = (int64_t)st.st_mtim.tv_sec * 1000000000 + st.st_mtim.tv_nsec;
+#endif
+    *readonly = (st.st_mode & 0222) == 0;
+    return VT_OK;
+#endif
+}
+
+/* Moves the position of an open file. whence: 0 from the start, 1 from the
+ * current position, 2 from the end. Stores the new position. */
+int32_t vt_fs_seek(intptr_t h, int64_t offset, int32_t whence, uint64_t *pos) {
+#if defined(_WIN32)
+    LARGE_INTEGER d, np;
+    d.QuadPart = offset;
+    if (!SetFilePointerEx((HANDLE)h, d, &np, whence == 0 ? FILE_BEGIN : whence == 1 ? FILE_CURRENT : FILE_END)) return VT_LAST_STATUS();
+    *pos = (uint64_t)np.QuadPart;
+#else
+    off_t r = lseek((int)h, (off_t)offset, whence == 0 ? SEEK_SET : whence == 1 ? SEEK_CUR : SEEK_END);
+    if (r < 0) return VT_LAST_STATUS();
+    *pos = (uint64_t)r;
+#endif
+    return VT_OK;
+}
+
 /* ---- std.env ---- */
 
 /* Looks up an environment variable. Returns 1 and a malloc'd UTF-8 copy in
@@ -1129,6 +1282,254 @@ int32_t vt_process_run(const uint8_t *const *ptrs, const size_t *lens, size_t ar
     if (WIFEXITED(ws)) *code = WEXITSTATUS(ws);
     else if (WIFSIGNALED(ws)) *code = 128 + WTERMSIG(ws);
     else *code = 1;
+    return VT_OK;
+#endif
+}
+
+#if defined(_WIN32)
+typedef struct {
+    HANDLE pipe;
+    uint8_t *data;
+    size_t len, cap;
+    const uint8_t *input;
+    size_t input_len;
+} vt_pipe_job;
+
+static DWORD WINAPI vt_pipe_reader(LPVOID arg) {
+    vt_pipe_job *j = (vt_pipe_job *)arg;
+    uint8_t chunk[8192];
+    DWORD got = 0;
+    while (ReadFile(j->pipe, chunk, sizeof chunk, &got, NULL) && got > 0) vt_buf_push(&j->data, &j->cap, &j->len, chunk, got, false);
+    return 0;
+}
+
+static DWORD WINAPI vt_pipe_writer(LPVOID arg) {
+    vt_pipe_job *j = (vt_pipe_job *)arg;
+    size_t done = 0;
+    while (done < j->input_len) {
+        DWORD part = j->input_len - done > 0x10000000 ? 0x10000000 : (DWORD)(j->input_len - done), wrote = 0;
+        if (!WriteFile(j->pipe, j->input + done, part, &wrote, NULL)) break; /* the program stopped reading */
+        done += wrote;
+    }
+    CloseHandle(j->pipe);
+    return 0;
+}
+#endif
+
+/* Like vt_process_run, but the child reads `input` as its standard input and
+ * its standard output and error are collected into malloc'd buffers (free
+ * with vt_rt_free_buffer). */
+int32_t vt_process_output(const uint8_t *const *ptrs, const size_t *lens, size_t argc, const uint8_t *input, size_t input_len, int32_t *code, uint8_t **out, size_t *out_len, uint8_t **err, size_t *err_len) {
+    if (argc == 0) return VT_E_INVALID;
+    size_t out_cap = 0, err_cap = 0;
+    *out = NULL;
+    *err = NULL;
+    *out_len = 0;
+    *err_len = 0;
+#if defined(_WIN32)
+    size_t cap = 256, len = 0;
+    wchar_t *cmd = (wchar_t *)malloc(cap * sizeof(wchar_t));
+    if (!cmd) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    for (size_t i = 0; i < argc; i++) {
+        wchar_t *w = vt_wide(ptrs[i], lens[i]);
+        if (!w) { free(cmd); return VT_E_INVALID; }
+        vt_cmd_append(&cmd, &len, &cap, w);
+        free(w);
+    }
+    cmd[len] = 0;
+    /* Three pipes; only the child's ends are inherited. */
+    SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+    HANDLE in_r, in_w, out_r, out_w, err_r, err_w;
+    if (!CreatePipe(&in_r, &in_w, &sa, 0)) { free(cmd); return VT_LAST_STATUS(); }
+    if (!CreatePipe(&out_r, &out_w, &sa, 0)) { CloseHandle(in_r); CloseHandle(in_w); free(cmd); return VT_LAST_STATUS(); }
+    if (!CreatePipe(&err_r, &err_w, &sa, 0)) { CloseHandle(in_r); CloseHandle(in_w); CloseHandle(out_r); CloseHandle(out_w); free(cmd); return VT_LAST_STATUS(); }
+    SetHandleInformation(in_w, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(err_r, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = in_r;
+    si.hStdOutput = out_w;
+    si.hStdError = err_w;
+    BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+    DWORD e = GetLastError();
+    free(cmd);
+    CloseHandle(in_r);
+    CloseHandle(out_w);
+    CloseHandle(err_w);
+    if (!ok) {
+        CloseHandle(in_w);
+        CloseHandle(out_r);
+        CloseHandle(err_r);
+        return vt_os_status(e);
+    }
+    vt_pipe_job oj = {out_r, NULL, 0, 0, NULL, 0}, ej = {err_r, NULL, 0, 0, NULL, 0}, ij = {in_w, NULL, 0, 0, input, input_len};
+    HANDLE threads[2];
+    threads[0] = CreateThread(NULL, 0, vt_pipe_reader, &ej, 0, NULL);
+    threads[1] = CreateThread(NULL, 0, vt_pipe_writer, &ij, 0, NULL);
+    if (!threads[0] || !threads[1]) vt_panic_cstr("could not start a thread", __FILE__, __LINE__);
+    vt_pipe_reader(&oj);
+    WaitForMultipleObjects(2, threads, TRUE, INFINITE);
+    CloseHandle(threads[0]);
+    CloseHandle(threads[1]);
+    CloseHandle(out_r);
+    CloseHandle(err_r);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD status = 1;
+    GetExitCodeProcess(pi.hProcess, &status);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    *code = (int32_t)status;
+    *out = oj.data;
+    *out_len = oj.len;
+    *err = ej.data;
+    *err_len = ej.len;
+    (void)out_cap;
+    (void)err_cap;
+    return VT_OK;
+#else
+    char **args = (char **)calloc(argc + 1, sizeof(char *));
+    if (!args) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+    int32_t status = VT_OK;
+    for (size_t i = 0; i < argc; i++) {
+        args[i] = vt_cpath(ptrs[i], lens[i]);
+        if (!args[i]) { status = VT_E_INVALID; break; }
+    }
+    /* Three pipes: [0] is the read end, [1] the write end. The parent's ends
+     * are close-on-exec, so the child keeps only its copies on 0, 1 and 2. */
+    int in_p[2] = {-1, -1}, out_p[2] = {-1, -1}, err_p[2] = {-1, -1};
+    if (status == VT_OK && (pipe(in_p) != 0 || pipe(out_p) != 0 || pipe(err_p) != 0)) status = VT_LAST_STATUS();
+    int fds[6] = {in_p[0], in_p[1], out_p[0], out_p[1], err_p[0], err_p[1]};
+    for (int i = 0; i < 6; i++)
+        if (fds[i] >= 0) fcntl(fds[i], F_SETFD, FD_CLOEXEC);
+    pid_t pid = 0;
+    if (status == VT_OK) {
+        posix_spawn_file_actions_t fa;
+        posix_spawn_file_actions_init(&fa);
+        posix_spawn_file_actions_adddup2(&fa, in_p[0], 0);
+        posix_spawn_file_actions_adddup2(&fa, out_p[1], 1);
+        posix_spawn_file_actions_adddup2(&fa, err_p[1], 2);
+        fflush(stdout);
+        int r = posix_spawnp(&pid, args[0], &fa, NULL, args, environ);
+        posix_spawn_file_actions_destroy(&fa);
+        if (r != 0) status = vt_os_status(r);
+    }
+    for (size_t i = 0; i < argc; i++) free(args[i]);
+    free(args);
+    if (in_p[0] >= 0) close(in_p[0]);
+    if (out_p[1] >= 0) close(out_p[1]);
+    if (err_p[1] >= 0) close(err_p[1]);
+    if (status != VT_OK) {
+        if (in_p[1] >= 0) close(in_p[1]);
+        if (out_p[0] >= 0) close(out_p[0]);
+        if (err_p[0] >= 0) close(err_p[0]);
+        return status;
+    }
+    /* A program that exits without reading all its input must not kill us
+     * with SIGPIPE: block it while writing, then discard it if it came. */
+    sigset_t pipe_set, old_set;
+    sigemptyset(&pipe_set);
+    sigaddset(&pipe_set, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &pipe_set, &old_set);
+    sigset_t pending;
+    sigpending(&pending);
+    bool was_pending = sigismember(&pending, SIGPIPE);
+    int in_fd = in_p[1];
+    if (input_len == 0) {
+        close(in_fd);
+        in_fd = -1;
+    } else {
+        fcntl(in_fd, F_SETFL, fcntl(in_fd, F_GETFL) | O_NONBLOCK);
+    }
+    int out_fd = out_p[0], err_fd = err_p[0];
+    size_t sent = 0;
+    uint8_t chunk[8192];
+    while (out_fd >= 0 || err_fd >= 0) {
+        struct pollfd pf[3];
+        int np = 0, wo = -1, we = -1, wi = -1;
+        if (out_fd >= 0) { pf[np] = (struct pollfd){out_fd, POLLIN, 0}; wo = np++; }
+        if (err_fd >= 0) { pf[np] = (struct pollfd){err_fd, POLLIN, 0}; we = np++; }
+        if (in_fd >= 0) { pf[np] = (struct pollfd){in_fd, POLLOUT, 0}; wi = np++; }
+        if (poll(pf, (nfds_t)np, -1) < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (wi >= 0 && pf[wi].revents) {
+            ssize_t w = write(in_fd, input + sent, input_len - sent);
+            if (w > 0) sent += (size_t)w;
+            if ((w < 0 && errno != EAGAIN && errno != EINTR) || sent == input_len) {
+                close(in_fd);
+                in_fd = -1;
+            }
+        }
+        int *fdp[2] = {&out_fd, &err_fd};
+        int idx[2] = {wo, we};
+        for (int k = 0; k < 2; k++) {
+            if (idx[k] < 0 || !pf[idx[k]].revents) continue;
+            ssize_t r = read(*fdp[k], chunk, sizeof chunk);
+            if (r > 0) {
+                if (k == 0) vt_buf_push(out, &out_cap, out_len, chunk, (size_t)r, false);
+                else vt_buf_push(err, &err_cap, err_len, chunk, (size_t)r, false);
+            } else if (r == 0 || (errno != EINTR && errno != EAGAIN)) {
+                close(*fdp[k]);
+                *fdp[k] = -1;
+            }
+        }
+    }
+    if (in_fd >= 0) close(in_fd);
+    if (!was_pending) {
+        struct timespec zero = {0, 0};
+        sigpending(&pending);
+        if (sigismember(&pending, SIGPIPE)) sigtimedwait(&pipe_set, NULL, &zero);
+    }
+    pthread_sigmask(SIG_SETMASK, &old_set, NULL);
+    int ws = 0;
+    while (waitpid(pid, &ws, 0) < 0) {
+        if (errno != EINTR) return VT_LAST_STATUS();
+    }
+    if (WIFEXITED(ws)) *code = WEXITSTATUS(ws);
+    else if (WIFSIGNALED(ws)) *code = 128 + WTERMSIG(ws);
+    else *code = 1;
+    return VT_OK;
+#endif
+}
+
+/* ---- std.random ---- */
+
+/* Fills buf with bytes from the operating system's cryptographic random
+ * source. */
+int32_t vt_random_fill(uint8_t *buf, size_t n) {
+#if defined(_WIN32)
+    /* RtlGenRandom, loaded at run time so nothing extra has to be linked. */
+    typedef BOOLEAN(WINAPI * vt_gen_fn)(PVOID, ULONG);
+    HMODULE m = LoadLibraryA("advapi32.dll");
+    vt_gen_fn gen = m ? (vt_gen_fn)(void (*)(void))GetProcAddress(m, "SystemFunction036") : NULL;
+    if (!gen) return VT_E_OTHER;
+    while (n > 0) {
+        ULONG part = n > 0x10000000 ? 0x10000000 : (ULONG)n;
+        if (!gen(buf, part)) return VT_E_OTHER;
+        buf += part;
+        n -= part;
+    }
+    return VT_OK;
+#else
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return VT_LAST_STATUS();
+    while (n > 0) {
+        ssize_t r = read(fd, buf, n);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) {
+            int32_t status = r < 0 ? VT_LAST_STATUS() : VT_E_OTHER;
+            close(fd);
+            return status;
+        }
+        buf += r;
+        n -= (size_t)r;
+    }
+    close(fd);
     return VT_OK;
 #endif
 }
@@ -1752,6 +2153,66 @@ int32_t vt_fs_rename(const uint8_t *from, size_t fn, const uint8_t *to, size_t t
     return VT_OK;
 }
 
+/* The names directly inside a directory, each followed by a NUL byte. */
+int32_t vt_fs_list_dir(const uint8_t *path, size_t n, uint8_t **out, size_t *len) {
+    vt_web_init();
+    char *p = vt_web_path(path, n);
+    if (!p) return VT_E_INVALID;
+    int d = *p ? vt_web_find(p) : -2;
+    if (d == -1 || (d >= 0 && !vt_web_files[d].dir)) { free(p); return d == -1 ? VT_E_NOT_FOUND : VT_E_INVALID; }
+    size_t plen = strlen(p), cap = 0, used = 0;
+    uint8_t *buf = NULL;
+    for (int i = 0; i < VT_WEB_MAX_FILES; i++) {
+        const char *q = vt_web_files[i].path;
+        if (!q) continue;
+        const char *name = q;
+        if (plen) {
+            if (strncmp(q, p, plen) != 0 || q[plen] != '/') continue;
+            name = q + plen + 1;
+        }
+        if (!*name || strchr(name, '/')) continue; /* deeper down */
+        size_t nl = strlen(name);
+        if (used + nl + 1 > cap) {
+            cap = (used + nl + 1) * 2;
+            uint8_t *nb = (uint8_t *)realloc(buf, cap);
+            if (!nb) vt_panic_cstr("out of memory", __FILE__, __LINE__);
+            buf = nb;
+        }
+        memcpy(buf + used, name, nl + 1);
+        used += nl + 1;
+    }
+    free(p);
+    *out = buf;
+    *len = used;
+    return VT_OK;
+}
+
+/* kind: 1 file, 2 directory. Files have no times or permissions here. */
+int32_t vt_fs_stat(const uint8_t *path, size_t n, int32_t follow, int32_t *kind, uint64_t *size, int64_t *mtime, int32_t *readonly) {
+    (void)follow;
+    vt_web_init();
+    char *p = vt_web_path(path, n);
+    if (!p) return VT_E_INVALID;
+    int f = *p ? vt_web_find(p) : -2;
+    free(p);
+    if (f == -1) return VT_E_NOT_FOUND;
+    *kind = f == -2 || vt_web_files[f].dir ? 2 : 1;
+    *size = *kind == 1 ? vt_web_files[f].len : 0;
+    *mtime = 0;
+    *readonly = 0;
+    return VT_OK;
+}
+
+int32_t vt_fs_seek(intptr_t h, int64_t offset, int32_t whence, uint64_t *pos) {
+    vt_web_handle *hd = vt_web_handle_of(h);
+    if (!hd) return VT_E_INVALID;
+    int64_t base = whence == 0 ? 0 : whence == 1 ? (int64_t)hd->pos : (int64_t)vt_web_files[hd->file].len;
+    if (base + offset < 0) return VT_E_INVALID;
+    hd->pos = (size_t)(base + offset);
+    *pos = hd->pos;
+    return VT_OK;
+}
+
 /* ---- std.env ---- */
 
 int32_t vt_env_get(const uint8_t *name, size_t n, uint8_t **out, size_t *len) {
@@ -1786,6 +2247,22 @@ uint32_t vt_process_id(void) { return 1; }
 int32_t vt_process_run(const uint8_t *const *ptrs, const size_t *lens, size_t argc, int32_t *code) {
     (void)ptrs; (void)lens; (void)argc; (void)code;
     return VT_E_UNSUPPORTED;
+}
+
+int32_t vt_process_output(const uint8_t *const *ptrs, const size_t *lens, size_t argc, const uint8_t *input, size_t input_len, int32_t *code, uint8_t **out, size_t *out_len, uint8_t **err, size_t *err_len) {
+    (void)ptrs; (void)lens; (void)argc; (void)input; (void)input_len; (void)code;
+    *out = *err = NULL;
+    *out_len = *err_len = 0;
+    return VT_E_UNSUPPORTED;
+}
+
+/* ---- std.random: the page's crypto.getRandomValues, through WASI ---- */
+
+__attribute__((import_module("wasi_snapshot_preview1"), import_name("random_get")))
+extern int32_t vt_wasi_random_get(uint8_t *buf, size_t n);
+
+int32_t vt_random_fill(uint8_t *buf, size_t n) {
+    return vt_wasi_random_get(buf, n) == 0 ? VT_OK : VT_E_OTHER;
 }
 
 /* ---- std.time ---- */
