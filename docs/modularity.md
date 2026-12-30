@@ -1,9 +1,13 @@
 # Vanta in Modularity
 
+![The Modularity logo](images/modularity-banner.jpg)
+
 [Modularity](https://www.moduengine.xyz/) (also called **ModuEngine**) is a
 game engine for 2D and 3D games. It has a built-in editor, a native C++
 runtime, physics, animation, audio, and a package-based workflow where
 projects pick the features and tools they need.
+
+![The Modularity editor, showing project settings, the scene hierarchy, the inspector and the asset browser](images/modularity-editor.jpg)
 
 **Modularity is going to use Vanta for plugins.** It will be the first big
 home for the language: the place where Vanta gets used for real work every
@@ -11,6 +15,24 @@ day.
 
 > This is planned, not released yet. This page will explain how to write a
 > plugin once the integration is out. Follow the [news](news.md) for it.
+
+2D games, 3D worlds, and the tools to make them, all in one editor:
+
+<div class="modu-grid">
+<figure><img src="images/modularity-landscape.jpg" alt="A 2D battle scene running in the Modularity editor"><figcaption>A 2D battle scene</figcaption></figure>
+<figure><img src="images/modularity-3d-scene.jpg" alt="A 3D game scene running in the Modularity editor"><figcaption>A 3D scene</figcaption></figure>
+<figure><img src="images/modularity-3d-editor.jpg" alt="The Modularity keyframe animation editor and object inspector"><figcaption>Keyframe animation</figcaption></figure>
+<figure><img src="images/modularity-sprite-editor.jpg" alt="The Modularity pixel sprite editor editing a character sprite sheet"><figcaption>The sprite editor</figcaption></figure>
+</div>
+
+<style>
+.modu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.modu-grid figure { margin: 0; }
+.modu-grid img { width: 100%; border-radius: 6px; display: block; }
+.modu-grid figcaption { font-size: 0.9em; opacity: 0.8; margin-top: 4px; text-align: center; }
+</style>
+
+Screenshots from [Modularity's website](https://www.moduengine.xyz/).
 
 ## Why Vanta fits a game engine
 
