@@ -435,9 +435,16 @@ impl<'p> Checker<'p> {
                 // Falling off the end of a function that returns a value is an error.
                 if def.ret != VOID && def.ret != NEVER && !matches!(def.kind, FuncKind::Init) && !block_diverges(&tb) {
                     let end = Span { start: b.span.end.saturating_sub(1), end: b.span.end };
-                    let rn = self.ty_name(def.ret);
-                    self.err("V0211", end, format!("function `{}` can reach its end without returning a `{rn}`", def.name), "missing `return`")
-                        .help("add a `return` statement on every path");
+                    let is_entry = Some(def.module) == self.p.entry_module
+                        && matches!(self.p.modules[def.module.0 as usize].items.get("main"), Some((Symbol::Func(f), _)) if *f == id)
+                        && def.ret == I32 && def.error.is_none() && def.params.is_empty() && def.generics.is_empty();
+                    if is_entry {
+                        tb.stmts.push(Stmt { kind: StmtKind::Return(Some(Expr { kind: ExprKind::Int(0), ty: I32, span: end })), span: end });
+                    } else {
+                        let rn = self.ty_name(def.ret);
+                        self.err("V0211", end, format!("function `{}` can reach its end without returning a `{rn}`", def.name), "missing `return`")
+                            .help("add a `return` statement on every path");
+                    }
                 }
                 if def.kind == FuncKind::Init {
                     let self_l = self.fsr().self_local.unwrap();
