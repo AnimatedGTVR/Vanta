@@ -127,7 +127,7 @@ fn new_creates_the_project_layout() {
     }
     assert_eq!(
         s.read("hello-world/src/main.va"),
-        "module hello_world\n\nusing std.io\n\nfunc main() -> i32 [\n    io.println(\"Hello from hello-world!\")\n]\n"
+        "using std.io\n\nfunc main() -> i32 [\n    io.println(\"Hello from hello-world!\")\n]\n"
     );
     assert_eq!(s.read("hello-world/tests/main_test.va"), "module hello_world_test\n\ntest \"arithmetic works\" [\n    assert 1 + 1 == 2\n]\n");
     assert_eq!(
