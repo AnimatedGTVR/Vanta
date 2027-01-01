@@ -1,0 +1,19 @@
+//> 42
+//> 2.5
+//> hello
+using std.io as output
+using std.collections [List]
+
+func answer(n: int) -> int [ return n + 2 ]
+
+func main() -> i32 [
+    n: int = 40
+    ratio: float = 2.5
+    greeting: string = "hello"
+    mut values = List[int]()
+    values.push(answer(n))
+    output.print(values[0])
+    output.print(ratio)
+    output.print(greeting)
+    return 0
+]

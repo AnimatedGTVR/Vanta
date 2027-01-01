@@ -37,6 +37,7 @@ pub enum Tk {
     // Keywords.
     Module,
     Use,
+    Using,
     As,
     Func,
     Return,
@@ -149,6 +150,7 @@ impl Tk {
         Some(match text {
             "module" => Tk::Module,
             "use" => Tk::Use,
+            "using" => Tk::Using,
             "as" => Tk::As,
             "func" => Tk::Func,
             "return" => Tk::Return,
@@ -222,6 +224,7 @@ impl Tk {
             Tk::DocComment => "doc comment",
             Tk::Module => "`module`",
             Tk::Use => "`use`",
+            Tk::Using => "`using`",
             Tk::As => "`as`",
             Tk::Func => "`func`",
             Tk::Return => "`return`",

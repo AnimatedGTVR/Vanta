@@ -16,7 +16,7 @@
                 "test try type unsafe use var when while with yield spawn task distinct get set",
             literal: "true false none null self Self",
             type:
-                "i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool char str void never " +
+                "int float string i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool char str void never " +
                 "span ptr dyn String List Map Set",
             built_in: "addr panic sizeof alignof zeroed raw_span raw_str utf8_str volatile_load volatile_store ok err some"
         };

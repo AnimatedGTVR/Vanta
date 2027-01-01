@@ -46,7 +46,7 @@
     "keywords": {
       "patterns": [
         { "name": "keyword.control.vanta", "match": "\\b(when|else|while|each|in|break|continue|return|match|yield|defer|try|ask|fail|spawn|await|task)\\b" },
-        { "name": "keyword.other.vanta", "match": "\\b(module|use|as|with|impl|for|const|var|static|property|init|deinit|claim|region|by|compile|require|ensure|assert|unsafe|extern|export|is|test)\\b" },
+        { "name": "keyword.other.vanta", "match": "\\b(module|use|using|as|with|impl|for|const|var|static|property|init|deinit|claim|region|by|compile|require|ensure|assert|unsafe|extern|export|is|test)\\b" },
         { "name": "storage.modifier.vanta", "match": "\\b(public|private|internal|mut|own|ref)\\b" },
         { "name": "keyword.declaration.vanta", "match": "\\b(func|type|enum|interface|alias)\\b" },
         { "name": "constant.language.vanta", "match": "\\b(true|false|none|null)\\b" },
@@ -55,7 +55,7 @@
     },
     "types": {
       "patterns": [
-        { "name": "support.type.primitive.vanta", "match": "\\b(i8|i16|i32|i64|isize|u8|u16|u32|u64|usize|f32|f64|bool|char|str|void|never|span|ptr|dyn|String)\\b" },
+        { "name": "support.type.primitive.vanta", "match": "\\b(int|float|string|i8|i16|i32|i64|isize|u8|u16|u32|u64|usize|f32|f64|bool|char|str|void|never|span|ptr|dyn|String)\\b" },
         { "name": "entity.name.type.vanta", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }
       ]
     },

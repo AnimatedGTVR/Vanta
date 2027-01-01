@@ -410,7 +410,7 @@ impl Context {
         let prefix = &text[word_start..off];
 
         // `use std.` lists the standard library modules.
-        if let Some(rest) = before.trim_start().strip_prefix("use ") {
+        if let Some(rest) = before.trim_start().strip_prefix("use ").or_else(|| before.trim_start().strip_prefix("using ")) {
             let typed = rest.trim();
             let items = std_modules()
                 .into_iter()
@@ -519,6 +519,7 @@ const KEYWORDS: &[(&str, &str)] = &[
     ("ask", "handles an error where it happens: `n = ask parse(text) else [ yield 0 ]`; the handler sees the failure as `error`"),
     ("defer", "runs a statement when the block ends, on every exit path"),
     ("use", "imports a module: `use std.io`, `use std.collections [List, Map]`"),
+    ("using", "imports a module in this script: `using std.io`, `using std.collections [List, Map]`"),
     ("module", "names the module of this file: `module tools.text`"),
     ("public", "makes a declaration visible to other packages"),
     ("private", "makes a declaration visible only in its file"),
@@ -548,6 +549,9 @@ const KEYWORDS: &[(&str, &str)] = &[
 ];
 
 const BUILTIN_TYPES: &[(&str, &str)] = &[
+    ("int", "signed 64-bit integer; use a sized type when the width matters"),
+    ("float", "64-bit floating-point number"),
+    ("string", "a read-only UTF-8 text view; use String for owned text"),
     ("i8", "8-bit signed integer"),
     ("i16", "16-bit signed integer"),
     ("i32", "32-bit signed integer, the default for whole numbers"),

@@ -1,5 +1,12 @@
 # News
 
+## 2027-01-01: Vanta 0.30 work begins
+
+The compiler now accepts `int`, `float`, and `string` as simple type names,
+and `using` as an import spelling. Read the [v0.30 work page](v0.30.md) for what
+works today and what remains planned. The [Modularity page](modularity.md)
+now covers the intended Add-on and ModuPak use.
+
 ## 2026-12-30: Vanta is coming to Modularity
 
 [Modularity](https://www.moduengine.xyz/), the game engine, is going to use

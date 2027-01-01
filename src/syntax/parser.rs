@@ -35,7 +35,7 @@ struct Parser<'a> {
     depth: u32,
 }
 
-const PRIMITIVE_CONST_TYPES: &[&str] = &["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "bool", "char"];
+const PRIMITIVE_CONST_TYPES: &[&str] = &["int", "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "bool", "char"];
 
 impl<'a> Parser<'a> {
     // ----- token helpers -------------------------------------------------
@@ -249,7 +249,7 @@ impl<'a> Parser<'a> {
             if self.at(Tk::Eof) {
                 break;
             }
-            if self.at(Tk::Use) {
+            if self.at(Tk::Use) || self.at(Tk::Using) {
                 match self.use_decl() {
                     Ok(u) => file.uses.push(u),
                     Err(e) => {
@@ -1792,6 +1792,7 @@ fn is_item_start(kind: Tk) -> bool {
             | Tk::Const
             | Tk::Var
             | Tk::Use
+            | Tk::Using
             | Tk::Public
             | Tk::Private
             | Tk::Internal

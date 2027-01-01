@@ -1,6 +1,6 @@
 # Types
 
-This page describes every built-in type in Vanta 0.2: its size, its C
+This page describes every built-in type in Vanta: its size, its C
 equivalent, how literals get their type, which conversions are implicit, what
 `as` does, and which operations are checked at run time.
 
@@ -11,6 +11,9 @@ untested). All of them are 64-bit; `isize`, `usize` and pointers are 8 bytes.
 
 | Type | Size (bytes) | C type | Notes |
 |---|---|---|---|
+| `int` | 8 | `int64_t` | readable alias for `i64` (v0.30 preview) |
+| `float` | 8 | `double` | readable alias for `f64` (v0.30 preview) |
+| `string` | 16 | `vt_str` | read-only text view, alias for `str` (v0.30 preview) |
 | `i8`, `i16`, `i32`, `i64` | 1, 2, 4, 8 | `int8_t` ... `int64_t` | two's complement |
 | `u8`, `u16`, `u32`, `u64` | 1, 2, 4, 8 | `uint8_t` ... `uint64_t` | |
 | `isize` | 8 | `intptr_t` | |
@@ -24,6 +27,11 @@ untested). All of them are 64-bit; `isize`, `usize` and pointers are 8 bytes.
 | `never` | 0 | | type of `panic(...)` and of functions that do not return |
 
 The names of built-in types cannot be reused for your own types (V0503).
+
+Use `int`, `float`, and `string` for ordinary signatures. Local variables can
+still infer their types from expressions. Use `i32`, `u8`, `f32`, and the other
+sized types when an ABI, file format, or range requires an exact width. `String`
+remains the owned, growable text type; `string` is a view.
 
 These sizes come from the compiler:
 

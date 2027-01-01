@@ -1,5 +1,11 @@
 # The `vanta` command
 
+Build and run already resolve dependencies listed in `vanta.toml`, cache
+packages, and write exact versions to `vanta.lock`; `--offline` and `--locked`
+control resolution. The source-level `use` declaration and confirmation before
+installing a missing package on `vanta run` are part of the
+[v0.30 work in progress](v0.30.md).
+
 `vanta` is the compiler, build tool, test runner, formatter, documentation
 generator, language server and package manager in one program. This page
 lists every command, option, configuration key and environment variable in

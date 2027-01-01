@@ -1,5 +1,15 @@
 # Roadmap
 
+## Vanta 0.30 direction
+
+The first simple type names and `using` spelling are available on `main`.
+The remaining work is tracked on the [v0.30 work page](v0.30.md): project-wide
+`use` dependencies, script and folder `using` imports, run confirmation for
+missing packages, simpler constructors and collections, iteration and string
+interpolation, and a path toward a self-hosted compiler. The existing package
+manager already supports caching, exact lockfiles and offline builds; the VS
+Code extension already supports highlighting and the LSP.
+
 Plans, not promises. Version 0.2.0 is the current release; everything here is
 **not implemented** unless it says otherwise. What exists today is described
 in the [specification](spec.md) and its gaps in [limitations.md](limitations.md).

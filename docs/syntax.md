@@ -1,5 +1,10 @@
 # Vanta syntax cheat sheet
 
+Vanta 0.30 groundwork adds `int`, `float`, and `string` as simple names for
+`i64`, `f64`, and the read-only `str` view. Exact-width types remain available.
+`using` is accepted with the existing module import behavior. See the
+[v0.30 work page](v0.30.md) for the planned `use`/`using` distinction.
+
 One example per construct. Every block on this page compiles with Vanta 0.2.
 Blocks that contain only statements are fragments: they compile when placed
 inside `func main() -> i32 [ ... ]` of a file that has `use std.io`.

@@ -66,6 +66,14 @@ and indentation has no meaning.
 
 ## Status
 
+**Vanta 0.30 work is underway on `main`.** The compiler accepts `int`, `float`,
+`string`, and `using` imports. The project dependency meaning of `use`, folder
+imports, and the run installation prompt are being designed; see the
+[v0.30 work page](docs/v0.30.md). The book now has a
+[Coming from Modularity](docs/coming-from-modularity.md) guide for the planned
+Add-on and ModuPak integration.
+
+
 **Version 0.2.0** is the current release: locals are immutable unless
 declared `mut`, and the language gained `ask ... else` and ordered rule
 functions (see the [changelog](CHANGELOG.md)). The compiler, standard library,
