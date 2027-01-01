@@ -19,6 +19,14 @@ public func print[T: Display](value: T) [
     write_fd(1, f.text())
 ]
 
+/// Writes a value and a newline to standard output, like `print`.
+public func println[T: Display](value: T) [
+    mut f = Formatter()
+    value.fmt(f)
+    f.write_byte(10)
+    write_fd(1, f.text())
+]
+
 /// Writes a value to standard output without a newline.
 public func write[T: Display](value: T) [
     mut f = Formatter()
