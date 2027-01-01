@@ -283,6 +283,7 @@ impl<'a> Parser<'a> {
     }
 
     fn use_decl(&mut self) -> PResult<Use> {
+        let dependency = self.at(Tk::Use);
         let start = self.bump().span;
         let path = self.dotted_path("module path")?;
         let mut alias = None;
@@ -304,7 +305,7 @@ impl<'a> Parser<'a> {
         }
         let span = start.to(self.prev_span());
         self.end_stmt()?;
-        Ok(Use { path, alias, names, span })
+        Ok(Use { dependency, path, alias, names, span })
     }
 
     fn visibility(&mut self) -> Vis {
