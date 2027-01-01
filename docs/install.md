@@ -22,7 +22,7 @@ Download and verify the latest release, then install it to
 `~/.local/share/vanta` with a `vanta` link in `~/.local/bin`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/AnimatedGTVR/Vanta/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/XenoTechWorks/Vanta/main/scripts/install.sh | sh
 ```
 
 The script checks the archive against the release's `SHA256SUMS` file before
@@ -32,8 +32,8 @@ is not on your `PATH`, add it.
 To install by hand instead:
 
 ```sh
-curl -fLO https://github.com/AnimatedGTVR/Vanta/releases/download/v0.1.0/vanta-0.1.0-x86_64-linux.tar.gz
-curl -fLO https://github.com/AnimatedGTVR/Vanta/releases/download/v0.1.0/SHA256SUMS
+curl -fLO https://github.com/XenoTechWorks/Vanta/releases/download/v0.1.0/vanta-0.1.0-x86_64-linux.tar.gz
+curl -fLO https://github.com/XenoTechWorks/Vanta/releases/download/v0.1.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
 tar -xzf vanta-0.1.0-x86_64-linux.tar.gz
 ./vanta-0.1.0-x86_64-linux/install.sh        # or use bin/vanta directly from this folder
@@ -51,7 +51,7 @@ Options for `install.sh`: `VANTA_VERSION`, `VANTA_PREFIX` (install folder) and
 In PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/AnimatedGTVR/Vanta/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/XenoTechWorks/Vanta/main/scripts/install.ps1 | iex
 ```
 
 This downloads `vanta-0.1.0-x86_64-windows.zip`, verifies its SHA-256
@@ -85,14 +85,14 @@ found`, install one of the compilers above or set `VANTA_CC`.
 ## Editor setup
 
 **VS Code:** download `vanta-vscode-<version>.vsix` from the
-[releases page](https://github.com/AnimatedGTVR/Vanta/releases) and install it
+[releases page](https://github.com/XenoTechWorks/Vanta/releases) and install it
 with **Extensions: Install from VSIX...** in the command palette. You get
 highlighting, errors as you type, hover, completion, go to definition and
 formatting.
 
 **Other editors:** any editor with a language server client can run
 `vanta lsp`; Vim syntax files are in `editors/vim`. See
-[editors/README.md](https://github.com/AnimatedGTVR/Vanta/blob/main/editors/README.md)
+[editors/README.md](https://github.com/XenoTechWorks/Vanta/blob/main/editors/README.md)
 for Neovim, Helix and others.
 
 ## Portable use
@@ -118,7 +118,7 @@ install.sh | install.ps1
 You need Rust 1.85 or newer and a C compiler.
 
 ```sh
-git clone https://github.com/AnimatedGTVR/Vanta
+git clone https://github.com/XenoTechWorks/Vanta
 cd Vanta
 cargo build --release
 ./target/release/vanta version
