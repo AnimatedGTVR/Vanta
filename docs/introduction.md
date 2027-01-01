@@ -1,6 +1,5 @@
 <div class="vanta-hero">
-<img class="vanta-logo vanta-logo-light" src="images/vanta-logo.png" alt="Vanta">
-<img class="vanta-logo vanta-logo-dark" src="images/vanta-logo-dark.png" alt="Vanta">
+<img class="vanta-single-logo" src="images/vanta-logo-dark.png" alt="Vanta">
 <p class="vanta-tagline">A fast, safe systems language that stays easy to read.</p>
 <p class="vanta-sub">Native programs for Linux and Windows, with no garbage collector, no runtime and no null.</p>
 <div class="vanta-buttons">
