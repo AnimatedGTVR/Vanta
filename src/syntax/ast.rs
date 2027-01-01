@@ -19,6 +19,8 @@ pub struct File {
 
 #[derive(Clone, Debug)]
 pub struct Use {
+    /// True for a dependency declaration (`use`), false for an import (`using`).
+    pub dependency: bool,
     pub path: Vec<Ident>,
     pub alias: Option<Ident>,
     /// `use engine.core [Entity, Transform]`
