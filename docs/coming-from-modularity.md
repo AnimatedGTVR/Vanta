@@ -41,7 +41,7 @@ text view and `int` aliases `i64`; use `String` for owned, growable text.
 
 ## How Modularity plans to use Vanta
 
-Vanta is planned as an option for **Add-ons** and **ModuPaks**. The intended
+Vanta integration is planned for **Modularity 7.1**, as an option for **Add-ons** and **ModuPaks**. It is not available in Modularity 7.0-R1. The intended
 workflow is to build Vanta source as a native library, connect it to the engine
 through a defined C interface, and package it with ModuPak content. Integration
 is in progress: Vanta-specific Add-on APIs, ModuPak metadata, and editor build
@@ -73,7 +73,7 @@ language for native code, not a replacement for existing gameplay scripts.
 The compiler supports shared libraries with `vanta build --shared`.
 Engine-specific registration, bindings, packaging and lifecycle APIs are
 still planned. Continue using ModuCPP for existing gameplay scripts until
-the Vanta integration is available.
+the Vanta integration is available in the planned 7.1 release.
 
 ## Modularity at a glance
 
