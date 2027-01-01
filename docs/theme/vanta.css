@@ -24,17 +24,16 @@
     --vanta-muted: #a9a9b3;
 }
 
-/* Logo: dark lettering on light themes, light lettering on dark themes. */
-.content img.vanta-logo { display: none !important; }
-.light .content img.vanta-logo-light, .rust .content img.vanta-logo-light { display: inline-block !important; }
-.coal .content img.vanta-logo-dark, .navy .content img.vanta-logo-dark, .ayu .content img.vanta-logo-dark { display: inline-block !important; }
+/* Keep the white logo throughout the handbook. */
+img.vanta-logo-light, img[src$='/vanta-logo.png'], img[src='vanta-logo.png'] { display: none !important; }
+img.vanta-logo-dark, img.vanta-single-logo { display: inline-block !important; }
 
 /* Home page header. */
 .vanta-hero {
     text-align: center;
     padding: 2.5em 0 1.5em;
 }
-.vanta-hero .vanta-logo {
+.vanta-hero .vanta-logo, .vanta-hero .vanta-single-logo {
     width: min(460px, 85%);
     height: auto;
 }
