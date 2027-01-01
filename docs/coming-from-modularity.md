@@ -1,6 +1,7 @@
 # Coming from Modularity?
 
-![The Vanta logo](images/vanta-logo.png)
+<img class="vanta-logo vanta-logo-light" src="images/vanta-logo.png" alt="Vanta" width="460">
+<img class="vanta-logo vanta-logo-dark" src="images/vanta-logo-dark.png" alt="Vanta" width="460">
 
 [Modularity](https://www.moduengine.xyz/) is a game engine with a native C++
 runtime, built-in editor, and package workflow. Its [7.0 R1 release](https://pak.moduengine.xyz/Tareno-Labs-LLC/Modularity/releases/tag/Modularity-7.0-R1)
