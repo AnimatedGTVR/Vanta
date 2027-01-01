@@ -6,10 +6,10 @@ Vanta is a compiled systems programming language with ownership-based memory
 management, no garbage collector and no required runtime. Programs compile
 ahead of time to native executables and libraries for Linux and Windows.
 
-**[Website and documentation](https://animatedgtvr.github.io/Vanta/)** ·
-[A tour of Vanta](https://animatedgtvr.github.io/Vanta/tour.html) ·
-[Playground](https://animatedgtvr.github.io/Vanta/playground/) ·
-[Install](https://animatedgtvr.github.io/Vanta/install.html)
+**[Website and documentation](https://xenotechworks.github.io/Vanta/)** ·
+[A tour of Vanta](https://xenotechworks.github.io/Vanta/tour.html) ·
+[Playground](https://xenotechworks.github.io/Vanta/playground/) ·
+[Install](https://xenotechworks.github.io/Vanta/install.html)
 
 ```vanta
 use std.io
@@ -111,13 +111,13 @@ C, C++, Rust and Go on the same programs.
 Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/AnimatedGTVR/Vanta/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/XenoTechWorks/Vanta/main/scripts/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/AnimatedGTVR/Vanta/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/XenoTechWorks/Vanta/main/scripts/install.ps1 | iex
 ```
 
 Both scripts verify the release checksum before installing. Archives,
@@ -165,7 +165,7 @@ online registry yet.
 
 ## Documentation
 
-**Website: <https://animatedgtvr.github.io/Vanta/>**: the documentation as a
+**Website: <https://xenotechworks.github.io/Vanta/>**: the documentation as a
 book, with [a tour of the language](docs/tour.md) for beginners. It is built
 from `docs/` with [mdBook](https://rust-lang.github.io/mdBook/); run
 `mdbook serve --open` here to preview changes.
