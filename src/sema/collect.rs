@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 pub const BUILTIN_TYPES: &[&str] = &[
     "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char", "str", "void", "span", "ptr", "ref", "dyn", "task",
-    "never",
+    "never", "int", "float", "string",
 ];
 
 /// Names in scope while resolving a type expression.
@@ -769,6 +769,9 @@ impl<'p> Collector<'p> {
             "bool" => Some(BOOL),
             "char" => Some(CHAR),
             "str" => Some(STR),
+            "string" => Some(STR),
+            "int" => Some(I64),
+            "float" => Some(F64),
             "void" => Some(VOID),
             "never" => Some(NEVER),
             "f32" => Some(F32),

@@ -1,4 +1,6 @@
-# Vanta in Modularity
+# Vanta Add-ons and ModuPaks in Modularity
+
+![Modularity icon](images/modularity-icon.png)
 
 ![The Modularity logo](images/modularity-banner.jpg)
 
@@ -9,12 +11,16 @@ projects pick the features and tools they need.
 
 ![The Modularity editor, showing project settings, the scene hierarchy, the inspector and the asset browser](images/modularity-editor.jpg)
 
-**Modularity is going to use Vanta for plugins.** It will be the first big
-home for the language: the place where Vanta gets used for real work every
-day.
+**Modularity plans to use Vanta for Add-ons and ModuPaks.** Add-ons extend the
+editor or engine; ModuPaks collect features and assets for projects. Vanta
+source is intended to fit both workflows.
 
-> This is planned, not released yet. This page will explain how to write a
-> plugin once the integration is out. Follow the [news](news.md) for it.
+> The Vanta integration is in progress. The exact engine API and packaging
+> steps are not released yet. Follow the [news](news.md) for updates.
+
+![Current Modularity editor screenshot](images/modularity-current-editor.png)
+
+<p><img src="images/modupak-manager-icon.png" alt="ModuPak Manager icon" width="32" height="32"> Modularity's ModuPak Manager icon.</p>
 
 2D games, 3D worlds, and the tools to make them, all in one editor:
 
@@ -52,9 +58,10 @@ Screenshots from [Modularity's website](https://www.moduengine.xyz/).
 
 ## Try Vanta now
 
-Plugins are not out yet, but the language is. Try it in the
+Vanta Add-ons and ModuPaks are not out yet, but the language is. Try it in the
 [playground](playground.md) without installing anything, take the
-[tour](tour.md), or [install Vanta](install.md).
+[tour](tour.md), or [install Vanta](install.md). If you use Modularity, start
+with [Coming from Modularity](coming-from-modularity.md).
 
 Modularity itself: [website](https://www.moduengine.xyz/),
 [handbook](https://www.moduengine.xyz/docs) and

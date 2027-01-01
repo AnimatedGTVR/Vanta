@@ -5,6 +5,12 @@ before 1.0, minor versions may change the language.
 
 ## Unreleased
 
+Vanta 0.30 groundwork: `int` (`i64`), `float` (`f64`), and `string` (`str`)
+are readable type names, and `using` accepts module imports with selective
+names and aliases. Project dependency declarations and run confirmation are
+still planned. The book now covers the planned Modularity Add-on and ModuPak
+integration.
+
 ### Added
 
 - Constants can call functions: `const TABLE = build_table()`. The function
