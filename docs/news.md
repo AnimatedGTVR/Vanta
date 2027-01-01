@@ -7,10 +7,11 @@ and `using` as an import spelling. Read the [v0.30 work page](v0.30.md) for what
 works today and what remains planned. The [Modularity page](modularity.md)
 now covers the intended Add-on and ModuPak use.
 
-## 2026-12-30: Vanta is coming to Modularity
+## 2026-12-30: Vanta Add-ons and ModuPaks are planned for Modularity
 
-[Modularity](https://www.moduengine.xyz/), the game engine, is going to use
-Vanta for plugins. [Read more](modularity.md).
+[Modularity](https://www.moduengine.xyz/), the game engine, plans to use Vanta
+for Add-ons and ModuPaks. The integration is in progress; the engine API and
+packaging steps are not released yet. [Read more](modularity.md).
 
 ## 2026-12-30: A playground, editor support, and compile-time functions
 

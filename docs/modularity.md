@@ -42,16 +42,16 @@ Screenshots from [Modularity's website](https://www.moduengine.xyz/).
 
 ## Why Vanta fits a game engine
 
-- **It compiles to native code.** A Vanta plugin runs at the same speed as
+- **It compiles to native code.** A Vanta Add-on can run at native speed
   the engine's own C++, with no interpreter or garbage collector, so it can
   run every frame without causing hitches.
 - **It talks to C directly.** Vanta calls C functions and can be called from
-  C, which is how an engine and its plugins talk to each other.
+  C, providing a possible boundary for engine and Add-on integration.
 - **It catches mistakes before the game runs.** Memory is managed by
   ownership, values cannot change unless they are `mut`, every `match`
   covers every case, and errors must be handled: a broken plugin is a
-  compile error, not a crash in the middle of a play session.
-- **It is easy to read.** Plugins are often written by people who are
+  compile error before a play session.
+- **It is easy to read.** Add-ons may be written by people who are
   designers or artists first and programmers second.
 - **Fast loops are built in.** `[parallel]` loops spread work over every
   CPU core, which suits work like updating thousands of objects at once.
