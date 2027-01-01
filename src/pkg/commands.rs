@@ -423,7 +423,7 @@ fn create_project(dir: &Path, name: &str, lib: bool) -> Result<Vec<String>, PkgE
         files.push(("src/lib.va", format!("module {module}\n\n/// Adds two numbers.\npublic func add(a, b: i32) -> i32 = a + b\n")));
         files.push(("tests/main_test.va", format!("module {module}_test\n\nuse {module}\n\ntest \"add\" [\n    assert {module}.add(2, 3) == 5\n]\n")));
     } else {
-        files.push(("src/main.va", format!("module {module}\n\nuse std.io\n\nfunc main() -> i32 [\n    io.print(\"Hello from {name}!\")\n    return 0\n]\n")));
+        files.push(("src/main.va", format!("module {module}\n\nusing std.io\n\nfunc main() -> i32 [\n    io.println(\"Hello from {name}!\")\n]\n")));
         files.push(("tests/main_test.va", format!("module {module}_test\n\ntest \"arithmetic works\" [\n    assert 1 + 1 == 2\n]\n")));
     }
     files.push(("examples/.gitkeep", String::new()));
