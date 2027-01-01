@@ -25,16 +25,31 @@ impl Rng {
     }
 }
 
+fn collect_sources(dir: &Path, files: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let kind = entry.file_type().unwrap();
+        let path = entry.path();
+        if kind.is_dir() {
+            collect_sources(&path, files);
+        } else if kind.is_file() && path.extension().and_then(|s| s.to_str()) == Some("va") {
+            files.push(path);
+        }
+    }
+}
+
 fn corpus() -> Vec<Vec<u8>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compiler");
     let mut out = Vec::new();
     for dir in ["run", "fail", "panic"] {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(dir)).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).collect();
+        let mut files = Vec::new();
+        collect_sources(&root.join(dir), &mut files);
         files.sort();
         for f in files {
             out.push(std::fs::read(f).unwrap());
         }
     }
+    assert!(!out.is_empty(), "compiler fuzz corpus is empty");
     out
 }
 
