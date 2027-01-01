@@ -1,10 +1,11 @@
-# Vanta for Modularity
+# Coming from Modularity?
 
 ![The Vanta logo](images/vanta-logo.png)
 
 [Modularity](https://www.moduengine.xyz/) is a game engine with a native C++
-runtime, built-in editor, and package workflow. Its 7.0 release recommends
-ModuCPP for gameplay scripting and also offers lower-level native integration.
+runtime, built-in editor, and package workflow. Its [7.0 R1 release](https://pak.moduengine.xyz/Tareno-Labs-LLC/Modularity/releases/tag/Modularity-7.0-R1)
+recommends ModuCPP for gameplay scripting and also offers lower-level native
+integration and ModuPak packaging.
 
 ![The Modularity editor](images/modularity-current-editor.png)
 

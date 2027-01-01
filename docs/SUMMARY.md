@@ -8,9 +8,12 @@
 - [A tour of Vanta](tour.md)
 - [Playground](playground.md)
 - [Coming from another language](coming-from.md)
-- [Vanta for Modularity](modularity.md)
 - [Your first project](getting-started.md)
 - [Example programs](examples.md)
+
+# Coming from Modularity?
+
+- [Coming from Modularity?](coming-from-modularity.md)
 
 # The language
 
