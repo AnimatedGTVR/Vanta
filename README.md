@@ -70,7 +70,7 @@ and indentation has no meaning.
 `string`, and `using` imports. The project dependency meaning of `use`, folder
 imports, and the run installation prompt are being designed; see the
 [v0.30 work page](docs/v0.30.md). The book now has a
-[Coming from Modularity](docs/coming-from-modularity.md) guide for the planned
+[Vanta for Modularity](docs/modularity.md) guide for the planned
 Add-on and ModuPak integration.
 
 

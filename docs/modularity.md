@@ -1,34 +1,81 @@
-# Vanta Add-ons and ModuPaks in Modularity
+# Vanta for Modularity
 
-![Modularity icon](images/modularity-icon.png)
+![The Vanta logo](images/vanta-logo.png)
 
-![The Modularity logo](images/modularity-banner.jpg)
+[Modularity](https://www.moduengine.xyz/) is a game engine with a native C++
+runtime, built-in editor, and package workflow. Its 7.0 release recommends
+ModuCPP for gameplay scripting and also offers lower-level native integration.
 
-[Modularity](https://www.moduengine.xyz/) (also called **ModuEngine**) is a
-game engine for 2D and 3D games. It has a built-in editor, a native C++
-runtime, physics, animation, audio, and a package-based workflow where
-projects pick the features and tools they need.
+![The Modularity editor](images/modularity-current-editor.png)
 
-![The Modularity editor, showing project settings, the scene hierarchy, the inspector and the asset browser](images/modularity-editor.jpg)
+## What Vanta is
 
-**Modularity plans to use Vanta for Add-ons and ModuPaks.** Add-ons extend the
-editor or engine; ModuPaks collect features and assets for projects. Vanta
-source is intended to fit both workflows.
+Vanta is a compiled systems programming language for native programs. It
+checks types, ownership, and error handling before a program runs. Blocks use
+square brackets, local types can be inferred, and explicit types such as
+`i32` and `f64` remain available when their widths matter.
 
-> The Vanta integration is in progress. The exact engine API and packaging
-> steps are not released yet. Follow the [news](news.md) for updates.
+## What Vanta looks like
 
-![Current Modularity editor screenshot](images/modularity-current-editor.png)
+This standalone program works with the current Vanta compiler:
 
-<p><img src="images/modupak-manager-icon.png" alt="ModuPak Manager icon" width="32" height="32"> Modularity's ModuPak Manager icon.</p>
+```vanta
+using std.io
 
-2D games, 3D worlds, and the tools to make them, all in one editor:
+func greeting(name: string) -> string [ return name ]
+
+func main() -> i32 [
+    mut visits: int = 0
+    each _ in 0..3 [ visits += 1 ]
+    io.write("Hello, ")
+    io.print(greeting("Modularity"))
+    io.print(visits)
+    return 0
+]
+```
+
+Save it as `hello.va` and run `vanta run hello.va`. `string` is a read-only
+text view and `int` aliases `i64`; use `String` for owned, growable text.
+
+## How Modularity plans to use Vanta
+
+Vanta is planned as an option for **Add-ons** and **ModuPaks**. The intended
+workflow is to build Vanta source as a native library, connect it to the engine
+through a defined C interface, and package it with ModuPak content. Integration
+is in progress: Vanta-specific Add-on APIs, ModuPak metadata, and editor build
+commands are not released yet. This example is a standalone program, not an
+engine Add-on.
+
+![ModuPak Manager icon](images/modupak-manager-icon.png)
+
+## Hookup checklist
+
+1. Choose where Add-ons and ModuPaks declare Vanta source and dependencies.
+2. Choose a shared library output path. `vanta build --shared` already builds
+   shared libraries.
+3. Define C ABI symbols for registration, startup, update, and shutdown,
+   including ownership and error rules.
+4. Connect `vanta check` and `vanta build` diagnostics to the editor.
+5. Decide whether ModuPaks carry source, prebuilt per-platform libraries, or
+   both, and how they include `vanta.lock`.
+6. Define callback release and object ownership during Add-on unload/reload.
+
+| Engine handbook decision | State |
+|---|---|
+| Source directory and dependency manifest | Pending |
+| ModuPak metadata for a Vanta library | Pending |
+| Registration symbol and ABI version | Pending |
+| Engine bindings or headers | Pending |
+| Supported targets and binary paths | Pending |
+| Hot reload and shutdown order | Pending |
+
+## Modularity at a glance
 
 <div class="modu-grid">
-<figure><img src="images/modularity-landscape.jpg" alt="A 2D battle scene running in the Modularity editor"><figcaption>A 2D battle scene</figcaption></figure>
-<figure><img src="images/modularity-3d-scene.jpg" alt="A 3D game scene running in the Modularity editor"><figcaption>A 3D scene</figcaption></figure>
-<figure><img src="images/modularity-3d-editor.jpg" alt="The Modularity keyframe animation editor and object inspector"><figcaption>Keyframe animation</figcaption></figure>
-<figure><img src="images/modularity-sprite-editor.jpg" alt="The Modularity pixel sprite editor editing a character sprite sheet"><figcaption>The sprite editor</figcaption></figure>
+<figure><img src="images/modularity-landscape.jpg" alt="A 2D game scene"><figcaption>2D scene</figcaption></figure>
+<figure><img src="images/modularity-3d-scene.jpg" alt="A 3D game scene"><figcaption>3D scene</figcaption></figure>
+<figure><img src="images/modularity-3d-editor.jpg" alt="The animation editor"><figcaption>Animation editor</figcaption></figure>
+<figure><img src="images/modularity-sprite-editor.jpg" alt="The sprite editor"><figcaption>Sprite editor</figcaption></figure>
 </div>
 
 <style>
@@ -38,31 +85,12 @@ source is intended to fit both workflows.
 .modu-grid figcaption { font-size: 0.9em; opacity: 0.8; margin-top: 4px; text-align: center; }
 </style>
 
-Screenshots from [Modularity's website](https://www.moduengine.xyz/).
+## Learn more
 
-## Why Vanta fits a game engine
+Try the [playground](playground.md), read [the Vanta tour](tour.md), or
+[install Vanta](install.md). See the [Vanta 0.30 work page](v0.30.md) for
+syntax and package changes underway.
 
-- **It compiles to native code.** A Vanta Add-on can run at native speed
-  the engine's own C++, with no interpreter or garbage collector, so it can
-  run every frame without causing hitches.
-- **It talks to C directly.** Vanta calls C functions and can be called from
-  C, providing a possible boundary for engine and Add-on integration.
-- **It catches mistakes before the game runs.** Memory is managed by
-  ownership, values cannot change unless they are `mut`, every `match`
-  covers every case, and errors must be handled: a broken plugin is a
-  compile error before a play session.
-- **It is easy to read.** Add-ons may be written by people who are
-  designers or artists first and programmers second.
-- **Fast loops are built in.** `[parallel]` loops spread work over every
-  CPU core, which suits work like updating thousands of objects at once.
-
-## Try Vanta now
-
-Vanta Add-ons and ModuPaks are not out yet, but the language is. Try it in the
-[playground](playground.md) without installing anything, take the
-[tour](tour.md), or [install Vanta](install.md). If you use Modularity, start
-with [Coming from Modularity](coming-from-modularity.md).
-
-Modularity itself: [website](https://www.moduengine.xyz/),
-[handbook](https://www.moduengine.xyz/docs) and
+Modularity: [website](https://www.moduengine.xyz/),
+[handbook](https://www.moduengine.xyz/docs), and
 [source code](https://github.com/Tareno-Labs-LLC/Modularity).

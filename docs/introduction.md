@@ -13,7 +13,7 @@
 
 # Welcome to the Vanta programming language!
 
-Coming from the Modularity game engine? Start with [Coming from Modularity](coming-from-modularity.md), then see how Vanta is planned for [Add-ons and ModuPaks](modularity.md).
+Coming from the Modularity game engine? Read [Vanta for Modularity](modularity.md) for the language and integration plan.
 
 ```vanta
 use std.io
@@ -107,7 +107,7 @@ loops, your own types and error handling in about 15 minutes.
 <div class="vanta-cards vanta-cards-links">
 <a class="vanta-card" href="tour.html"><h3>A tour of Vanta</h3><p>The language, one small program at a time.</p></a>
 <a class="vanta-card" href="coming-from.html"><h3>Coming from another language</h3><p>Vanta next to C#, Lua, C, C++, Rust, Go, Zig, Odin and more.</p></a>
-<a class="vanta-card" href="coming-from-modularity.html"><h3>Coming from Modularity</h3><p>Where Vanta fits in Add-ons and ModuPaks.</p></a>
+<a class="vanta-card" href="modularity.html"><h3>Vanta for Modularity</h3><p>What Vanta is and how Add-on and ModuPak integration is planned.</p></a>
 <a class="vanta-card" href="getting-started.html"><h3>Your first project</h3><p>Projects, tests and the <code>vanta</code> command.</p></a>
 <a class="vanta-card" href="examples.html"><h3>Example programs</h3><p>Ten complete programs to read and run.</p></a>
 <a class="vanta-card" href="syntax.html"><h3>Cheat sheet</h3><p>Every construct with an example, on one page.</p></a>

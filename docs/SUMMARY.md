@@ -8,8 +8,7 @@
 - [A tour of Vanta](tour.md)
 - [Playground](playground.md)
 - [Coming from another language](coming-from.md)
-- [Coming from Modularity](coming-from-modularity.md)
-- [Vanta for Modularity](vanta-for-modularity.md)
+- [Vanta for Modularity](modularity.md)
 - [Your first project](getting-started.md)
 - [Example programs](examples.md)
 
@@ -34,7 +33,6 @@
 
 # Project
 
-- [Vanta in Modularity](modularity.md)
 - [News](news.md)
 - [Known limitations](limitations.md)
 - [Roadmap](roadmap.md)
