@@ -8,7 +8,20 @@ runtime, built-in editor, and package workflow. Its [7.0 R1 release](https://pak
 recommends ModuCPP for gameplay scripting and also offers lower-level native
 integration and ModuPak packaging.
 
-![The Modularity editor](images/modularity-current-editor.png)
+## What's new in Modularity 7.0-R1
+
+Released on January 1, 2027, 7.0-R1 introduces streamed worlds, terrain
+sculpting, baked lighting and live collaboration. Start with a 2D or 3D
+template, build scenes together and export to desktop or Android.
+
+[Modu-Hub](https://www.moduengine.xyz/) is the new way to download engine
+versions and manage projects. Download it from the official website.
+Windows users are encouraged to report startup and stability issues.
+
+ModuCPP remains the recommended gameplay scripting language. It transpiles
+to native C++ and exposes public fields in the editor inspector. See the
+[ModuCPP manual](https://github.com/Tareno-Labs-LLC/Modularity/tree/main/docs/moducpp/manual)
+for current scripting guidance.
 
 ## What Vanta is
 
@@ -75,21 +88,15 @@ Engine-specific registration, bindings, packaging and lifecycle APIs are
 still planned. Continue using ModuCPP for existing gameplay scripts until
 the Vanta integration is available in the planned 7.1 release.
 
-## Modularity at a glance
+## Explore the engine
 
-<div class="modu-grid">
-<figure><img src="images/modularity-landscape.jpg" alt="A 2D game scene"><figcaption>2D scene</figcaption></figure>
-<figure><img src="images/modularity-3d-scene.jpg" alt="A 3D game scene"><figcaption>3D scene</figcaption></figure>
-<figure><img src="images/modularity-3d-editor.jpg" alt="The animation editor"><figcaption>Animation editor</figcaption></figure>
-<figure><img src="images/modularity-sprite-editor.jpg" alt="The sprite editor"><figcaption>Sprite editor</figcaption></figure>
-</div>
+For current editor visuals and feature demonstrations, visit the
+[official Modularity website](https://www.moduengine.xyz/) and the
+[7.0-R1 release page](https://pak.moduengine.xyz/Tareno-Labs-LLC/Modularity/releases/tag/Modularity-7.0-R1).
 
-<style>
-.modu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-.modu-grid figure { margin: 0; }
-.modu-grid img { width: 100%; border-radius: 6px; display: block; }
-.modu-grid figcaption { font-size: 0.9em; opacity: 0.8; margin-top: 4px; text-align: center; }
-</style>
+- [World streaming](https://github.com/Tareno-Labs-LLC/Modularity/blob/main/docs/World.md)
+- [Terrain](https://github.com/Tareno-Labs-LLC/Modularity/blob/main/docs/Terrain.md)
+- [Baked lighting](https://github.com/Tareno-Labs-LLC/Modularity/blob/main/docs/BakedGI.md)
 
 ## Learn more
 
