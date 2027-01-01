@@ -184,3 +184,16 @@ fn bad_flags_are_rejected() {
     assert_eq!(o.status.code(), Some(2));
     assert!(text(&o).contains("vanta.toml"));
 }
+
+#[test]
+fn implicit_entry_return() {
+    let d = temp("implicit_entry");
+    std::fs::write(d.join("main.va"), "using std.io\nfunc main() -> i32 [\n    io.println(\"hello\")\n]\n").unwrap();
+    let o = vanta(&d, &["run", "main.va"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "hello\n");
+    std::fs::write(d.join("main.va"), "func other() -> i32 [\n]\nfunc main() -> i32 [\n    return other()\n]\n").unwrap();
+    let o = vanta(&d, &["check", "main.va"]);
+    assert!(!o.status.success());
+    assert!(text(&o).contains("V0211"), "{}", text(&o));
+}
