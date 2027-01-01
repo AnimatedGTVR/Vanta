@@ -91,7 +91,7 @@
     border-radius: 10px;
     padding: 0.9em 1.1em;
 }
-.vanta-card h3 {
+.vanta-card .vanta-card-title {
     margin: 0.1em 0 0.4em;
     font-size: 1.05em;
 }
@@ -110,7 +110,7 @@
     transform: translateY(-2px);
     box-shadow: 0 6px 18px rgba(242, 90, 0, 0.15);
 }
-.content a.vanta-card h3 { color: var(--links); }
+.content a.vanta-card .vanta-card-title { color: var(--links); }
 
 /* Headings get a small orange accent. */
 .content h2 {

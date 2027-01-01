@@ -49,26 +49,30 @@ engine Add-on.
 
 ![ModuPak Manager icon](images/modupak-manager-icon.png)
 
-## Hookup checklist
+## Moving from ModuCPP to Vanta
 
-1. Choose where Add-ons and ModuPaks declare Vanta source and dependencies.
-2. Choose a shared library output path. `vanta build --shared` already builds
-   shared libraries.
-3. Define C ABI symbols for registration, startup, update, and shutdown,
-   including ownership and error rules.
-4. Connect `vanta check` and `vanta build` diagnostics to the editor.
-5. Decide whether ModuPaks carry source, prebuilt per-platform libraries, or
-   both, and how they include `vanta.lock`.
-6. Define callback release and object ownership during Add-on unload/reload.
+ModuCPP is intended for gameplay scripting. Vanta is a separate compiled
+language for native code, not a replacement for existing gameplay scripts.
 
-| Engine handbook decision | State |
+| Concept | Vanta |
 |---|---|
-| Source directory and dependency manifest | Pending |
-| ModuPak metadata for a Vanta library | Pending |
-| Registration symbol and ABI version | Pending |
-| Engine bindings or headers | Pending |
-| Supported targets and binary paths | Pending |
-| Hot reload and shutdown order | Pending |
+| Code blocks | Square brackets: `[ ... ]` |
+| Variables | Immutable by default; use `mut` to allow changes |
+| Functions | `func name(value: int) -> int [ return value ]` |
+| Iteration | `each i in 0..3 [ ... ]` |
+| Imports | `using std.io` (currently equivalent to `use std.io`) |
+| Text | `string` for a read-only view, `String` for owned text |
+
+## Getting ready for Add-ons and ModuPaks
+
+1. [Install Vanta](install.md) and run the standalone example above.
+2. Read the [language tour](tour.md) and [ownership guide](memory.md).
+3. Learn to check and build projects in the [CLI guide](cli.md).
+
+The compiler supports shared libraries with `vanta build --shared`.
+Engine-specific registration, bindings, packaging and lifecycle APIs are
+still planned. Continue using ModuCPP for existing gameplay scripts until
+the Vanta integration is available.
 
 ## Modularity at a glance
 

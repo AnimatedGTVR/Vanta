@@ -13,7 +13,7 @@
                 "alias as ask assert await break by claim compile const continue defer deinit " +
                 "each else ensure enum export extern fail for func impl in init interface internal " +
                 "is match module mut own private property public ref region require return static " +
-                "test try type unsafe use var when while with yield spawn task distinct get set",
+                "test try type unsafe use using var when while with yield spawn task distinct get set",
             literal: "true false none null self Self",
             type:
                 "int float string i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool char str void never " +
